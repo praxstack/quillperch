@@ -219,7 +219,7 @@ func (s *syncState) commit(next syncLink, change func(json.RawMessage, edits) (m
 	}
 	s.log.Desk, s.log.Edits = shared(result.State), result.Edits
 	if !noted {
-		return s.move(next)
+		return s.record(next, s.log.Save)
 	}
 	s.finishCopy()
 	s.file = syncFile{Link: next}
@@ -227,13 +227,22 @@ func (s *syncState) commit(next syncLink, change func(json.RawMessage, edits) (m
 	return nil
 }
 
-// move records a new link without a desk change.
+// move records a new link without a desk change. The watcher may be looking at
+// a newer save right now, so take the last one it finished.
 func (s *syncState) move(next syncLink) error {
+	s.editMu.Lock()
+	seen := s.log.Save
+	s.editMu.Unlock()
+	return s.record(next, seen)
+}
+
+// record writes down a link that names the save last seen.
+func (s *syncState) record(next, seen syncLink) error {
 	old := s.file.Link
 	if string(encoded(next.after(old.Seq, old.Digest))) == string(encoded(old)) {
 		return nil
 	}
-	next = next.after(s.log.Save.Seq, s.log.Save.Digest)
+	next = next.after(seen.Seq, seen.Digest)
 	if err := s.save(syncFile{Link: next}); err != nil {
 		return err
 	}
