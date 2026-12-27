@@ -156,7 +156,7 @@ func testNoteManyWaiting(t *testing.T) {
 	a, root := liveApp(t), t.TempDir()
 	note := filepath.Join(root, "Inbox.md")
 	writeMD(t, note, "Now")
-	const count = 3500
+	const count = 600
 	for i := 0; i < count; i++ {
 		text := fmt.Sprintf("Old %d\n", i)
 		name := filepath.Join(root, fmt.Sprintf("%s%s-%d.held", tempPrefix(note), fingerprint([]byte(text)), i+1))
@@ -167,13 +167,71 @@ func testNoteManyWaiting(t *testing.T) {
 	}
 	notesCall(t, a, "link", root, true)
 	status := passHeldMinute(t, a)
-	for pass := 0; pass < count/maxFoundHeld; pass++ {
-		status = notesCall(t, a, "status", "", true)
-	}
 	checkNoNoteTemps(t, root)
 	files, _ := filepath.Glob(filepath.Join(root, "Inbox (other copy*.md"))
 	if len(files) != 1 || !strings.Contains(readMD(t, files[0]), "Late words") || readMD(t, note) != "Now" {
 		t.Fatal(files, status)
+	}
+}
+
+// Late words must also come back if the day or the folder changes while many
+// files wait. Nothing looks beside the earlier note again after that.
+func TestNoteManyWaitingMoved(t *testing.T) { onEveryMac(t, testNoteManyWaitingMoved) }
+
+func testNoteManyWaitingMoved(t *testing.T) {
+	for _, change := range []string{"day", "format", "inbox", "unlink", "folder"} {
+		t.Run(change, func(t *testing.T) {
+			a, root := liveApp(t), t.TempDir()
+			notesCall(t, a, "link", root, true)
+			root, err := filepath.EvalSymlinks(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			note := filepath.Join(root, "Pixel", deskToday()+".md")
+			switch change {
+			case "day":
+				config := filepath.Join(a.dir, "notes.json")
+				var link noteLink
+				if !deskDecode([]byte(readMD(t, config)), &link) {
+					t.Fatal("missing settings")
+				}
+				link.Base.Day = deskNow().AddDate(0, 0, -1).Format(time.DateOnly)
+				writeMD(t, config, string(encoded(link)))
+				note = filepath.Join(root, "Pixel", link.Base.Day+".md")
+			case "inbox":
+				note = filepath.Join(root, "Inbox.md")
+			}
+			const count = 300
+			for i := 0; i < count; i++ {
+				name := fmt.Sprintf("%s%s-%d.held", tempPrefix(note), fingerprint([]byte(fmt.Sprint(i))), i+1)
+				writeMD(t, filepath.Join(filepath.Dir(note), name), fmt.Sprintf("Late words %d", i))
+			}
+			notesCall(t, a, "status", "", true)
+			q := noteRequest{Action: "link", Folder: root}
+			switch change {
+			case "format":
+				q.Daily = "YYYY/MM/DD"
+			case "inbox":
+				q.Inbox = "Other.md"
+			case "unlink":
+				q = noteRequest{Action: "unlink"}
+			case "folder":
+				q.Folder = t.TempDir()
+			}
+			if change != "day" {
+				if _, err := a.notes(q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !canAskIfOpen(t) {
+				passHeldMinute(t, a)
+			}
+			checkNoNoteTemps(t, filepath.Dir(note))
+			copies, _ := filepath.Glob(filepath.Join(filepath.Dir(note), "* (other copy*.md"))
+			if len(copies) != count {
+				t.Fatal("copies", len(copies))
+			}
+		})
 	}
 }
 

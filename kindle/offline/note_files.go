@@ -38,11 +38,9 @@ const noteSize = 16 << 20
 
 // notes.json also lists every replaced note still waiting for late words. An
 // older Mac keeps each for a minute, so quick saves can leave hundreds at once.
-const noteSettingsSize = 1 << 20
-
-// Leftovers found on disk join that list a part at a time. The rest stay where
-// they are for the next pass, so the list always fits.
-const maxFoundHeld = 250
+// Leave room for every one: a file missing from the list is never looked at
+// again once the day or the folder changes.
+const noteSettingsSize = 8 << 20
 
 var (
 	errNoteOpen = errors.New("Another app has this note open.")
