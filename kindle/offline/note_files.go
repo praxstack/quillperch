@@ -36,6 +36,14 @@ type noteFile struct {
 const dailySettings = ".obsidian/daily-notes.json"
 const noteSize = 16 << 20
 
+// notes.json also lists every replaced note still waiting for late words. An
+// older Mac keeps each for a minute, so quick saves can leave hundreds at once.
+const noteSettingsSize = 1 << 20
+
+// Leftovers found on disk join that list a part at a time. The rest stay where
+// they are for the next pass, so the list always fits.
+const maxFoundHeld = 250
+
 var (
 	errNoteOpen = errors.New("Another app has this note open.")
 	errRestore  = errors.New("The note changed again. Check both copies in the folder.")

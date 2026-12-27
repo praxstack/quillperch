@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-const version = "0.28.0"
+const version = "0.28.1"
 const appID = "org.pixelcompanion.offline-pilot"
 
 type tool struct {

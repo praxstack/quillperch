@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -249,7 +250,8 @@ func TestNoteRecoverBeforeNextWrite(t *testing.T) {
 	writeMD(t, filepath.Join(root, tempPrefix(daily)+fingerprint([]byte("Prepared"))+"-102"), "Prepared")
 	writeMD(t, filepath.Join(root, tempPrefix(daily)+fingerprint([]byte("Prepared"))+"-103"), "Handwritten")
 	edit(t, a, captureOp("b", "More"), priority("Updated"))
-	status := notesCall(t, a, "status", "", true)
+	notesCall(t, a, "status", "", true)
+	status := passHeldMinute(t, a)
 	checkNoNoteTemps(t, root)
 	visible, _ := filepath.Glob(filepath.Join(root, "* (other copy*).md"))
 	if len(visible) != 1 || filepath.Base(visible[0]) != deskToday()+" (other copy).md" || readMD(t, visible[0]) != "Handwritten" || !strings.Contains(status, filepath.Base(visible[0])) {
@@ -884,4 +886,49 @@ func TestHeldFolderCopied(t *testing.T) {
 			}
 		})
 	}
+}
+
+func canAskIfOpen(t *testing.T) bool {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "Probe.md")
+	writeMD(t, path, "")
+	err := probeNote(path, path+".check")
+	if err != nil && err != errors.ErrUnsupported {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// Let the minute pass on a Mac that needs it, for each part of a long list.
+func passHeldMinute(t *testing.T, a *app) string {
+	t.Helper()
+	status := notesCall(t, a, "status", "", true)
+	if canAskIfOpen(t) {
+		return status
+	}
+	config := filepath.Join(a.dir, "notes.json")
+	for part := 0; part < 20; part++ {
+		var link noteLink
+		if !deskDecode([]byte(readMD(t, config)), &link) {
+			t.Fatal("missing settings")
+		}
+		if len(link.Held) == 0 {
+			if part == 0 {
+				t.Fatal("no replaced note is waiting", status)
+			}
+			return status
+		}
+		for path, record := range link.Held {
+			if record.Since.IsZero() {
+				t.Fatal("the minute never started", path)
+			}
+			record.Since = time.Now().Add(-time.Minute - time.Second)
+			link.Held[path] = record
+		}
+		writeMD(t, config, string(encoded(link)))
+		notesCall(t, a, "status", "", true)
+		status = notesCall(t, a, "status", "", true)
+	}
+	t.Fatal("replaced notes are still waiting", status)
+	return status
 }

@@ -77,9 +77,9 @@ def build(destination, dmg):
         # The identifier and data folder keep their first names, so updates
         # keep calendar permission, login settings and the saved desk.
         "CFBundleIdentifier": "org.pixelcompanion.offline-pilot",
-        "CFBundleVersion": "35",
+        "CFBundleVersion": "36",
         "CFBundleIconFile": "Quillperch.icns",
-        "CFBundleShortVersionString": "0.28.0",
+        "CFBundleShortVersionString": "0.28.1",
         "CFBundlePackageType": "APPL",
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": MIN_OS,

@@ -133,7 +133,53 @@ func TestNoteProtected(t *testing.T) {
 	}
 }
 
-func TestNoteWriterStillOpen(t *testing.T) {
+// macOS 15 has no way to ask whether a file is still open. The desk then keeps
+// a replaced note for a minute before it looks for late words. Run a test the
+// way this Mac works, and again the way an older one does.
+func onEveryMac(t *testing.T, test func(*testing.T)) {
+	t.Run("this Mac", test)
+	t.Run("older Mac", func(t *testing.T) {
+		original := unlinkUnlessBusy
+		defer func() { unlinkUnlessBusy = original }()
+		unlinkUnlessBusy = func(string) error { return syscall.EINVAL }
+		test(t)
+	})
+}
+
+func TestNoteRecoverOnEveryMac(t *testing.T) { onEveryMac(t, TestNoteRecoverBeforeNextWrite) }
+
+// Rapid saves on an older Mac leave many files waiting at once. Their record
+// once outgrew its own limit, and from then on nothing could be saved or cleared.
+func TestNoteManyWaiting(t *testing.T) { onEveryMac(t, testNoteManyWaiting) }
+
+func testNoteManyWaiting(t *testing.T) {
+	a, root := liveApp(t), t.TempDir()
+	note := filepath.Join(root, "Inbox.md")
+	writeMD(t, note, "Now")
+	const count = 3500
+	for i := 0; i < count; i++ {
+		text := fmt.Sprintf("Old %d\n", i)
+		name := filepath.Join(root, fmt.Sprintf("%s%s-%d.held", tempPrefix(note), fingerprint([]byte(text)), i+1))
+		if i == count/2 {
+			text += "Late words"
+		}
+		writeMD(t, name, text)
+	}
+	notesCall(t, a, "link", root, true)
+	status := passHeldMinute(t, a)
+	for pass := 0; pass < count/maxFoundHeld; pass++ {
+		status = notesCall(t, a, "status", "", true)
+	}
+	checkNoNoteTemps(t, root)
+	files, _ := filepath.Glob(filepath.Join(root, "Inbox (other copy*.md"))
+	if len(files) != 1 || !strings.Contains(readMD(t, files[0]), "Late words") || readMD(t, note) != "Now" {
+		t.Fatal(files, status)
+	}
+}
+
+func TestNoteWriterStillOpen(t *testing.T) { onEveryMac(t, testNoteWriterStillOpen) }
+
+func testNoteWriterStillOpen(t *testing.T) {
 	v, err := openFolder(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +203,9 @@ func TestNoteWriterStillOpen(t *testing.T) {
 	if err = f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	notesCall(t, liveApp(t), "link", root, true)
+	a := liveApp(t)
+	notesCall(t, a, "link", root, true)
+	passHeldMinute(t, a)
 	checkNoNoteTemps(t, root)
 	files, _ := filepath.Glob(filepath.Join(root, "Inbox*.md"))
 	for _, file := range files {
@@ -168,7 +216,9 @@ func TestNoteWriterStillOpen(t *testing.T) {
 	t.Fatal("lost the save on the open file")
 }
 
-func TestNoteCompetingSaves(t *testing.T) {
+func TestNoteCompetingSaves(t *testing.T) { onEveryMac(t, testNoteCompetingSaves) }
+
+func testNoteCompetingSaves(t *testing.T) {
 	v, err := openFolder(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -262,7 +312,9 @@ func TestNoteCompetingSaves(t *testing.T) {
 	if writes := <-done; writes == 0 || count < 2 {
 		t.Fatal(writes, count)
 	}
-	notesCall(t, liveApp(t), "link", root, true)
+	a := liveApp(t)
+	notesCall(t, a, "link", root, true)
+	passHeldMinute(t, a)
 	checkNoNoteTemps(t, root)
 	seen := map[string]bool{}
 	files, _ := filepath.Glob(filepath.Join(root, "Inbox*.md"))
@@ -361,6 +413,9 @@ func TestNoteOtherCopyPermissions(t *testing.T) {
 }
 
 func TestNoteOpenBeforeSwap(t *testing.T) {
+	if !canAskIfOpen(t) {
+		t.Skip("this macOS cannot tell that a note is open. TestNoteUnsupportedLateSave covers it")
+	}
 	a, root := liveApp(t), t.TempDir()
 	path := filepath.Join(root, "Inbox.md")
 	writeMD(t, path, "Keep")
@@ -456,6 +511,9 @@ func TestNoteUnsupportedExclusiveRename(t *testing.T) {
 }
 
 func TestNoteOpenTimeout(t *testing.T) {
+	if !canAskIfOpen(t) {
+		t.Skip("this macOS cannot tell that a note is open. TestNoteUnsupportedLateSave covers it")
+	}
 	for _, late := range []bool{false, true} {
 		a, root := liveApp(t), t.TempDir()
 		path := filepath.Join(root, "Inbox.md")
@@ -608,7 +666,9 @@ func ageHeldNote(t *testing.T, config string) {
 	writeMD(t, config, string(encoded(link)))
 }
 
-func TestNoteHeldAcrossMidnight(t *testing.T) {
+func TestNoteHeldAcrossMidnight(t *testing.T) { onEveryMac(t, testNoteHeldAcrossMidnight) }
+
+func testNoteHeldAcrossMidnight(t *testing.T) {
 	a, root := liveApp(t), t.TempDir()
 	notesCall(t, a, "link", root, true)
 	config := filepath.Join(a.dir, "notes.json")
@@ -636,6 +696,7 @@ func TestNoteHeldAcrossMidnight(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
+	passHeldMinute(t, a)
 	name := link.Base.Day + " (other copy).md"
 	for i := 0; i < 2; i++ {
 		status := notesCall(t, a, "status", "", true)

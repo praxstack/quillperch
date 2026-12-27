@@ -151,7 +151,7 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 	a.notesMu.Lock()
 	defer a.notesMu.Unlock()
 	config := filepath.Join(a.dir, "notes.json")
-	raw, err := readBounded(config, 64<<10)
+	raw, err := readBounded(config, noteSettingsSize)
 	var link noteLink
 	if !os.IsNotExist(err) && (err != nil || json.Unmarshal(raw, &link) != nil) {
 		return nil, errSave
@@ -237,7 +237,7 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 	}
 	save := func() error {
 		data := encoded(link)
-		if len(data) > 64<<10 {
+		if len(data) > noteSettingsSize {
 			return errSave
 		}
 		if bytes.Equal(data, raw) {
@@ -598,7 +598,7 @@ func (l *noteLink) checkCopies(v markdownFolder, daily, inbox string) error {
 				}
 				if strings.HasSuffix(name, ".held") {
 					for _, note := range notes {
-						if tempPrefix(note.path) == ".pixel-"+match[1] {
+						if len(l.Held) < maxFoundHeld && tempPrefix(note.path) == ".pixel-"+match[1] {
 							l.hold(path, heldNote{Note: note.path})
 						}
 					}

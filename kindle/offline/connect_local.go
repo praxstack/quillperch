@@ -156,7 +156,7 @@ func (c *connector) agentSetup() error {
 // The existing notes status also performs a two way sync. A read only tool
 // must never deliver a capture or change the desk as a side effect.
 func (c *connector) inspectNotes() (map[string]any, error) {
-	raw, err := readBounded(filepath.Join(c.app.dir, "notes.json"), 64<<10)
+	raw, err := readBounded(filepath.Join(c.app.dir, "notes.json"), noteSettingsSize)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
