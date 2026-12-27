@@ -612,6 +612,9 @@ func lacking(dir string, state json.RawMessage) []string {
 }
 
 func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
+	// Before the desk is read. A large one takes seconds on a weak network,
+	// which is not a clock difference.
+	arrived := time.Now().UnixMilli()
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, syncBody))
 	var q syncRequest
 	if err != nil || !store.ValidDocument(body) || json.Unmarshal(body, &q) != nil || len(q.Session) != 32 || q.Turn == 0 {
@@ -622,7 +625,7 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 	q.awakeOK = r.Header.Get(awakeHeader) == "1"
 	q.reads = r.Header.Get(timerHeader) == timerAny
 	q.knows = r.Header.Get(featuresHeader)
-	skew := time.Now().UnixMilli() - q.Now
+	skew := arrived - q.Now
 	if skew > maxSkew.Milliseconds() || skew < -maxSkew.Milliseconds() {
 		h.clocks(true)
 		w.WriteHeader(http.StatusTooEarly)
@@ -763,7 +766,8 @@ type twin struct {
 	tried   atomic.Value // the desk the last attempt set out with
 	conn    atomic.Value // the newest *tls.Conn
 	doubt   time.Time
-	asked   bool // the Mac has answered since the last failure
+	heard   int64 // when the last answer began to arrive, before its desk was read
+	asked   bool  // the Mac has answered since the last failure
 	awakeOK bool
 	reads   bool // and knows every timer
 	knows   string
@@ -1116,7 +1120,6 @@ func (c *twin) round(ctx context.Context) error {
 			}
 		}()
 	}
-	sent := q.Now
 	raw, code, err := c.fetch(ask, "POST", "/v2/sync", encoded(q), syncBody)
 	if err != nil {
 		select {
@@ -1164,11 +1167,7 @@ func (c *twin) round(ctx context.Context) error {
 	if c.loseReply != nil && c.loseReply() {
 		return errPeer
 	}
-	middle := (sent + c.now()) / 2
-	if q.Wait {
-		middle = c.now()
-	}
-	got.Edits = reply.Edits.moved(skewed(middle - reply.Now))
+	got.Edits = reply.Edits.moved(skewed(c.heard - reply.Now))
 	// Fetch new pictures first, so the page never shows an empty frame. A slow
 	// picture must not hold up the edit itself.
 	brief, done := context.WithTimeout(ctx, 2*time.Second)
@@ -1336,6 +1335,7 @@ func (c *twin) fetch(ctx context.Context, method, path string, body []byte, limi
 	if err != nil {
 		return nil, 0, errPeer
 	}
+	c.heard = c.now()
 	defer resp.Body.Close()
 	if resp.StatusCode == 200 && path == "/v2/sync" {
 		c.a.takeConnectorStatus(resp.Header.Get(connectorHeader))
