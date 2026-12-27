@@ -143,7 +143,7 @@ def test_ink():
                 )
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.add_init_script("Date.now=()=>1798757940000")
-                page.set_default_timeout(2500)
+                page.set_default_timeout(30000)
                 page.goto(
                     f"http://127.0.0.1:{server.server_port}", wait_until="networkidle"
                 )

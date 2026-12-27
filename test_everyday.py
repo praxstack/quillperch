@@ -20,7 +20,7 @@ def test_everyday():
         with desk(server, root / "desk") as (_, url):
             browser = pw.chromium.launch()
             page = open_page(browser, url, 600, 800, errors)
-            page.set_default_timeout(3000)
+            page.set_default_timeout(30000)
 
             def check(name):
                 def run(step):

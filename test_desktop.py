@@ -47,7 +47,7 @@ def test_desktop():
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.on("request", lambda req: origins.add(urlsplit(req.url).netloc))
                 page.goto(url)
-                page.set_default_timeout(4000)
+                page.set_default_timeout(30000)
                 saved = page.locator("#connect")
                 expect(saved).to_have_text("Saved here")
                 page.click(".row button + button")

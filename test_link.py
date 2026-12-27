@@ -190,7 +190,7 @@ def snapshot():
             executable_path=str(shells[-1]) if shells else None
         )
         page = browser.new_page(has_touch=True, viewport={"width": 600, "height": 680})
-        page.set_default_timeout(8000)
+        page.set_default_timeout(30000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)

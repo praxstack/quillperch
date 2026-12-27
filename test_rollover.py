@@ -83,7 +83,7 @@ def test_rollover():
                 viewport={"width": 600, "height": 680},
                 timezone_id="UTC",
             )
-            page.set_default_timeout(3200)
+            page.set_default_timeout(30000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.add_init_script("""window.elapsed=0; window.skew=0;

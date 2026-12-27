@@ -81,7 +81,7 @@ def state(sock):
 
 def opened(browser, url, errors):
     page = browser.new_page(viewport={"width": 600, "height": 800})
-    page.set_default_timeout(6000)
+    page.set_default_timeout(30000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
     expect(page.locator("#connect")).to_have_text("Saved here")

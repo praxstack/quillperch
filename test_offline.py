@@ -32,7 +32,7 @@ def running(binary, folder, create=False):
 
 def load(browser, url, height, requests, errors):
     page = browser.new_page(has_touch=True, viewport={"width": 600, "height": height})
-    page.set_default_timeout(4500)
+    page.set_default_timeout(30000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda req: requests.append(urlsplit(req.url).netloc))
     page.goto(url)

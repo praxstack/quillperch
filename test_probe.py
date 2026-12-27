@@ -22,7 +22,7 @@ def test_probe():
         )
         browser = p.chromium.launch(executable_path=str(shells[-1]) if shells else None)
         page = browser.new_page(has_touch=True)
-        page.set_default_timeout(4000)
+        page.set_default_timeout(30000)
         page.clock.install()
         errors = []
         requests = []

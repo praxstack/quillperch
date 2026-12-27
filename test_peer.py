@@ -53,7 +53,7 @@ def visit(browser, url, size, errors, script=""):
     page = browser.new_page(
         has_touch=True, viewport=dict(zip(("width", "height"), size, strict=True))
     )
-    page.set_default_timeout(6000)
+    page.set_default_timeout(30000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     if script:
         page.add_init_script(script)

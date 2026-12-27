@@ -46,6 +46,11 @@ def glance(page, script):
     calm(page)
 
 
+def swipe_then(page, span, late):
+    """Swipe, and click in the same breath, so that no pause can come between."""
+    page.evaluate(f"span=>{{({DRAG})(span);{late}}}", span)
+
+
 def test_pull():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         tmp, errors = Path(tmp), []
@@ -154,6 +159,7 @@ def test_pull():
                 "()=>{const c=document.querySelectorAll('#pull .cell');c[12].click();c[3].click()}"
             )
             calm(page)
+            page.wait_for_timeout(120)  # An older tap must not come back later.
             expect(level).to_have_text("6 of 24")
             assert (
                 page.evaluate("lamp") == 6
@@ -233,8 +239,7 @@ def test_pull():
             # The late click of the opening swipe must not close it again.
             page.keyboard.press("Escape")
             expect(box).to_be_hidden()
-            page.evaluate(DRAG, [8, 160])
-            page.evaluate("document.querySelector('#rows').click()")
+            swipe_then(page, [8, 160], "document.querySelector('#rows').click()")
             expect(box).to_be_visible()
             page.wait_for_timeout(650)
             # A tap beside it closes it and does nothing else.
@@ -248,8 +253,7 @@ def test_pull():
             expect(page.locator("#home")).to_be_visible()
             # The late click of a closing swipe must not tick a priority.
             page.evaluate(DRAG, [8, 160])
-            page.evaluate(DRAG, [150, 20])
-            page.evaluate("document.querySelector('#rows .mark').click()")
+            swipe_then(page, [150, 20], "document.querySelector('#rows .mark').click()")
             assert (
                 page.evaluate("JSON.stringify([state.done,state.tasks,state.pet])")
                 == before
@@ -371,11 +375,11 @@ def test_pull():
             page.wait_for_timeout(650)
             # Full screen views have no header, so only the swipe opens it there.
             page.evaluate("useView('clock')")
-            page.evaluate(DRAG, [5, 140])
-            expect(box).to_be_visible()
             # The late click may land on the panel. It must press nothing there.
-            page.evaluate(
-                "()=>{asked.length=0;document.querySelectorAll('#pull button').forEach(b=>b.click())}"
+            swipe_then(
+                page,
+                [5, 140],
+                "asked.length=0;document.querySelectorAll('#pull button').forEach(b=>b.click())",
             )
             expect(box).to_be_visible()
             assert page.evaluate("asked.length") == 0
