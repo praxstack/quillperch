@@ -359,8 +359,11 @@ def test_desktop():
                 # The app passes on the macOS choice for less transparency.
                 glass = "()=>{state.theme='pixel';tick();return getComputedStyle(document.body).getPropertyValue('--glass')}"
                 # Set the browser's own copy of that choice too. GitHub's Macs have it on.
-                media = page.context.new_cdp_session(page)
-                for choice in ["reduce", "no-preference"]:
+                # Only Chromium lets a test do that. WebKit keeps the plain check.
+                chromium = browser.browser_type.name == "chromium"
+                if chromium:
+                    media = page.context.new_cdp_session(page)
+                for choice in ["reduce", "no-preference"] if chromium else []:
                     media.send(
                         "Emulation.setEmulatedMedia",
                         {
@@ -373,6 +376,7 @@ def test_desktop():
                         },
                     )
                     assert ("gradient" in page.evaluate(glass)) == (choice != "reduce")
+                assert "gradient" in page.evaluate(glass)
                 page.evaluate("document.documentElement.setAttribute('data-solid','')")
                 assert "gradient" not in page.evaluate(glass)
                 # And for more contrast: strong lines and no pale words, in every theme.
