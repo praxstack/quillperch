@@ -112,8 +112,11 @@ sync
 mkdir -p documents pixel-offline/app
 tile=documents/OfflineDesk.sh
 listing() { sed -n '/^# Name:/p;/^# Author:/p;/^# Icon:/p;/^umask/q' "$1" | sha256sum; }
-listed=
-[ ! -f "$tile" ] || listed=$(listing "$tile")
+relist=pixel-offline/relist
+if [ -f "$tile" ] && [ "$(listing "$tile")" != "$(listing "$stage/$tile")" ]; then
+    : >"$relist"
+    sync
+fi
 while read -r sum name; do
     [ ! -d "$name" ]
     mv -f "$stage/$name" "$name"
@@ -124,8 +127,9 @@ rm -f pixel-versions/back
 sync
 # The Kindle's library cannot change an entry it already has: a new name or
 # cover fails in its database. It has to see the tile go and come back. The desk
-# is installed by now, so a library that does not answer is no failure.
-if [ -n "$listed" ] && [ "$listed" != "$(listing "$tile")" ]; then
+# is installed by now, so a library that does not answer is no failure. The
+# marker stays until this is done, so a setup that was cut off does it next time.
+if [ -e "$relist" ]; then
     scan() { lipc-set-prop com.lab126.scanner reScanFile "/mnt/us/$tile" >/dev/null 2>&1 || :; sleep 4; }
     trap '[ -e "$tile" ] || mv "$stage/tile" "$tile"; rm -rf "$stage"' EXIT
     trap 'exit 1' HUP INT TERM
@@ -133,6 +137,7 @@ if [ -n "$listed" ] && [ "$listed" != "$(listing "$tile")" ]; then
     scan
     mv "$stage/tile" "$tile"
     scan
+    rm -f "$relist"
     sync
 fi
 `
@@ -149,7 +154,7 @@ remove_program() (
         if grep -Eq '^(Quillperch|Pixel Companion)$' START-HERE.txt 2>/dev/null; then rm -f START-HERE.txt; fi
         rm -f SHA256SUMS
     fi
-    rm -f documents/OfflineDesk.sh pixel-offline/reader pixel-offline/pilot pixel-offline/panel \
+    rm -f documents/OfflineDesk.sh pixel-offline/reader pixel-offline/pilot pixel-offline/panel pixel-offline/relist \
         pixel-offline/app/config.xml pixel-offline/app/index.html pixel-offline/LICENSE \
         pixel-offline/XGB-LICENSE pixel-offline/Go-LICENSE pixel-offline/CLDR-LICENSE
     rmdir pixel-offline/app pixel-offline 2>/dev/null || :
