@@ -31,6 +31,8 @@ final class Pilot: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigati
     var stage: DeviceStage!
     var deskView = DeskView.desk
     var reported = false
+    // The rotation the wide window was last given its shape for.
+    var shapedFor = DeskRotation.portrait
     var smokeMenu: NSMenu?
     lazy var look = LookChoice(saved: smoke ? nil : .standard)
     var web: WKWebView!

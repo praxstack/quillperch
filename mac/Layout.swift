@@ -313,25 +313,49 @@ extension Pilot: NSMenuItemValidation {
     // A launch keeps the saved window, unless the desk was turned since then.
     if !reported && look.firstRun { resize(to: oriented(look.size(for: look.layout))) }
     else if stage.turned != (reported ? before : look.turned) { turnWindow() }
+    if !reported { shapedFor = rotation }
     reported = true
     look.turned = stage.turned
     // Only turning the desk changes the window. Choosing the same rotation again
     // used to throw away the size the person had given it.
-    if chosen && layout == .wide && !window.isZoomed
-      && (rotation == .portrait) != (window.contentLayoutRect.width < window.contentLayoutRect.height) {
-      resize(to: rotation == .portrait
-        ? NSSize(width: 660, height: 940) : NSSize(width: 1040, height: 720))
+    guard chosen && layout == .wide && !window.isZoomed && !window.styleMask.contains(.fullScreen)
+    else { return }
+    let size = window.contentLayoutRect.size
+    // A short screen cuts the portrait window until it is wider than tall, so its
+    // shape alone cannot tell. The page reports a turn before it says who chose it,
+    // so the stage already has the new rotation here.
+    let stillNarrow = shapedFor == .portrait && rotation != .portrait && size.width < 800
+    shapedFor = rotation
+    if stillNarrow || (rotation == .portrait) != (size.width < size.height) {
+      resize(to: Self.wideSize(rotation))
     }
+  }
+
+  private static func wideSize(_ rotation: DeskRotation) -> NSSize {
+    rotation == .portrait ? NSSize(width: 660, height: 940) : NSSize(width: 1040, height: 720)
+  }
+
+  private var available: NSRect? { (window.screen ?? NSScreen.main)?.visibleFrame }
+
+  // A window never gets larger than the screen it is on.
+  private static func clamped(_ frame: NSSize, to screen: NSSize?) -> NSSize {
+    guard let screen else { return frame }
+    return NSSize(width: min(frame.width, screen.width), height: min(frame.height, screen.height))
+  }
+
+  // What is left for the page when this size is asked for on this screen.
+  private func fitting(_ content: NSSize) -> NSSize {
+    let frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: content)).size
+    let size = Self.clamped(frame, to: available?.size)
+    return window.contentRect(forFrameRect: NSRect(origin: .zero, size: size)).size
   }
 
   private func resize(to content: NSSize) {
     guard !window.styleMask.contains(.fullScreen) else { return }
-    var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: content))
+    var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: fitting(content)))
     frame.origin = NSPoint(
       x: window.frame.midX - frame.width / 2, y: window.frame.midY - frame.height / 2)
-    if let available = (window.screen ?? NSScreen.main)?.visibleFrame {
-      frame.size.width = min(frame.width, available.width)
-      frame.size.height = min(frame.height, available.height)
+    if let available {
       frame.origin.x = max(available.minX, min(frame.minX, available.maxX - frame.width))
       frame.origin.y = max(available.minY, min(frame.minY, available.maxY - frame.height))
     }
@@ -368,6 +392,12 @@ extension Pilot: NSMenuItemValidation {
 
   // Hidden smoke test. Drives the real menu items and reads the page back.
   func checkLayouts() {
+    // Known answers, so the turning checks below cannot follow a wrong sum.
+    let short = NSSize(width: 1024, height: 681)
+    guard Self.clamped(NSSize(width: 660, height: 968), to: short) == NSSize(width: 660, height: 681),
+          Self.clamped(NSSize(width: 1040, height: 748), to: short) == short,
+          Self.clamped(NSSize(width: 1040, height: 748), to: NSSize(width: 1440, height: 900)) == NSSize(width: 1040, height: 748)
+    else { fail("Window size sum failed."); return }
     guard let menu = smokeMenu, let views = menu.item(withTitle: "View")?.submenu
     else { fail("View menu is missing."); return }
     func pick(_ title: String) {
@@ -447,6 +477,8 @@ extension Pilot: NSMenuItemValidation {
       }),
     ]
     allSix("wide")
+    let portrait = fitting(Self.wideSize(.portrait)), sideways = fitting(Self.wideSize(.left))
+    func page(_ size: NSSize) -> String { "innerWidth===\(Int(size.width)) && innerHeight===\(Int(size.height))" }
     steps += [
       ("Small window from wide", { pick("Small Window on Top") }, turned,
        { self.window.level == .floating && self.stage.scale < 0.6 && ticked("Kindle Layout") }),
@@ -460,12 +492,11 @@ extension Pilot: NSMenuItemValidation {
         self.window.setContentSize(NSSize(width: 1100, height: 690))
         self.show(layout: .wide, rotation: self.stage.rotation, view: .desk, chosen: true)
       }, "innerWidth===1100", { self.window.contentLayoutRect.width == 1100 }),
-      ("Turning the desk turns the window", {
-        self.show(layout: .wide, rotation: .portrait, view: .desk, chosen: true)
-      }, "innerWidth<innerHeight", { self.window.contentLayoutRect.width < self.window.contentLayoutRect.height }),
-      ("And back", {
-        self.show(layout: .wide, rotation: .left, view: .desk, chosen: true)
-      }, "innerWidth===1040", { self.window.contentLayoutRect.width == 1040 }),
+      // Through the menu, as a person turns it. A short screen allows less.
+      ("Turning the desk turns the window", { pick("Rotation: Portrait") },
+       "state.rotation==='portrait' && " + page(portrait), { self.window.contentLayoutRect.size == portrait }),
+      ("And back", { pick("Rotation: Left") },
+       "state.rotation==='left' && " + page(sideways), { self.window.contentLayoutRect.size == sideways }),
       ("Clock right", { pick("Rotation: Right") }, "state.rotation==='right' && !document.getElementById('frame').hidden",
        { ticked("Rotation: Right") }),
     ]
