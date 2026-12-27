@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Quillperch</title>
+<p>Opening your desk…</p>
+<script>
+  // The launcher sends a one-time key in memory. This file never contains it.
+  kindle.appmgr.ongo = function (context) {
+    var key = /(?:^|[?&])launch=([0-9a-f]{48})$/.exec(String(context));
+    if (key) location.replace("http://127.0.0.1:8788/#" + key[1]);
+  };
+</script>

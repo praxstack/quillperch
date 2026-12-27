@@ -1,0 +1,27 @@
+Quillperch
+
+You need a Kindle with a 600 by 800 screen and a launcher that
+already opens scripts from Documents. The desk works offline.
+
+1. Unzip Pixel-Reader. Connect the Kindle by USB.
+2. Open "Copy into documents" and copy OfflineDesk.sh into the
+   Kindle's documents folder.
+   Open "Copy into pixel-offline" and copy what is in it into the
+   Kindle's pixel-offline folder. Make that folder first if the
+   Kindle has none. Replacing the app folder in it is safe.
+   Copy START-HERE.txt and SHA256SUMS to the top of the Kindle
+   drive. Never replace the Kindle's own documents or
+   pixel-offline folder. They hold your books and saved work.
+3. Eject the Kindle. Tap Quillperch in the launcher.
+4. Tap Start a new desk, or Exit to leave everything as it is.
+   If a saved desk is missing, exit and check your backup.
+
+To update, wait for Saved here and tap Exit desk before connecting.
+Copy the new files the same way. The next launch uses the update.
+If a copy stops, copy it again. When a previous version is available,
+tap Sync, Go back, then Exit desk and open it again.
+
+Keep pixel-data, pixel-versions and any desk inside pixel-offline.
+Back up your desk folder before updating. Never share that folder.
+For help, tap Sync and Save report. Look for Pixel-report on the
+Kindle drive. It contains device details without your writing.

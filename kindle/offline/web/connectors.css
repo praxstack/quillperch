@@ -1,0 +1,42 @@
+#panel #openConnectors, #connectorPanel button, #connectorPanel input {
+  min-height: 46px; min-width: 46px; margin: 4px 6px 4px 0; padding: 8px 12px;
+  white-space: normal; word-wrap: break-word; max-width: 100%; box-sizing: border-box;
+}
+#connectorPanel { margin: 0; line-height: 1.4; word-wrap: break-word }
+#connectorPanel h2 { margin: 22px 0 4px; font-size: 19px }
+#connectorPanel p { margin: 10px 0 }
+#connectorPanel input, #connectorPanel label, #connectorPanel code {
+  display: block; width: 100%; font-size: 17px; margin: 8px 0;
+}
+#connectorPanel code { white-space: pre-wrap; word-break: break-all; -webkit-user-select: text }
+#connectorPanel table { border-collapse: collapse; width: 100%; text-align: left }
+#connectorPanel th, #connectorPanel td { border-bottom: 1px solid; padding: 6px 10px 6px 0; vertical-align: top }
+#connectorPanel th { width: 32% }
+#connectorPanel p:empty { display: none }
+#connectorPanel .connectorRow { display: table; width: 100%; border-top: 1px solid; padding: 6px 0 }
+#connectorPanel .connectorRow > div { display: table-cell; width: 100%; vertical-align: middle; padding: 0 12px }
+#connectorPanel small { display: block; font-size: 16px }
+#connectorPanel svg { width: 28px; height: 28px; margin-top: 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#connectorPanel .connectorRow button { white-space: nowrap; min-width: 104px; margin: 0 }
+
+#panel[data-view="connectorPanel"] > button { margin-left: 0; padding-left: 0 }
+#panel[data-view="connectorPanel"] { padding-block: 8px 12px }
+body[data-layout="wide"] #connectorPanel .connectorHead {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+#panel #connectorPanel .connectorHead h1 { margin: 6px 0 }
+body[data-layout="wide"] #connectorPanel .connectorHead label {
+  display: flex; align-items: center; gap: 10px; width: auto; margin: 0; white-space: nowrap; font-size: 15px;
+}
+#connectorPanel .connectorHead input { margin: 0; min-height: 44px }
+#panel #connectorPanel h2 { margin: 8px 0 3px; font-size: 17px }
+body[data-layout="wide"] #connectorPanel .connectorRow {
+  display: flex; gap: 14px; align-items: center; padding: 3px 0; border-color: var(--line);
+}
+body[data-layout="wide"] #connectorPanel .connectorRow > div { flex: 1; padding: 0; line-height: 1.25 }
+body[data-layout="wide"] #connectorPanel .connectorRow small { font-size: 14px }
+body[data-layout="wide"] #connectorPanel svg { margin: 0 }
+#panel #connectorPanel .connectorRow button { width: 108px; min-height: 44px; margin: 0 }
+@media (max-width: 700px) {
+  body[data-layout="wide"] #connectorPanel .connectorHead { flex-wrap: wrap }
+}

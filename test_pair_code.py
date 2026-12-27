@@ -1,0 +1,222 @@
+"""The digit pad on the Kindle, in both engines, every style and every turn."""
+
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from test_peer import shot, visit
+from test_sync import desk
+
+# Every part of the pad is on the screen without scrolling, large enough to
+# touch, not cut and not on top of another part.
+PAD_FITS = """()=>{
+  const bad=[], pad=document.getElementById('joinPad');
+  const all=[...pad.querySelectorAll('button,h1,#joinWords,#joinCode')], box=all.map(e=>e.getBoundingClientRect());
+  if(all.length!==17)bad.push('parts '+all.length);
+  all.forEach((e,i)=>{const b=box[i],name=e.id||e.textContent;
+    if(b.width<1||b.height<1)bad.push(name+' hidden');
+    if(e.tagName==='BUTTON'&&Math.min(b.width,b.height)<44)bad.push(name+' small');
+    if(b.left<0||b.top<0||b.right>innerWidth||b.bottom>innerHeight)
+      bad.push(name+' off screen '+[b.left,b.top,b.right,b.bottom].map(Math.round));
+    if(e.scrollWidth>e.clientWidth+1)bad.push(name+' cut');
+    box.forEach((o,j)=>{if(j>i&&Math.min(b.right,o.right)-Math.max(b.left,o.left)>1&&
+      Math.min(b.bottom,o.bottom)-Math.max(b.top,o.top)>1)bad.push(name+' on '+(all[j].id||all[j].textContent))});
+  });return bad}"""
+
+
+class Helper:
+    """Answers for the program on the Kindle."""
+
+    def __init__(self, page):
+        self.peer = {"peer": "", "last": 0, "done": False, "pair": True}
+        self.pair = {"state": "", "paired": False, "digits": 9}
+        self.after = None  # what the next question about progress finds
+        self.sent = []
+        page.route("**/v2/peer", lambda route: route.fulfill(json=self.peer))
+        page.route("**/v2/pair", self.answer)
+
+    def answer(self, route):
+        body = route.request.post_data or ""
+        self.sent.append(body)
+        if body.startswith("code "):
+            self.pair = {**self.pair, "state": "working", "reason": ""}
+        elif body == "" and self.pair["state"] == "working" and self.after:
+            self.pair, self.after = {**self.pair, **self.after}, None
+        elif body == "unpair":
+            self.pair = {"state": "", "paired": False, "digits": 9}
+            self.peer["peer"] = ""
+        elif body == "stop":
+            self.pair["state"] = "failed"
+        route.fulfill(json=self.pair)
+
+
+def press(page, digits):
+    for digit in digits:
+        page.locator("#joinKeys").get_by_text(digit, exact=True).click()
+
+
+def pad(page, name):
+    helper = Helper(page)
+    code, go = page.locator("#joinCode"), page.locator("#joinGo")
+    words, told = page.locator("#joinWords"), page.locator("#peerTold")
+
+    page.evaluate("el('peerSync').click()")
+    expect(page.locator("#peerWords")).to_contain_text("pair this Kindle")
+    expect(page.locator("#peerUnpair")).to_be_hidden()
+    page.locator("#peerPair").click()
+    expect(code).to_have_text("___ ___ ___")
+    expect(page.locator("#peerWords")).to_be_hidden()
+    expect(words).to_contain_text("Pair a Kindle")
+    for theme in ("quiet", "press", "clean", "pixel", "shelf", "type"):
+        for rotation in ("portrait", "left", "right"):
+            page.evaluate(
+                "([t,r])=>{Object.assign(state,{theme:t,rotation:r});tick()}",
+                [theme, rotation],
+            )
+            bad = page.evaluate(PAD_FITS)
+            assert not bad, (name, theme, rotation, bad)
+            if theme == "pixel":
+                shot(page, f"pad-{name}-{rotation}")
+    # A real touch must reach the right key in a turned desk as well.
+    press(page, "0071234")
+    expect(code).to_have_text("007 123 4__")
+    expect(go).to_be_disabled()
+    page.locator("#joinKeys").get_by_text("Delete").click()
+    expect(code).to_have_text("007 123 ___")
+    press(page, "890")
+    expect(go).to_be_enabled()
+    page.evaluate("Object.assign(state,{theme:'pixel',rotation:'portrait'});tick()")
+
+    # A wrong code: say so, forget it and let the person try again.
+    helper.after = {"state": "failed", "reason": "wrong", "message": "That code is not right. 2 tries are left."}  # fmt: skip
+    go.click()
+    expect(words).to_contain_text("Pairing with your Mac")
+    expect(go).to_be_disabled()
+    press(page, "5")  # ignored while it works
+    expect(words).to_contain_text("2 tries are left")
+    expect(code).to_have_text("___ ___ ___")
+    assert helper.sent.count("code 007123890") == 1
+
+    # One wrong digit in the first part: keep the rest. Longest message.
+    press(page, "9" * 20)
+    expect(code).to_have_text("999 999 999 999 99")
+    assert not page.evaluate(PAD_FITS)
+    helper.after = {
+        "state": "failed", "reason": "absent",
+        "message": "No Mac answered. Check the digits, and that the code is still on your Mac. If they are right, your Mac and Kindle are on different networks. Join both to the same Wi-Fi and get a new code.",
+    }  # fmt: skip
+    go.click()
+    expect(words).to_contain_text("different networks")
+    expect(code).to_have_text("999 999 999 999 99")
+    for rotation in ("portrait", "left", "right"):
+        page.evaluate("r=>{state.rotation=r;tick()}", rotation)
+        bad = page.evaluate(PAD_FITS)
+        assert not bad, (name, rotation, bad)
+        shot(page, f"pad-{name}-absent-{rotation}")
+    page.evaluate("state.rotation='portrait';tick()")
+    helper.after = {"state": "failed", "reason": "cut", "message": "The connection was cut. Try the same code again."}  # fmt: skip
+    go.click()
+    expect(words).to_contain_text("was cut")
+    expect(code).to_have_text("999 999 999 999 99")
+    page.locator("#joinKeys").get_by_text("Clear").click()
+    expect(code).to_have_text("___ ___ ___")
+
+    # Leaving forgets the digits, and Cancel stops an attempt.
+    press(page, "123")
+    page.evaluate("page('home');el('peerSync').click()")
+    expect(page.locator("#joinPad")).to_be_hidden()
+    page.locator("#peerPair").click()
+    expect(code).to_have_text("___ ___ ___")
+    press(page, "007123456")
+    go.click()
+    page.locator("#joinCancel").click()
+    expect(page.locator("#peerWords")).to_be_visible()
+    assert helper.sent[-1] == "stop"
+
+    # Success closes the pad and shows the shared desk.
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    helper.after = {"state": "paired", "reason": "", "paired": True}
+    helper.peer["peer"] = "connected"
+    go.click()
+    expect(told).to_contain_text("Paired. This desk is now shared")
+    expect(page.locator("#joinPad")).to_be_hidden()
+    expect(page.locator("#peerPair")).to_be_hidden()
+    expect(page.locator("#peerWords")).to_contain_text("is connected")
+    shot(page, f"pad-{name}-paired")
+
+    # Paired here, but the Mac did not confirm: say that and offer to unpair.
+    helper.pair.update(state="", paired=False)
+    helper.peer["peer"] = ""
+    page.evaluate("page('home');el('peerSync').click()")
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    helper.after = {"state": "failed", "reason": "unconfirmed", "paired": True, "message": "This Kindle is paired, but your Mac did not confirm it."}  # fmt: skip
+    helper.peer["peer"] = "away"
+    go.click()
+    expect(told).to_contain_text("your Mac did not confirm it")
+    expect(page.locator("#joinPad")).to_be_hidden()
+    expect(page.locator("#peerUnpair")).to_be_visible()
+    helper.peer["peer"] = "connected"
+
+    # Unpairing takes two taps. A visit in between starts over.
+    part = page.locator("#peerUnpair")
+    part.click()
+    expect(told).to_contain_text("Tap again")
+    page.evaluate("page('home');el('peerSync').click()")
+    expect(part).to_have_text("Unpair this Kindle")
+    # So does another button that takes the warning off the page.
+    part.click()
+    expect(part).to_have_text("Unpair now")
+    helper.peer["done"] = True
+    page.locator("#peerNow").click()
+    expect(part).to_have_text("Unpair this Kindle")
+    expect(told).to_contain_text("Both desks are the same")
+    assert "unpair" not in helper.sent
+    part.click()
+    part.click()
+    expect(told).to_contain_text("Unpaired")
+    expect(page.locator("#peerPair")).to_be_visible()
+    assert helper.sent.count("unpair") == 1
+    assert "007" not in page.evaluate("location.href+document.cookie")
+    assert not page.evaluate("Object.keys(localStorage).length")
+
+    # Without Wi-Fi, and with an older helper that cannot pair.
+    helper.pair = {"state": "", "paired": False, "digits": 0}
+    page.locator("#peerPair").click()
+    helper.after = {"state": "failed", "reason": "offline", "message": "This Kindle is not on Wi-Fi."}  # fmt: skip
+    press(page, "007123456")
+    go.click()
+    expect(words).to_contain_text("not on Wi-Fi")
+    page.locator("#joinCancel").click()
+    del helper.peer["pair"]
+    page.evaluate("page('home');el('peerSync').click()")
+    expect(page.locator("#peerPair")).to_be_hidden()
+    expect(part).to_be_hidden()
+
+
+def test_pair_code():
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        root = Path(tmp).resolve()
+        app = root / "pilot"
+        subprocess.run([sys.executable, "kindle/offline/build.py", app], check=True)
+        browser, errors = pw.chromium.launch(), []
+        for name, size, script in (
+            ("old", (600, 800), "window.deskLegacy=true"),
+            ("new", (600, 800), ""),
+            ("wide", (800, 600), "window.deskLegacy=true"),
+        ):
+            with desk(app, root / name) as (_, url):
+                page = visit(browser, url, size, errors, script)
+                pad(page, name)
+                page.close()
+        assert not errors, errors
+        browser.close()
+
+
+if __name__ == "__main__":
+    test_pair_code()
+    print("The digit pad fits, takes touches and explains itself in every turn")

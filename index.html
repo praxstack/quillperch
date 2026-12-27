@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Quillperch</title>
+    <link rel="stylesheet" href="/desk.css" />
+    <link rel="stylesheet" href="/views.css" />
+  </head>
+  <body data-epoch="<!--desk-epoch-->" data-offset="<!--desk-clock-->">
+    <div id="frame">
+    <div id="focusSheet" hidden></div>
+    <button id="viewPark" onclick="parkThought()" hidden>Park it</button>
+    <div id="view" role="button" tabindex="0" onclick="if (shown.view !== 'now') leaveView()" hidden>
+      <div id="viewArt"></div>
+      <div id="viewBox"></div>
+      <div id="viewHint">Tap to open the desk</div>
+    </div>
+    <header>
+      <button id="viewBack" onclick="openView(true)" hidden></button>
+      <button class="right" onclick="page('themes')" id="theme">Themes</button>
+      <button class="right" id="faces" onclick="page('watches')">Faces</button>
+      <button class="right" id="display">Desk mode</button>
+      <span id="date"></span><span id="displayStatus" role="status"></span>
+    </header>
+    <main id="home">
+      <div id="hero">
+        <div id="timeCard"></div>
+        <div id="paper">The Daily Practice</div>
+        <button
+          id="pet"
+          aria-label="Change companion"
+          onclick="cyclePet()"
+        ></button>
+        <div id="phase"></div>
+        <div id="clock"><span id="digits"></span><small id="meridiem"></small></div>
+        <div id="watch"><div id="dial" role="img"></div><div id="watchDetail"><div id="watchPhase"></div><div id="watchTime"></div><div id="watchSun"></div></div></div>
+        <div id="sun">
+          <span id="rise">Sunrise</span> &nbsp; / &nbsp;
+          <span id="set">Sunset</span>
+        </div>
+        <div id="message"></div>
+      </div>
+      <div id="work">
+        <section id="priorities">
+          <h2><span class="right" id="score"></span>Today’s four</h2>
+          <div id="rows"></div>
+          <form id="edit" style="display: none">
+            <input
+              maxlength="56"
+              id="task"
+              placeholder="Leave empty to remove"
+              aria-label="Priority"
+            /><button>Save</button>
+            <button type="button" onclick="show('edit', false)">Cancel</button>
+          </form>
+        </section>
+        <section id="focus">
+          <div id="counter">
+            <button id="focusAction" hidden></button>
+            <strong id="remaining"></strong> <span id="mode"></span>
+          </div>
+          <div id="controls">
+            <button id="start" onclick="toggle()">Start</button>
+            <button data-minutes="25" onclick="preset(this, 25)">25 min</button>
+            <button data-minutes="50" onclick="preset(this, 50)">50 min</button>
+            <button data-minutes="5" onclick="preset(this, 5, true)">Break</button>
+          </div>
+          <div id="soon">
+            <div id="soonList"></div>
+            <button id="soonStart" onclick="toggle()"></button
+            ><button onclick="schedule();addEvent()">Add event</button
+            ><button onclick="schedule()">Calendar</button>
+          </div>
+        </section>
+      </div>
+      <nav>
+        <button onclick="review()" id="due">Revision</button
+        ><button id="planning" onclick="plan()">Reflect &amp; plan</button
+        ><button onclick="week()" id="minutes">My week</button>
+      </nav>
+      <div id="feed">
+        <button id="agenda" onclick="schedule()">Calendar</button
+        ><button id="connect" onclick="connections()">Pair Mac</button>
+      </div>
+    </main>
+    <article id="panel" style="display: none">
+      <button onclick="page('home')">‹ Back to desk</button>
+      <section id="watches">
+        <h2>View</h2><div id="viewOptions" class="pick"></div>
+        <div class="libraries"><button onclick="wallpapers()">Wallpapers</button><button onclick="quoteLibrary()">Quote library</button></div>
+        <h2>Under your priorities</h2><div id="slotOptions" class="pick"></div>
+        <h2>Watch face</h2><div id="faceOptions" class="pick"></div>
+        <h2>Round clock</h2><div id="dialOptions" class="pick art"></div>
+        <h2>Digital clock</h2><div id="digitsOptions" class="pick art"></div>
+        <h2>Time format</h2><div id="formatOptions" class="pick"></div>
+        <h2>Orientation</h2><div id="rotationOptions" class="pick"></div>
+        <h2>Daily quote</h2><div id="quoteOptions" class="pick"></div>
+        <p id="sample"></p><button id="another" onclick="nextQuote()">Another quote</button>
+        <button class="right selected" onclick="page('home')">Done</button>
+      </section>
+      <section id="wallpapers">
+        <button class="up" onclick="page('watches')">‹ Faces</button>
+        <h1>Wallpapers</h1>
+        <p id="paperNote" role="status"></p>
+        <div id="paperOptions"></div>
+        <div class="turn"><button id="paperPrev">Previous</button><span id="paperPage"></span><button id="paperNext">Next</button></div>
+        <div class="libraries"><button onclick="useView('wallpaper')">Show with clock</button><button onclick="useView('photo')">Show picture only</button></div>
+        <div class="libraries"><button id="addPicture">Add picture</button><button id="removePicture">Remove picture</button></div>
+      </section>
+      <section id="quotes">
+        <button class="up" onclick="page('watches')">‹ Faces</button>
+        <h1>Quote library</h1>
+        <p id="quoteNote" role="status"></p>
+        <div id="quoteSets" class="pick"></div>
+        <div id="quoteRows"></div>
+        <div class="turn"><button id="quotePrev">Previous</button><span id="quotePage"></span><button id="quoteNext">Next</button></div>
+        <form id="quoteForm">
+          <label>Your line<textarea id="quoteText" required maxlength="160"></textarea></label>
+          <label>From (optional)<input id="quoteBy" maxlength="60" /></label>
+          <button>Add line</button>
+        </form>
+      </section>
+      <section id="themes">
+        <h1>Choose a theme</h1>
+        <button id="petChoice" onclick="cyclePet()">Change companion</button>
+        <button id="routine" onclick="toggleRhythm()">Daily changes</button>
+        <div id="choices"></div>
+        <p>Changes are saved in this browser. Your timer keeps running.</p>
+      </section>
+      <section id="peerPanel"></section>
+      <section id="links">
+        <h1>Mac connection</h1>
+        <p id="linkStatus" role="status"></p>
+        <form id="pairForm">
+          <p>
+            On your Mac, open Pair Kindle.command in the project folder. Enter
+            its eight digits here within five minutes. Use only on trusted
+            Wi-Fi. This page uses unencrypted HTTP.
+          </p>
+          <input
+            id="pairCode"
+            type="password"
+            inputmode="numeric"
+            autocomplete="off"
+            maxlength="8"
+            required
+            pattern="[0-9]{8}"
+            aria-label="Pairing code"
+          />
+          <button>Pair this reader</button>
+        </form>
+        <div id="linked">
+          <p id="timerInfo"></p>
+          <p id="calendarInfo"></p>
+          <button onclick="refreshFeeds()">Refresh</button>
+          <button onclick="forgetMac()">Disconnect</button>
+          <p>
+            A shared timer can only be changed on its own device. Your local timer runs
+            independently. Only local focus blocks count toward the week.
+          </p>
+        </div>
+      </section>
+      <section id="review">
+        <h1>Spaced revision</h1>
+        <small id="subject"></small>
+        <h2 id="question"></h2>
+        <p id="answer"></p>
+        <button id="reveal" onclick="reveal()">Show answer</button>
+        <div id="grade">
+          <button onclick="grade(0)">Again in 10 min</button>
+          <button onclick="grade(1)">Hard</button>
+          <button onclick="grade(2)">Good</button>
+        </div>
+        <div id="cardTools"></div>
+        <h2 id="addTitle">Add a revision card</h2>
+        <form id="addcard" novalidate>
+          <input
+            required
+            maxlength="180"
+            placeholder="Question"
+            aria-label="Question"
+            id="q"
+          /><textarea
+            required
+            maxlength="500"
+            id="a"
+            placeholder="Answer"
+            aria-label="Answer"
+          ></textarea
+          ><p id="cardHint" aria-live="polite" hidden></p
+          ><button>Add card</button>
+        </form>
+      </section>
+      <section id="plan">
+        <h1>Evening review</h1>
+        <div id="planDate" role="status"></div>
+        <form id="journal">
+          <label
+            >What worked? What would you change?<textarea
+              id="notes"
+              maxlength="1500"
+            ></textarea>
+          </label>
+          <h2>Tomorrow’s four</h2>
+          <div id="next"></div>
+          <button>Save plan</button>
+        </form>
+        <div id="past"></div>
+      </section>
+      <section id="week">
+        <h1>Last seven days</h1>
+        <p id="weekTotal"></p>
+        <div id="bars"></div>
+        <p>Only completed focus blocks count.</p>
+        <h2>Local weather</h2>
+        <p id="weather"></p>
+        <p id="air"></p>
+        <small>Open-Meteo · CAMS</small>
+      </section>
+      <section id="schedule">
+        <button class="up" id="addEvent" type="button" onclick="addEvent()">Add event</button>
+        <h1>Calendar</h1>
+        <button id="pickDesk" type="button" aria-expanded="false" aria-controls="deskPick" onclick="pickDesk()">Choose what shows on the desk</button>
+        <div id="deskPick" hidden></div>
+        <p id="agendaInfo" role="status"></p>
+        <div id="agendaDays"></div>
+        <p id="busyInfo"></p>
+        <div id="busySlots"></div>
+        <h2>On this device</h2>
+        <div id="events"></div>
+        <form id="event" novalidate>
+          <label>Date<input type="date" required id="when" maxlength="10" placeholder="2026-12-31" /></label
+          ><label>Desk time<input type="time" required id="hour" maxlength="9" placeholder="09:30" /></label
+          ><p id="eventHint" aria-live="polite" hidden></p
+          ><input
+            id="title"
+            required
+            maxlength="60"
+            placeholder="Event title"
+            aria-label="Event title"
+          /><button>Add event</button>
+        </form>
+      </section>
+    </article>
+    <footer id="storage" role="status"></footer>
+    </div>
+    <script src="/quotes.js"></script>
+    <script src="/faces.js"></script>
+    <script src="/wallpapers.js"></script>
+    <script src="/views.js"></script>
+    <script src="/now.js"></script>
+    <script src="/pets.js"></script>
+    <script src="/display.js"></script>
+    <script src="/sync.js"></script>
+    <script src="/recover.js"></script>
+    <script src="/desk.js"></script>
+  </body>
+</html>

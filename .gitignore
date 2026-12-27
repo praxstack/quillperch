@@ -1,0 +1,15 @@
+__pycache__/
+.agent/
+.venv/
+.ruff_cache/
+.DS_Store
+
+/Pixel-Companion.zip
+/Quillperch.zip
+.commandcode/
+config.json
+google-busy.json
+
+/Pixel-Reader.zip
+/preview.png
+/site/dist/

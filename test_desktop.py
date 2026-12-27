@@ -1,0 +1,337 @@
+"""Check the native layout in a disposable helper without touching a regular desk."""
+
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def test_desktop():
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        binary = Path(tmp) / "pilot"
+        subprocess.run(
+            [sys.executable, "kindle/offline/build.py", binary, "--desktop"], check=True
+        )
+        with subprocess.Popen(
+            [
+                binary,
+                "-supervised",
+                "-isolated-port",
+                "-create",
+                "-store",
+                Path(tmp) / "desk",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as proc:
+            try:
+                url = proc.stdout.readline().strip()
+                assert url.startswith("http://127.0.0.1:") and urlsplit(url).port
+                shells = sorted(
+                    (Path.home() / "Library/Caches/ms-playwright").glob(
+                        "chromium_headless_shell-*/*/chrome-headless-shell"
+                    )
+                )
+                browser = pw.chromium.launch(
+                    executable_path=str(shells[-1]) if shells else None
+                )
+                page = browser.new_page(viewport={"width": 1040, "height": 720})
+                page.add_init_script("window.deskLayout = 'wide'")
+                errors = []
+                origins = set()
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.on("request", lambda req: origins.add(urlsplit(req.url).netloc))
+                page.goto(url)
+                page.set_default_timeout(4000)
+                saved = page.locator("#connect")
+                expect(saved).to_have_text("Saved here")
+                page.click(".row button + button")
+                page.fill("#task", "Read the first page")
+                page.press("#task", "Enter")
+                page.click("#start")
+                end = page.evaluate("state.end")
+                assert end
+                page.click(".row:nth-child(2) button + button")
+                page.fill("#task", "A draft kept during layout changes")
+                for index in [2, 3, 1]:
+                    page.click("#faces")
+                    page.click(f"#rotationOptions button:nth-child({index})")
+                    expect(page.locator("#task")).to_have_value(
+                        "A draft kept during layout changes"
+                    )
+                    assert page.evaluate("state.end") == end
+                    assert (
+                        page.evaluate(
+                            "getComputedStyle(document.querySelector('#frame')).transform"
+                        )
+                        == "none"
+                    )
+                expect(saved).to_have_text("Saved here")
+                page.reload()
+                expect(saved).to_have_text("Saved here")
+                assert page.evaluate("state.end") == end
+                page.click(".row:nth-child(2) button + button")
+                expect(page.locator("#task")).to_have_value(
+                    "A draft kept during layout changes"
+                )
+                page.click("#edit button[type=button]")
+                page.click("#start")
+                assert page.evaluate("!state.end")
+                expect(page.locator("#remaining")).to_have_text(
+                    re.compile(r"^\d{2}:\d{2}$")
+                )
+                page.click("#faces")
+                page.click("#daylightSetup")
+                page.fill("#sunLatitude", "91")
+                page.fill("#sunLongitude", "-0.12")
+                page.click("#applyDaylight")
+                expect(page.locator("#solarStatus")).to_contain_text("latitude")
+                assert page.evaluate("!state.solar")
+                page.fill("#sunLatitude", "51.51")
+                expect(page.locator("#solarStatus")).to_contain_text("Sunrise")
+                expect(page.locator("#applyDaylight")).to_be_in_viewport(ratio=1)
+                page.click("#applyDaylight")
+                expect(saved).to_have_text("Saved here")
+                page.reload()
+                expect(saved).to_have_text("Saved here")
+                assert page.evaluate("state.solar") == [515, -1]
+                expect(page.locator("#rise")).to_have_text(
+                    re.compile(r"Sunrise \d+:\d\d [AP]M")
+                )
+                assert page.evaluate("""()=>{
+                    const at = solarTimes("2026-06-21",[515,-1],()=>3600000);
+                    return at[0]>278 && at[0]<289 && at[1]>1275 && at[1]<1288;
+                }""")
+                assert page.evaluate(
+                    'solarTimes("2028-02-29",[0,0],()=>0).every(Number.isFinite)'
+                )
+                assert page.evaluate('solarTimes("2026-12-21",[890,0],()=>0)') == [
+                    None,
+                    None,
+                ]
+                for width, height in [(1040, 720), (860, 605), (660, 940), (1280, 800)]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    for theme in ["quiet", "clean", "press", "pixel", "auto"]:
+                        for face in ["digital", "analogue", "both"]:
+                            for rotation in ["portrait", "left", "right"]:
+                                failed = page.evaluate(
+                                    """([theme,face,rotation])=>{
+                                    Object.assign(state,{theme,face,rotation});tick();
+                                    const frame=document.querySelector('#frame');
+                                    if(frame.scrollWidth>innerWidth+1)return 'width';
+                                    if(innerWidth>=800&&frame.scrollHeight>innerHeight+1)return 'height';
+                                    for(const id of ['faces','theme','display','start','due','minutes','planning','agenda','peerSync']){
+                                      const b=document.getElementById(id),r=b.getBoundingClientRect();
+                                      if(!r.width||r.height<44||r.left<0||r.right>innerWidth+1)return id;
+                                      if(innerWidth>=800&&!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return id+' covered';
+                                    }
+                                    return '';
+                                }""",
+                                    [theme, face, rotation],
+                                )
+                                assert not failed, (
+                                    width,
+                                    height,
+                                    theme,
+                                    face,
+                                    rotation,
+                                    failed,
+                                )
+                # The calendar under the priorities must not push the last row away.
+                kept = page.evaluate("JSON.stringify([state.slot,state.events,state.rotation])")
+                page.evaluate("""()=>{state.slot='calendar';state.rotation='portrait';
+                    state.events=['09:00','13:00','18:00'].map((time,i)=>({id:String(i+1).repeat(32),time:offset(1)+'T'+time,title:'A plan with a rather long name '+i}));
+                    rows();update();tick()}""")
+                expect(page.locator("#soonList p")).to_have_count(3)
+                for width, height in [(1040, 720), (860, 605), (1280, 800), (1440, 900)]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    for theme in ["quiet", "clean", "press", "pixel", "auto", "shelf", "type"]:
+                        for rotation in ["portrait", "right"]:
+                            hidden = page.evaluate("""([theme,rotation])=>{Object.assign(state,{theme,rotation});update();tick();
+                                return [...document.querySelectorAll('#home nav button, #soon button')].filter(b=>{
+                                  const r=b.getBoundingClientRect();return r.height&&(r.height<44||r.bottom>innerHeight||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))}).map(b=>b.textContent)}""", [theme, rotation])
+                            assert not hidden, (width, height, theme, rotation, hidden)
+                # Closing the calendar returns to the button that is on show.
+                for theme, button in [("quiet", "#soon button:last-child"), ("press", "#soon button:last-child"), ("clean", "#soon button:last-child"), ("pixel", "#agenda")]:
+                    page.evaluate("theme=>{state.theme=theme;state.rotation='portrait';update();tick()}", theme)
+                    page.click(button)
+                    expect(page.locator("#schedule")).to_be_visible()
+                    page.click("#panel > button")
+                    expect(page.locator(button)).to_be_focused()
+                # Nor may one long title in the Calendar button itself.
+                page.evaluate("""()=>{delete state.slot;state.events=[{id:'9'.repeat(32),time:offset(1)+'T09:00',title:'Weekly product and engineering roadmap review with everyone'}];
+                    rows();update();tick()}""")
+                for width, height in [(1040, 720), (1040, 692), (800, 572), (860, 605), (1280, 800)]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    for theme in ["quiet", "clean", "press", "pixel", "auto", "shelf", "type"]:
+                        for rotation in ["portrait", "right"]:
+                            low = page.evaluate("""([theme,rotation])=>{Object.assign(state,{theme,rotation});update();tick();
+                                return [...document.querySelectorAll('#home nav button')].filter(b=>{const r=b.getBoundingClientRect();
+                                  return r.height&&r.bottom>innerHeight+1}).map(b=>b.id+' '+Math.round(b.getBoundingClientRect().bottom-innerHeight))}""", [theme, rotation])
+                            assert not low, (width, height, theme, rotation, low)
+                page.set_viewport_size({"width": 1440, "height": 900})
+                page.evaluate("kept=>{[state.slot,state.events,state.rotation]=JSON.parse(kept);if(!state.slot)delete state.slot;rows();update();tick()}", kept)
+                # The Productivity quote is a card like the others, without a stripe.
+                assert page.evaluate("""()=>{
+                    state.theme='clean';tick();
+                    const c=getComputedStyle(el('message'));
+                    return ['Top','Right','Bottom'].every(s=>
+                      c['border'+s+'Width']===c.borderLeftWidth &&
+                      c['border'+s+'Color']===c.borderLeftColor);
+                }""")
+                for key in ["due", "planning", "minutes", "agenda", "theme", "faces"]:
+                    page.click("#" + key)
+                    expect(page.locator("#panel")).to_be_visible()
+                    page.click("#panel > button")
+                    expect(page.locator("#home")).to_be_visible()
+                    expect(page.locator("#" + key)).to_be_focused()
+                for width, height in [(660, 940), (860, 605), (1040, 720)]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    for theme in [
+                        "quiet",
+                        "press",
+                        "clean",
+                        "pixel",
+                        "shelf",
+                        "type",
+                        "auto",
+                    ]:
+                        page.click("#theme")
+                        expect(page.locator("#choices .pv")).to_have_count(7)
+                        page.locator("#choices button").filter(
+                            has=page.locator(".pv-" + theme)
+                        ).click()
+                        assert page.evaluate("state.theme") == theme
+                        page.click("#faces")
+                        expect(page.locator("#faceOptions .mini")).to_have_count(3)
+                        expect(page.locator("#rotationOptions .mini")).to_have_count(3)
+                        page.get_by_role("button", name="Combined", exact=True).click()
+                        expect(page.locator("#faceOptions .mini")).to_have_count(3)
+                        assert page.evaluate("el('frame').scrollWidth<=innerWidth")
+                        page.click("#panel > button")
+                page.click("#due")
+                page.click("#reveal")
+                expect(page.locator("#answer")).to_be_focused()
+                page.click("#grade button")
+                page.click("#panel > button")
+                expect(page.locator("#due")).to_be_focused()
+                page.click("#minutes")
+                expect(page.locator("#bars .track")).to_have_count(0)
+                page.evaluate("""()=>{
+                    const saved=state.history;
+                    state.history={[offset(-3)]:10,[day()]:5};
+                    week();
+                    state.history=saved;
+                }""")
+                expect(page.locator("#bars .amount")).to_have_text(["10 min", "5 min"])
+                expect(page.locator("#bars .today")).to_have_count(1)
+                page.evaluate("""()=>{
+                    const saved=state.history;
+                    state.history={};
+                    for(let i=0;i<7;i++) state.history[offset(-i)]=i+1;
+                    week();
+                    state.history=saved;
+                }""")
+                expect(page.locator("#bars .track")).to_have_count(7)
+                page.click("#panel > button")
+                page.click("#agenda")
+                page.fill("#when", page.evaluate("offset(1)"))
+                page.fill("#hour", "18:00")
+                page.fill("#title", "Synthetic calendar check")
+                page.click("#event button")
+                page.click("#agenda")
+                page.fill("#when", page.evaluate("offset(1)"))
+                page.fill("#hour", "08:00")
+                page.fill("#title", "Earlier calendar check")
+                page.click("#event button")
+                expect(page.locator("#connect")).to_have_text("Saved here")
+                page.click("#agenda")
+                expect(page.locator("#events .title")).to_have_text(
+                    ["Earlier calendar check", "Synthetic calendar check"]
+                )
+                page.get_by_role("button", name="Remove Earlier calendar check").dblclick()
+                expect(page.locator("#connect")).to_have_text("Saved here")
+                assert page.evaluate("state.events.map(e=>e.title)") == [
+                    "Synthetic calendar check"
+                ]
+                page.get_by_role(
+                    "button", name="Remove Synthetic calendar check"
+                ).dblclick()
+                expect(page.locator("#events")).to_have_text(
+                    "You have not added any events."
+                )
+                page.click("#panel > button")
+                expect(page.locator("#agenda")).to_be_focused()
+                page.click("#faces")
+                page.click("#daylightSetup")
+                page.click("#clearDaylight")
+                expect(saved).to_have_text("Saved here")
+                page.reload()
+                expect(saved).to_have_text("Saved here")
+                assert page.evaluate("!state.solar")
+                # Drawn digits keep their words, and every design draws its own.
+                page.evaluate("page('home');deskLook.layout('wide')")
+                seen = set()
+                for digits in ["plain", "flip", "segment", "pixel"]:
+                    page.evaluate(
+                        """d=>{const at=new Date(day()+'T14:10:00Z');window.now=()=>at;
+                        Object.assign(state,{digits:d,format:'12',theme:'pixel'});tick()}""",
+                        digits,
+                    )
+                    assert page.get_attribute("#deskTime", "aria-label") == "2:10 PM"
+                    assert page.locator("#deskTime svg").count() == (digits != "plain")
+                    seen.add(page.inner_html("#deskTime"))
+                assert len(seen) == 4
+                # Every dial shows its hands in every theme.
+                for theme in ["pixel", "quiet", "press", "clean"]:
+                    for dial in ["classic", "numbers", "roman", "railway", "dots", "minimal", "night"]:
+                        page.evaluate("v=>{Object.assign(state,v,{face:'both'});tick()}", {"theme": theme, "dial": dial})
+                        assert page.evaluate("""()=>['shortHand','longHand'].every(id=>{
+                          for(let e=el(id);e&&e.id!=='dial';e=e.parentElement)if(getComputedStyle(e).opacity==='0')return false;
+                          return el(id).getBoundingClientRect().height>0})"""), (theme, dial)
+                # The app passes on the macOS choice for less transparency.
+                glass = "()=>{state.theme='pixel';tick();return getComputedStyle(document.body).getPropertyValue('--glass')}"
+                assert "gradient" in page.evaluate(glass)
+                page.evaluate("document.documentElement.setAttribute('data-solid','')")
+                assert "gradient" not in page.evaluate(glass)
+                # And for more contrast: strong lines and no pale words, in every theme.
+                page.evaluate("document.documentElement.removeAttribute('data-solid')")
+                strength = """()=>{
+                  const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+                  const rgb=(v,under)=>{c.fillStyle=under||'#000';c.fillRect(0,0,1,1);c.fillStyle=v;c.fillRect(0,0,1,1);return [...c.getImageData(0,0,1,1).data].slice(0,3)};
+                  const light=p=>p.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0);
+                  const ratio=(a,b)=>{const [x,y]=[light(a),light(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05)};
+                  const probe=document.body.appendChild(document.createElement('i'));
+                  const of=v=>{probe.style.color='var('+v+')';return getComputedStyle(probe).color};
+                  const sheet=rgb(of('--sheet')),css=v=>rgb(v,`rgb(${sheet})`);
+                  const got=[ratio(css(of('--mid')),sheet),ratio(css(of('--line')),sheet)];
+                  probe.remove();return got}"""
+                weak = {}
+                for on in [False, True]:
+                    page.evaluate("v=>document.documentElement.toggleAttribute('data-contrast',v)", on)
+                    for theme in ["pixel", "auto", "quiet", "press", "clean", "shelf", "type"]:
+                        page.evaluate("v=>{state.theme=v;tick()}", theme)
+                        text, line = page.evaluate(strength)
+                        if on and (text < 7 or line < 3):
+                            weak[theme] = (text, line)
+                assert not weak, weak
+                assert "gradient" not in page.evaluate(glass)
+                page.evaluate("document.documentElement.removeAttribute('data-contrast')")
+                assert not errors, errors
+                assert origins == {urlsplit(url).netloc}
+                browser.close()
+            finally:
+                proc.stdin.close()
+                assert proc.wait(timeout=10) == 0
+
+
+if __name__ == "__main__":
+    test_desktop()
+    print(
+        "180 desktop layouts, navigation, timer and draft across resize and reload passed"
+    )

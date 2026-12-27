@@ -1,0 +1,283 @@
+# pixel, the command line tool
+
+`pixel` controls the desk from the Mac. Desk edits go through the running Mac app, which syncs with the Kindle. The `kindle` commands use your trusted SSH connection directly. Codex, Claude Code and shell scripts can all use it. It never opens the desk files itself.
+
+```
+Codex, Claude Code, scripts  →  pixel  →  control.sock  →  Mac app  →  Kindle
+```
+
+## Install
+
+```sh
+python3 kindle/pixel/build.py /tmp/pixel
+mkdir -p ~/.local/bin && mv /tmp/pixel ~/.local/bin/pixel
+pixel open
+pixel status
+```
+
+The build includes the offline Kindle programs. It needs Go and uses the pinned XGB module. If it is missing, the builder downloads it to a temporary folder. Set `GOPROXY=off` for a build using only cached files. The output file must not exist yet.
+
+## Set up a Kindle
+
+For just the Kindle, [copy by USB](../kindle/reader/README.md). The following commands are optional. To share with this Mac, open the Mac app once, return the Kindle to Home and use a trusted SSH connection. The tool tries your saved connection or `root@kindle.local`. If the Kindle has another name, use `pixel kindle connect` first.
+
+```sh
+pixel setup --dry-run
+pixel setup
+pixel doctor
+```
+
+The plan makes no changes. It reads the version on the Kindle and says which version this copy of `pixel` would install. Setup refuses to put an older version over a newer one unless you add `--downgrade`. It also refuses when the Kindle does not report its version, because a newer one may be there. `pixel doctor` exits with 4 when the program files on the Kindle are missing or incomplete. Exit the Kindle desk or welcome page before setup or uninstall. Setup checks the device and free space, backs up any existing program and desk under `pixel-backups` on the Kindle, checks the copy, installs the program and opens both desks. A repeat selects the newest version, checks the existing pairing and updates the addresses. A different pairing needs your attention. On a new Kindle, tap **Start a new desk** yourself. If a transfer stops, repeat setup.
+
+`pixel doctor` shows the tool and reader versions, Kindle software version when available, pairing, last sync in seconds since 1970, battery percentage, free bytes and the last known problem. If the Kindle files are incomplete or too old to report, it asks you to copy them again without opening the desk. A zero time means no recorded sync. A reading of minus one means unavailable. `shipped` is false when the Kindle runs a build that this copy of `pixel` did not ship, such as a trial build with the same version. On the Kindle, tap the sync button and **Save report** for the reader details alone.
+
+`pixel uninstall` removes the reader program and its previous versions. It keeps your saved desk, backups and pairing. To remove the desk too, run `pixel uninstall --delete-desk` and type `DELETE` when asked. Backups and the Mac desk stay. If both desk folders exist, both are kept. To stop sharing as well, use `pixel kindle unpair` before uninstalling.
+
+## Examples
+
+```console
+$ pixel task set 1 Read chapter 3
+  1 [ ] Read chapter 3
+  2 [ ] (empty)
+  3 [ ] (empty)
+  4 [ ] (empty)
+
+$ pixel timer start 25
+Timer: running, 25 min focus, 25:00 left
+
+$ pixel timer start 50
+pixel: A 25 minute timer is already running.
+Add --force to replace it. Its minutes so far are not counted.
+
+$ pixel pet owl --json
+{"ok":true,"pet":"owl","revision":9}
+
+$ pixel task done 7 --json
+{"error":{"code":"bad_input","message":"The priority number must be 1, 2, 3 or 4."},"ok":false}
+```
+
+More to try:
+
+```sh
+pixel show
+pixel task done 1
+pixel timer pause
+pixel view clock
+pixel quote add "One page is enough." --by "Me" --pick
+pixel wallpaper add ~/Pictures/hills.heic --name Hills --show
+pixel event add tomorrow 14:30 Study group
+git log --oneline -5 | pixel note set - --append
+pixel plan set "Revise graphs" "Past paper, question 2"
+pixel card add "Algorithms" "What does a heap give you?" "The smallest item in O(1)."
+pixel calendar today
+pixel watch --json | while read -r change; do echo "$change"; done
+```
+
+## Commands
+
+| Command | Notes |
+| --- | --- |
+| `status`, `show`, `watch`, `open`, `version` | `show --raw` prints the saved desk. `watch --once` stops after one change |
+| `screenshot [file.png]` | Save the Mac desk page, even when the window is hidden |
+| `kindle connect <user@host> [-o OPTION]... [-i IDENTITY]` | Check SSH and save the destination and options on this Mac |
+| `kindle status [--json]` | Reachability, power, foreground app, desk, version, battery and pairing |
+| `kindle screenshot [file.png] [--open]` | Save the Kindle screen on this Mac and optionally open the PNG |
+| `kindle wake`, `kindle sleep` | Use the Kindle's own power controls. A passcode still has to be typed on the Kindle |
+| `kindle open [--home]`, `kindle close` | Open the desk from Home or close it and check that sleep is restored |
+| `kindle light` | Use `show` or a number from 0 to 24. The Kindle confirms the level |
+| `awake` | Choose `auto` or `always` for the Kindle in the shared desk |
+| `login` | Use `on`, `off` or `status` for the installed Mac app. Off by default |
+| `pair --code [--replace]` | Show a code to type on the Kindle and wait. No SSH needed. `--replace` unpairs this Mac once a code can be shown |
+| `kindle pair`, `kindle unpair` | Over SSH. Close both desks, change pairing, then reopen both |
+| `task list`, `set <1-4> <text>`, `done`, `undone`, `clear` | Up to 56 characters |
+| `next <1-4> <text>` | Set the next step for a priority, up to 80 characters |
+| `focus 5` | Start five minutes of focus. The desk offers another 20 when it ends |
+| `park <text\|->` | Save one line of up to 280 characters without changing the timer. Use `pixel park -` to read from standard input |
+| `timer start [1-600] [--rest] [--force]`, `pause`, `resume`, `reset` | 5 is a break, and so is any length with `--rest`. With no length, `start` continues the selected timer |
+| `view` | `desk`, `simple`, `clock`, `analogue`, `wallpaper`, `photo`, `now` |
+| `theme` | `quiet`, `press`, `clean`, `pixel`, `auto`, `shelf`, `type` |
+| `face`, `format`, `rotate`, `pet`, `slot`, `dial`, `digits` | `pixel help <name>` lists the values |
+| `quote list`, `set`, `pick <id>`, `add <text>`, `remove <id>` | 200 of your own, 160 characters each |
+| `wallpaper list`, `set <id\|none>`, `add <file>`, `remove <id>` | 24 of your own |
+| `event list`, `add <date> <HH:MM> <title>`, `remove <id>` | Saved on the desk, separate from shared calendars |
+| `note show [date]`, `note set <text>` | `--append` keeps the existing text. `-` reads stdin. 1500 characters |
+| `notes link <folder> [--daily <format>] [--inbox <file>] [--into-daily]` | Link a Markdown folder. The default inbox is `Inbox.md` |
+| `notes status`, `notes unlink` | Check the folder now or stop using it |
+| `notes dismiss` | Hide current notices about other copies. The files stay in the folder |
+| `notes pin <path>`, `notes unpin <path>` | Show or hide a note on the desk. Paths start in the linked folder |
+| `plan show`, `plan set` | Replaces tomorrow's four priorities |
+| `card list`, `card add` | Subject, question, answer |
+| `calendar status`, `calendar allow` | Check calendar access or ask macOS to enable it |
+| `calendar list` | All calendars on this Mac by account, with shared calendars ticked |
+| `calendar share <name or id>`, `calendar unshare <name or id>` | Tick or untick a calendar in the Mac app |
+| `calendar show <calendar or title>`, `calendar hide <calendar or title>` | Choose what the home page shows. `desk` means events added on the desk. The calendar page keeps everything |
+| `calendar today` | Today's events from the shared calendars |
+| `connect list`, `show <id>`, `check <id>` | Connectors and what each one reads, writes and shares |
+| `connect add <id> [--name <name>] [--target <id>] [--folder <path>]`, `connect remove <id> [--target <id>]` | Connect or disconnect one. Give a token or private link on standard input, never as an argument |
+| `mcp` | MCP server, below |
+
+### Markdown and Obsidian
+
+Run `pixel notes link "$HOME/Study"` to use an existing folder. The Mac checks it
+every ten seconds. By default the desk writes its own note in `Pixel` using
+Obsidian’s date format. Put this line in your daily template to show it.
+
+```text
+![[Pixel/{{date:YYYY-MM-DD}}]]
+```
+
+Use `--into-daily` to put the block in your daily note instead. If another app
+saves at the same moment, you could lose changes. Use
+`--daily "Journal/YYYY/MM/YYYY-MM-DD"` to choose a path within the selected folder.
+Keep the two Pixel comments around the daily block. Edit the four priorities
+and checkboxes there. Use the desk to change your reflection and plan.
+
+Open **Capture** to save a thought or read a pinned note. Park it uses the same list. Thoughts go
+to the inbox when you link a folder. Keep the small comment below each inbox
+entry so an interrupted save can resume. The Mac ticks each delivered thought.
+The Mac remembers delivered thoughts even if you delete their inbox lines.
+At 100 thoughts the oldest ticked one makes room for the next. Pin up to eight notes of 20 KB each.
+Put `Q:: What bends light?` and `A:: A change in refractive index.` on adjacent
+lines to add a revision card. The card stays when you unpin the note.
+
+Every command takes `--json` and `--socket <path>`. `PIXEL_SOCKET` sets the socket too. Use full calendar IDs. Other IDs can be shortened to a unique start of four or more characters. Put `--` before text that starts with two dashes.
+
+`wallpaper add` reads PNG, JPEG, GIF (first frame) and HEIC. It respects how the phone was held and dithers to the panel's 16 grays. The long side becomes 800, unless that leaves the short side under 600. Then the short side is 600 and the long side is cropped to 800. The page does the same. Files up to 64 MB and 64 megapixels work. Removing a wallpaper takes it off the list. The app deletes the stored file once nothing has named it for 30 days.
+
+## Calendars
+
+Run `pixel calendar status` to check access without prompting. If access is off, run `pixel calendar allow`. Quillperch asks macOS for full calendar access or opens **System Settings → Privacy & Security → Calendars** if permission was refused. Only you can grant access. Check status again after making your choice.
+
+```console
+$ pixel calendar list
+Google (1)
+  [ ] Study  A21B
+Google (2)
+  [x] Study  B304
+iCloud
+  [ ] Home  C245
+
+$ pixel calendar share "Google (1)/Study"
+Shared Google (1)/Study
+$ pixel calendar unshare B304
+Stopped sharing Google (2)/Study
+$ pixel calendar share Home
+Shared iCloud/Home
+```
+
+Use the exact displayed name, `account/name`, or full calendar ID. When a name appears twice, use the account or ID. The choices are the same ones in **Calendars…**. A tick shares event titles and times with the desk and paired Kindle. Unticking removes them on the next refresh and sync. An open desk hears of a new calendar copy at once. A forbidden session clears copied titles immediately. The account list stays on the Mac.
+
+## Pictures and Kindle control
+
+```sh
+pixel screenshot
+pixel kindle connect root@kindle.local -i ~/.ssh/kindle -o IdentitiesOnly=yes
+pixel kindle status --json
+pixel kindle open
+pixel kindle screenshot study.png --open
+pixel kindle close
+```
+
+Both picture commands print the saved path. Omit the filename for a dated PNG in `~/Pictures/Quillperch` (folder 0700, files 0600). Choose a new filename to avoid overwriting a picture. The Mac app's **File** menu offers **Save Desk Picture…** and **Save Kindle Screenshot…** and opens the result. The Mac picture comes from WebKit through the private socket. It needs no Screen Recording permission.
+
+To send a picture from the Kindle itself, tap **Mac connected** and then **Send a picture to the Mac**. The desk reappears for the picture. An open priority editor hides temporarily and keeps its draft. Opening another editor, panel or overlay before capture cancels the picture. **Sent** means the Mac confirmed saving a dated PNG in the private folder above. This uses the paired sync connection and needs no SSH setup. Allow two seconds between pictures, with up to 30 in a rolling hour. If confirmation is lost, check the folder before trying again.
+
+Use a host whose key SSH already recognizes and a key or agent that works without a prompt. The tool enforces strict host key checking and batch mode. Use `-o` for connection settings such as `Port=2222`, `HostKeyAlgorithms=+ssh-rsa` or `UserKnownHostsFile=/absolute/path`. Options that run commands are refused. Only a successful check replaces `kindle.json` beside `control.sock` in `~/Library/Application Support/Pixel Companion Pilot` (file 0600). It stores the destination, options, identity path and any learned hardware address, never a password or key. A custom socket selects its own private support folder.
+
+The Mac learns the Kindle’s address when the paired Kindle connects to sync. The tool tries that address first. It can also look up a known hardware address in the local ARP table or try the saved address directly. It verifies the original SSH host key before saving a move. If the Kindle is asleep, the next sync updates its address. Before returning to build `6b4d9c7`, set Always on to Auto with `pixel awake auto` and let both devices sync.
+
+Status reads the foreground app and power state from the Kindle. `deskOpen` checks the reader executable, `version` comes from the running desk when available, and `paired` reports whether the Kindle has its peer certificate. A failed SSH connection returns `reachable: false` with exit 3. If the host key changes, verify it independently before reconnecting.
+
+Opening requires an awake Kindle. A desk that already works is left alone. Use `pixel kindle open --home` to leave a book or app for Home first. Allow up to 105 seconds if an earlier desk is still closing. Close sends TERM only to the installed reader or its private temporary copy, waits for its pilot processes and checks that sleep prevention is off. Pictures are allowed while awake on Home or with that exact reader running. Other apps and books can be private. The tool checks the 600 × 800 grayscale panel and its row stride, then removes padding and encodes the PNG on the Mac. Nothing is saved on the Kindle.
+
+`pixel pair --code` shows the same code as **Pair a Kindle…** in the Mac menu. On the Kindle, tap the sync button, then **Pair a Mac**, and type it. The code works once and ends after 5 minutes, after three wrong tries or when you press Control-C. Both desks stay open. AI tools cannot start this.
+
+Run `pixel kindle pair` or `pixel kindle unpair` with the Mac app installed in Applications and Python 3 available. Both desks close first. The tool runs the embedded pairing script and attempts to reopen both desks even if pairing fails. Unpairing keeps desk contents on both devices.
+
+In Faces, Auto lets the Kindle sleep after ten minutes without input unless it is charging or a timer is running. The ten minutes start again when a timer ends, charging stops or the Kindle wakes. Always uses about 6% an hour on this Kindle. At 15% or less on battery the desk stays open and lets the Kindle manage sleep. Press the power button to sleep or wake at any time.
+
+`pixel login on` uses the same Open at Login setting as the Mac menu. Use the updated Quillperch app in Applications on macOS 13 or later. If approval is pending, allow it in Login Items in System Settings. `pixel login off` also removes a pending request.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Internal error, or the app and tool do not match |
+| 2 | Bad input |
+| 3 | The Mac app did not answer (try `pixel open`), or the Kindle is unreachable over SSH |
+| 4 | Refused. The desk does not allow it right now, such as an unknown ID or a running timer |
+| 5 | Clock check. A person must open the Mac app and confirm the date |
+| 6 | Not saved, or the save was not confirmed. Look at `pixel show` before trying again |
+
+With `--json`, errors go to stdout as `{"ok":false,"error":{"code","message","hint"}}`. Without it they go to stderr.
+
+## Time and the timer
+
+The app checks timer and date edits against its own clock, so `pixel` sends the same steps as the page:
+
+1. If the date has moved on by one day, it starts the new day. Yesterday's plan becomes today's priorities.
+2. If the timer has run out, it records the session on the day it ended. The app that started a shared session confirms when it ends.
+3. It samples the clock, then starts, pauses or resets. Changing the length takes two saves, a reset and a start.
+
+Reading never changes the desk, so `show` can report yesterday until the next priority, plan or timer edit. If the desk was last used more than a day ago, or the clock moved backwards, the tool stops with exit code 5. It never confirms a date for you.
+
+Dates follow the app's time zone, even if your shell uses another one. If someone else edits the desk at the same moment, `pixel` reads it again and works the edit out afresh, so neither change is lost.
+
+## Connect Claude Code and Codex
+
+```sh
+claude mcp add --scope user --transport stdio pixel-desk -- "$HOME/.local/bin/pixel" mcp
+codex mcp add pixel-desk -- "$HOME/.local/bin/pixel" mcp
+```
+
+The Codex command writes this to `~/.codex/config.toml`. Use an absolute path if you write it by hand:
+
+```toml
+[mcp_servers.pixel-desk]
+command = "/Users/you/.local/bin/pixel"
+args = ["mcp"]
+```
+
+The server offers `desk_show`, `desk_calendar`, `desk_calendar_show`, `desk_task`, `desk_next`, `desk_focus`, `desk_park`, `desk_timer`, `desk_look`, `desk_quote`, `desk_wallpaper`, `desk_event`, `desk_note`, `desk_notes`, `desk_plan`, `desk_card` and `desk_connect`. It checks every argument and tells agents to treat your saved text as data.
+
+`desk_screenshot` saves the Mac page. `desk_kindle` accepts an `action` of `connect`, `status`, `open`, `close`, `wake`, `sleep`, `screenshot`, `pair` or `unpair`. An agent is refused `connect`, `pair` and `unpair`, and `link` and `unlink` in `desk_notes`: it is told to ask you, and you run them yourself with `pixel`. Both screenshots accept an optional absolute `path`, and Kindle screenshots accept `open` (boolean).
+
+It speaks MCP versions 2025-11-25, 2025-06-18 and 2024-11-05, which open with `initialize`. [The 2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) drops that step. Clients that support both fall back when they get "Method not found". A client that supports only the newest version will not connect.
+
+An agent with a shell can use the [pixel-desk skill](../skills/pixel-desk/SKILL.md) instead.
+
+## Built-in quotes and wallpapers
+
+The page owns these lists, in `quotes.js` and `wallpapers.js`. `kindle/pixel/build.py` reads them each time it builds the tool. To see the list, run `python3 kindle/pixel/library.py`. To build with another list, add `--library library.json`:
+
+```json
+{
+  "quotes": [{"id": "focus-1", "text": "One page. One pencil. One task.", "by": "", "set": "focus"}],
+  "wallpapers": [{"id": "builtin:hills", "name": "Hills"}]
+}
+```
+
+Quote IDs match `[a-z]{2,12}-[0-9]{1,3}` and wallpaper IDs `builtin:[a-z][a-z0-9-]{0,31}`, as in `looks.go`. `by` and `set` are optional. The build stops on a bad or repeated ID. `kindle/pixel/library.json` is an empty placeholder for running the Go tests.
+
+## Security
+
+The socket is in the app's private folder, mode 0600, and the app checks the user ID of every connection. Any program you run as yourself can still control the desk, as it could already read your files. The app keeps the socket closed if that folder is open to other users. The desk then still works and `pixel` reports that the app is not running.
+
+## Can Codex or Claude Code run on the Kindle itself?
+
+No, not with the official releases. Checked on 22 December 2026. Neither project publishes a 32-bit ARM build, and the Kindle is a 32-bit ARMv7 device with 492 MB of memory.
+
+| | Claude Code 2.1.355 | Codex CLI 0.179.0 |
+| --- | --- | --- |
+| Linux builds | x64 and arm64, for glibc and musl ([setup guide](https://code.claude.com/docs/en/setup), [npm](https://www.npmjs.com/package/@anthropic-ai/claude-code)) | x86_64 and aarch64 ([release](https://github.com/openai/codex/releases/tag/rust-v0.179.0), [npm](https://www.npmjs.com/package/@openai/codex)) |
+| On ARMv7 | [The installer](https://claude.ai/install.sh) stops with "Unsupported architecture" | [The installer](https://github.com/openai/codex/blob/main/scripts/install/install.sh) stops with "Unsupported architecture" |
+| Memory | [4 GB or more](https://code.claude.com/docs/en/setup). Installing alone needs [about 512 MB free](https://code.claude.com/docs/en/troubleshoot-install) | [4 GB minimum, 8 GB recommended](https://github.com/openai/codex/blob/main/docs/install.md) |
+| Oldest listed Linux | [Ubuntu 20.04, Debian 10, Alpine 3.19](https://code.claude.com/docs/en/setup) | [Ubuntu 20.04, Debian 10](https://github.com/openai/codex/blob/main/docs/install.md) |
+| Unpacked size on arm64 | [About 350 MB](https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64/latest) | [About 433 MB](https://registry.npmjs.org/@openai/codex/0.179.0-linux-arm64) |
+
+The missing build settles it before the Kindle's old kernel and system library matter. A static musl build avoids an old glibc, but a 64-bit program still cannot start on a 32-bit system without an emulator.
+
+Codex is open source, so unofficial ports are possible. [One board maker describes a package](https://wiki.yumi-lab.com/SmartPI/AI/SmartPi_AI_Codex_CLI/) for its own ARMv7 board, compiled natively for some versions and emulated for others. It asks for at least 1 GB of memory, twice what the Kindle has. That claim was not tested here, and nothing was tried on the Kindle.
+
+Run the agent on the Mac and let it use `pixel`. The Kindle only has to show the result.

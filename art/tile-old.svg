@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 477 729"><rect width="477" height="729" fill="#fff"/>
+<rect x="12" y="12" width="453" height="705" rx="18" fill="none" stroke="#000" stroke-width="6"/>
+<g transform="translate(-34 34) scale(.53)"><g transform="translate(0 -250)"><g transform="translate(512 742) rotate(-17)">
+<path d="M-70 0C0 -78 210 -104 424 -34C404 -4 404 -4 384 12C330 60 250 86 190 84L172 52L140 82C60 76 -20 50 -70 0Z" fill="#fff" stroke="#000" stroke-width="20" stroke-linejoin="round"/>
+<path d="M-70 0C0 50 60 76 140 82L172 52L190 84C250 86 330 60 384 12L300 0Z" fill="#bbb"/>
+<path d="M-300 0H330" stroke="#000" stroke-width="22" stroke-linecap="round"/>
+<path d="M-290 -25L-408 4L-290 25Z" fill="#000" stroke="#000" stroke-width="20" stroke-linejoin="round"/><path d="M-396 3H-318" stroke="#fff" stroke-width="7"/></g></g></g>
+<text x="238.5" y="618" text-anchor="middle" font-family="Georgia" font-size="72" fill="#000">Old desk</text>
+<text x="238.5" y="668" text-anchor="middle" font-family="Georgia" font-size="38" fill="#000">needs the Mac</text></svg>

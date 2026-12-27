@@ -1,0 +1,3 @@
+/* Parts that need the installed app. */
+#connect, #display, #displayStatus { display: none !important }
+html { overflow: hidden }

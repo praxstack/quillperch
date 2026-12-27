@@ -1,0 +1,44 @@
+
+/* Older engines only. compat.js sets data-legacy when flex and grid are missing. */
+[data-legacy] [hidden] { display: none }
+[data-legacy] body:not([data-face="digital"]) #watch,
+[data-legacy] #recovery header {
+  display: -webkit-box; -webkit-box-align: center; -webkit-box-pack: justify;
+}
+[data-legacy] body:not([data-face="digital"]) #watch { -webkit-box-pack: center }
+/* Day cycle puts focus first in the working day. Both parts are in one group
+   order, because this engine has no flex. */
+[data-legacy] .auto.study #work { display: -webkit-box; -webkit-box-orient: vertical }
+[data-legacy] .auto.study #focus { -webkit-box-ordinal-group: 1 }
+[data-legacy] .auto.study #priorities { -webkit-box-ordinal-group: 2 }
+[data-legacy] #dial { margin: 0 14px }
+[data-legacy] .pick { display: block }
+[data-legacy] .solarFields, [data-legacy] #delivery > div:first-child { display: -webkit-box }
+[data-legacy] #delivery > div:first-child button { -webkit-box-flex: 1 }
+[data-legacy] body:not([data-rotation="portrait"]) #frame #home:not([hidden]) { display: block; clear: both; overflow: hidden }
+[data-legacy] body:not([data-rotation="portrait"]) #frame #hero { float: left; width: 43% }
+[data-legacy] body:not([data-rotation="portrait"]) #frame #work { float: right; width: 55% }
+[data-legacy] body:not([data-rotation="portrait"]) #frame nav { clear: both }
+/* 11% of the narrow landscape column is under 44 pixels, and this engine has
+   no max() or calc(). */
+[data-legacy] body:not([data-rotation="portrait"]) #frame .row { padding-left: 44px }
+[data-legacy] body:not([data-rotation="portrait"]) #frame .row .mark { width: 44px; margin-left: -44px }
+[data-legacy] body:not([data-rotation="portrait"]) #frame .row .mark + button { width: 100% }
+/* A zero font size still leaves a speck. The box itself is drawn by :before. */
+[data-legacy] body #frame .row .mark.mark { color: white }
+[data-legacy] #recovery header span { display: block }
+[data-legacy] .pick button { margin-right: .8% }
+/* Writing in landscape. This engine has no sticky boxes, and the floated work
+   column would keep the editor at half width. */
+[data-legacy] body[data-writing="edit"][data-rotation] #frame #work { float: none; width: auto }
+[data-legacy] body[data-writing] #frame { padding-top: 54px }
+[data-legacy] #keyboardBack:not([hidden]) { position: fixed; top: 0; left: 0 }
+
+#frame nav button {
+  width: 23%; min-height: 44px; min-width: 44px; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; vertical-align: middle;
+}
+#frame nav #planning { width: 31% }
+@media (max-width: 460px) {
+  #frame nav button { font-size: 12px }
+}

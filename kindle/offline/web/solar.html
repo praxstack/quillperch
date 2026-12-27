@@ -1,0 +1,18 @@
+        <h2>Keep Kindle awake</h2>
+        <div id="awakeOptions" class="pick"></div>
+        <p>Auto sleeps after 10 quiet minutes unless a timer is running or the Kindle is charging. Always uses about 6% an hour.</p>
+        <div id="solarSettings">
+          <h2>Sunrise and sunset</h2>
+          <button id="daylightSetup" type="button" aria-controls="solarForm">Set location</button>
+          <form id="solarForm" hidden autocomplete="off">
+            <p>Use your city’s coordinates. Enter negative values for south or west.</p>
+            <div class="solarFields">
+              <label>Latitude<input id="sunLatitude" maxlength="12" placeholder="−90 to 90"></label>
+              <label>Longitude<input id="sunLongitude" maxlength="12" placeholder="−180 to 180"></label>
+            </div>
+            <p>Estimates use the desk clock. Coordinates round to 0.1° and are included in backups.</p>
+            <div id="solarStatus" role="status"></div>
+            <button id="applyDaylight" class="selected">Use location</button>
+            <button id="clearDaylight" type="button">Remove location</button>
+          </form>
+        </div>

@@ -1,0 +1,4 @@
+# CPython 3.14, Apple Silicon. Keep every direct and transitive wheel pinned.
+playwright==1.66.0 --hash=sha256:b54c2f7908be95aa443ff74fd1c0f842ca87b0bef008652c339e5ae27e48bf9d --hash=sha256:48746d5da5a39902c83afb07e0cb800ce056cfcfeccf184f828114202f0e0594
+greenlet==3.5.6 --hash=sha256:8cddea1b8339451c2fb3388e138347b6126744f33b611bdb55b7357361cfef46
+ruff==0.17.8 --hash=sha256:c868910abb6414d441e2fd2107c26ab535f54989c9801db3779b15a4a35f92df

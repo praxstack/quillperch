@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline reader check</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:20px/1.35 sans-serif;background:white;color:black}
+main{position:fixed;top:0;left:0;width:100vw;height:100vh;overflow:auto;transform-origin:0 0;padding:16px}
+.left,.right{width:100vh;height:100vw}
+.left{transform:translateY(100vh) rotate(-90deg)}
+.right{transform:translateX(100vw) rotate(90deg)}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid;padding-bottom:10px}
+h1{font-size:26px;margin:0}button,input{font:inherit;border:2px solid;background:white;color:black;padding:10px;min-height:48px}
+button[aria-pressed=true],#exit{background:black;color:white}input{width:100%;margin:8px 0}
+p{margin:12px 0}output{display:block;font-weight:bold;margin:12px 0}#clock{font:bold 44px monospace}
+</style>
+<main id="screen">
+<header><h1>Offline reader check</h1><button id="exit">Exit test</button></header>
+<p id="clock"></p>
+<p>Test only. The helper stops within ten minutes, or after one minute if startup is unconfirmed.</p>
+<nav aria-label="Orientation"><button id="portrait">Portrait</button> <button id="left">Left</button> <button id="right">Right</button></nav>
+<p><label>Type TEST to check the keyboard<input id="text" maxlength="4" autocomplete="off" autocapitalize="characters"></label></p>
+<button id="save">Save test marker</button> <button id="reload">Reload</button>
+<output id="status" role="status"></output>
+</main>
+<script>
+(function(){
+ // When the launcher reuses this tab, only the fragment may change.
+ // Fetch the next document from the new local service, even after Exit.
+ window.addEventListener("hashchange",function(){
+   if(/^#[0-9a-f]{48}$/.test(location.hash))location.reload();
+ });
+ var runID="__RUN_ID__";
+ function el(id){return document.getElementById(id)}
+ function say(text){el("status").textContent=text}
+ function clock(){el("clock").textContent=new Date().toTimeString().slice(0,5)}
+ var key="pixel-probe-v1", choices=["portrait","left","right"];
+ function rotate(value){
+   el("screen").className=value;
+   choices.forEach(function(id){el(id).setAttribute("aria-pressed",String(id===value))});
+   el("screen").scrollTop=0;
+ }
+ choices.forEach(function(id){el(id).onclick=function(){rotate(id)}});
+ rotate("portrait"); clock(); var clockTimer=setInterval(clock,10000);
+ try{
+   var saved=localStorage.getItem(key);
+   if(choices.indexOf(saved)!==-1){rotate(saved);say("Marker restored · "+saved)}
+   else say("No previous test marker.")
+ } catch(e){say("Storage unavailable.")}
+ el("save").onclick=function(){
+   if(el("text").value.toUpperCase()!=="TEST"){say("Enter TEST first.");return}
+   try{
+     localStorage.setItem(key,el("screen").className);
+     say("Marker saved. Reload to check.")
+   }catch(e){say("Storage unavailable.")}
+ };
+ el("reload").onclick=function(){location.reload()};
+ el("exit").onclick=function(){
+   var exit=el("exit");
+   if(exit.disabled)return;
+   exit.disabled=true;
+   var req=new XMLHttpRequest();
+   req.open("POST","/exit"); req.setRequestHeader("X-Probe","exit");
+   req.setRequestHeader("X-Probe-Run",runID);
+   req.onload=function(){
+     if(req.status===204){clearInterval(clockTimer);rotate("portrait");el("screen").textContent="Test ended. Return to the reader menu."}
+     else {exit.disabled=false;say("Could not confirm exit. Return to the menu. The helper stops automatically.")}
+   };
+   req.onerror=req.ontimeout=function(){exit.disabled=false;say("Helper unreachable. Return to the reader menu.")};
+   req.timeout=3000;req.send();
+ };
+ // Fixed startup signal only. Leave the controls usable on older browsers.
+ try{
+   var ready=new XMLHttpRequest();
+   ready.open("POST","/ready");
+   ready.setRequestHeader("X-Probe","ready");
+   ready.setRequestHeader("X-Probe-Run",runID);
+   ready.timeout=3000;
+   ready.send();
+ }catch(ignore){}
+}());
+</script>
+</html>

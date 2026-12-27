@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quillperch, a study desk for a jailbroken Kindle</title>
+<meta name="description" content="Four priorities, one focus timer and your next event on a jailbroken Kindle. Free, open source, offline, no account.">
+<link rel="canonical" href="https://quillperch.vercel.app/">
+<meta property="og:title" content="Quillperch">
+<meta property="og:description" content="A Kindle that only shows today. Free and open source.">
+<meta property="og:image" content="https://quillperch.vercel.app/img/share.jpg">
+<meta property="og:url" content="https://quillperch.vercel.app/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#8fd0ea">
+<link rel="icon" href="icon-small.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/headline.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="morning">
+  <a class="mark" href="#top"><img src="icon-small.svg" alt="" width="36" height="36">Quillperch</a>
+  <nav aria-label="Page">
+    <a href="#looks">Looks</a>
+    <a href="#mac">Mac app</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/praxstack/quillperch">GitHub</a>
+  </nav>
+</header>
+<main id="main">
+
+<section class="morning hero" id="top">
+  <div class="say">
+    <h1>A Kindle that only shows today.</h1>
+    <p class="lead">Quillperch turns a jailbroken Kindle into a study desk with four priorities, one timer and your next event.</p>
+    <p class="act"><a class="button" href="#install">Get it free</a></p>
+    <fieldset class="looks">
+      <legend>Change its look</legend>
+      <button type="button" data-look="pixel" aria-pressed="true">Pixel</button>
+      <button type="button" data-look="quiet" aria-pressed="false">Minimal Japanese</button>
+      <button type="button" data-look="press" aria-pressed="false">Newspaper</button>
+      <button type="button" data-look="clean" aria-pressed="false">Clean</button>
+      <button type="button" data-look="shelf" aria-pressed="false">Bookshelf</button>
+      <button type="button" data-look="type" aria-pressed="false">Typewriter</button>
+    </fieldset>
+  </div>
+  <div class="stage">
+    <figure>
+      <div class="screen" data-ui>
+        <img src="img/pixel.webp" alt="The desk: a pixel cat, a clock, four priorities and a focus timer" width="1200" height="1600">
+        <iframe src="try/" title="The Quillperch desk, ready to use" loading="eager"></iframe>
+      </div>
+      <figcaption>The real desk, running on this page. Tick a priority or start the timer.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="paper" id="looks">
+  <div class="top">
+    <h2>One day, seven looks.</h2>
+    <p>Pick a look, a clock and a companion separately. Or let the screen rest as a big clock, a picture or the one thing you are doing now.</p>
+  </div>
+  <div class="wall">
+    <figure class="w1"><img src="img/press.webp" alt="Newspaper look with a serif masthead and the day's quote" width="900" height="1200" loading="lazy"><figcaption>Newspaper</figcaption></figure>
+    <figure class="w2"><img src="img/type.webp" alt="Typewriter look with a dated sheet and round keys" width="900" height="1200" loading="lazy"><figcaption>Typewriter</figcaption></figure>
+    <figure class="w3"><img src="img/shelf.webp" alt="Bookshelf look with an owl and book spines" width="900" height="1200" loading="lazy"><figcaption>Bookshelf, with the owl</figcaption></figure>
+    <figure class="w4"><img src="img/analogue.webp" alt="A full-screen analogue clock" width="900" height="1200" loading="lazy"><figcaption>Just a clock</figcaption></figure>
+    <figure class="w5"><img src="img/wallpaper.webp" alt="A full-screen picture with the time" width="900" height="1200" loading="lazy"><figcaption>A picture and the time</figcaption></figure>
+    <figure class="w6"><img src="img/quiet.webp" alt="Minimal Japanese look with a large digital clock" width="900" height="1200" loading="lazy"><figcaption>Minimal Japanese</figcaption></figure>
+  </div>
+</section>
+
+<section class="sunset" id="days">
+  <div class="split">
+    <div>
+      <h2>Kind on a hard day.</h2>
+      <dl>
+        <div><dt>Can’t begin?</dt><dd>Tap Just 5 minutes. When it ends you choose whether to keep going.</dd></div>
+        <div><dt>Mind wandering?</dt><dd>Park the thought. The timer keeps running and the thought waits for you.</dd></div>
+        <div><dt>Didn’t finish?</dt><dd>Unfinished work is on the desk again in the morning. There is no streak to break.</dd></div>
+        <div><dt>Forgetting it all?</dt><dd>Revision cards come back after a day, then later each time you know them.</dd></div>
+      </dl>
+    </div>
+    <img src="img/now.webp" alt="The Now screen with one task, one next step and the timer" width="900" height="1200" loading="lazy">
+  </div>
+</section>
+
+<section class="night" id="mac">
+  <div class="top">
+    <h2>The same desk on your Mac.</h2>
+    <p>The Mac app is optional. Pair the two with a short code and an edit on one shows up on the other over your home Wi-Fi.</p>
+  </div>
+  <div class="wide"><img src="img/mac.webp" alt="Quillperch on a Mac at night: a pixel cat under a crescent moon, four priorities and the focus timer" width="2360" height="1560" loading="lazy"></div>
+  <div class="three">
+    <div><h3>Bring your calendars</h3><p>Apple Calendar with iCloud and Google accounts, or a private calendar link. You choose which ones reach the desk.</p></div>
+    <div><h3>Keep your tools</h3><p>Obsidian or any Markdown folder, Apple Reminders, Todoist and Notion. Each is off until you turn it on.</p></div>
+    <div><h3>Run it from a terminal</h3><p>Almost everything has a command, and AI tools such as Claude Code can use it too.</p>
+      <pre><code>pixel task set 1 "Read chapter 4"
+pixel timer start 25</code></pre></div>
+  </div>
+</section>
+
+<section class="ink" id="install">
+  <div class="top">
+    <h2>Put it on your Kindle.</h2>
+    <p>You need a Kindle that is already jailbroken, with a 600 by 800 screen and a launcher that opens scripts from the Documents folder. It is tested on the basic Kindle from 2019, firmware 5.18.1.1.1. Other models are untested. The <a href="https://kindlemodding.org/">Kindle Modding Wiki</a> explains jailbreaking and its risks.</p>
+  </div>
+  <div class="two">
+    <div>
+      <h3>Kindle</h3>
+      <ol>
+        <li>Download and unzip the Kindle package, then connect the Kindle by USB.</li>
+        <li>Copy <strong>OfflineDesk.sh</strong> into the Kindle’s own documents folder. Never replace that folder, it holds your books.</li>
+        <li>Copy the contents of <strong>Copy into pixel-offline</strong> into a folder named <strong>pixel-offline</strong>.</li>
+        <li>Copy <strong>START-HERE.txt</strong> and <strong>SHA256SUMS</strong> to the top of the drive.</li>
+        <li>Eject it, tap Quillperch in your library, then Start a new desk.</li>
+      </ol>
+      <p class="act"><a class="button" href="https://github.com/praxstack/quillperch/releases/latest/download/Quillperch-Kindle.zip">Download for Kindle</a></p>
+    </div>
+    <div>
+      <h3>Mac, if you want it</h3>
+      <ol>
+        <li>Download the disk image. It needs an Apple silicon Mac with macOS 13 or later.</li>
+        <li>Check it against the <a href="https://github.com/praxstack/quillperch/releases/latest">published checksum</a>.</li>
+        <li>Drag Quillperch to Applications and open it once. macOS will warn you.</li>
+        <li>In System Settings, open Privacy &amp; Security and choose <strong>Open Anyway</strong>.</li>
+      </ol>
+      <p>The warning is there because the project has no paid Apple developer account, so Apple has not checked the app.</p>
+      <p class="act"><a class="button" href="https://github.com/praxstack/quillperch/releases/latest/download/Quillperch-Mac.dmg">Download for Mac</a></p>
+    </div>
+  </div>
+  <p class="more">The <a href="https://github.com/praxstack/quillperch#install-on-the-kindle">full guide</a> covers updating, pairing and removing it.</p>
+</section>
+
+<section class="ask" id="questions" aria-labelledby="asked">
+  <div class="band first"><h2 id="asked">Before you install.</h2></div>
+  <div class="band"><h3>Does it change how the Kindle reads?</h3><p>No. It is a program in your library. Exit the desk and your books are where you left them. It does not touch the firmware or the start-up of the Kindle.</p></div>
+  <div class="band"><h3>Where does my writing go?</h3><p>Into a folder on your Kindle, and on your Mac if you pair one. There is no server, account, tracking or advertising.</p></div>
+  <div class="band"><h3>Do I need the internet?</h3><p>No. The Kindle works on its own. Sync uses your home network, and connectors only run on the Mac.</p></div>
+  <div class="band"><h3>Will it jailbreak my Kindle?</h3><p>No. You do that first, with someone else’s guide, at your own risk.</p></div>
+  <div class="band"><h3>Can I go back?</h3><p>Yes. The desk keeps the version before an update, and Go back switches to it. Removing the program means deleting a few files over USB. Copy your writing first.</p></div>
+</section>
+
+<section class="close">
+  <canvas id="scenery" aria-hidden="true"></canvas>
+  <div class="last">
+    <h2>Tomorrow can wait.</h2>
+    <p class="act"><a class="button" href="#install">Get it free</a></p>
+  </div>
+  <footer>
+    <p class="name">Quillperch</p>
+    <ul>
+      <li><a href="https://github.com/praxstack/quillperch">Source code</a></li>
+      <li><a href="https://github.com/praxstack/quillperch/releases">Releases</a></li>
+      <li><a href="https://github.com/praxstack/quillperch/issues">Report a problem</a></li>
+      <li><a href="https://github.com/praxstack/quillperch/blob/main/SECURITY.md">Privacy and security</a></li>
+    </ul>
+    <p class="law">Free under Apache 2.0. An independent project, not made or endorsed by Amazon or Apple. Kindle is a trademark of Amazon.com, Inc. or its affiliates. Set in Stack Sans, under the <a href="fonts/OFL.txt">Open Font License</a>.</p>
+  </footer>
+</section>
+</main>
+<script src="scenery.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

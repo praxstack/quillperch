@@ -1,0 +1,56 @@
+name: Release checks
+
+# Manual only. Run on a reviewed commit .
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.7'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Prepare pinned tools on Apple Silicon
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          python -m venv "$RUNNER_TEMP/tools"
+          source "$RUNNER_TEMP/tools/bin/activate"
+          python -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r distribution/review-macos.txt
+          python -m playwright install --only-shell chromium
+          go -C kindle mod download
+          cd "$RUNNER_TEMP/tools"
+          curl --proto '=https' --proto-redir '=https' -fsSL https://www.lua.org/ftp/lua-5.5.1.tar.gz -o lua.tgz
+          curl --proto '=https' --proto-redir '=https' -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz -o scan.tgz
+          echo '1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce  lua.tgz' | shasum -a 256 -c -
+          echo 'b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5  scan.tgz' | shasum -a 256 -c -
+          tar -xzf lua.tgz
+          make -C lua-5.5.1/src macosx
+          cp lua-5.5.1/src/lua bin/
+          tar -xzf scan.tgz -C bin gitleaks
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Check history, exercise isolated desks and build private packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          gitleaks git . --redact --no-banner
+          python distribution/review.py --package "$RUNNER_TEMP/candidate"
+          git diff --exit-code

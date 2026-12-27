@@ -1,0 +1,478 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"kindle-desk/panel/internal/store"
+)
+
+// Format 1 holds the desk alone. Format 2 adds the pictures it names, under the
+// same checksum. A desk without pictures still exports as format 1.
+type transferRecord struct {
+	Format   string            `json:"format"`
+	SavedMs  int64             `json:"savedMs"`
+	State    json.RawMessage   `json:"state"`
+	Pictures map[string][]byte `json:"pictures,omitempty"`
+}
+
+const maxTransfer = 8 << 20
+
+// Room for every listed picture and a chosen one outside the list, in base64.
+const maxBackup = maxTransfer + (maxWallpapers+1)*(maxAsset/3*4+128)
+
+type portable struct {
+	Record   transferRecord `json:"record"`
+	Checksum string         `json:"checksum"`
+}
+type preview struct {
+	SavedMs                                             int64
+	Digest                                              string
+	Day, Today                                          string
+	Priorities, Entries, Cards, Events, Drafts, Seconds int
+	Minutes                                             int64
+	Legacy, Interrupted, Rest                           bool
+	// Pictures in the file, and pictures the desk names that it lacks.
+	Pictures, MissingPictures int
+}
+
+func fingerprint(data []byte) string {
+	h := sha256.Sum256(data)
+	return hex.EncodeToString(h[:])
+}
+
+func writeBackup(file string, data []byte) error {
+	// Exclusive creation prevents replacing a previous export or following a link.
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	parent, err := os.Open(filepath.Dir(file))
+	if err != nil {
+		return err
+	}
+	if err = errors.Join(parent.Sync(), parent.Close()); err != nil {
+		return err
+	}
+	p, _, err := inspectDesk(file)
+	if err != nil || p.Digest != fingerprint(data) {
+		return store.ErrInvalid
+	}
+	return nil
+}
+
+func exportDesk(dir, file string, at time.Time) error {
+	if err := checkExportLocation(dir, file); err != nil {
+		return err
+	}
+	db, err := store.Open(dir)
+	if err != nil {
+		return err
+	}
+	r, ok := readRecord(db.View())
+	if !ok {
+		return store.ErrInvalid
+	}
+	return exportRecord(dir, r.State, file, at)
+}
+func exportRecord(dir string, state []byte, file string, at time.Time) error {
+	held := map[string][]byte{}
+	for _, id := range pictures(state) {
+		// A picture may not have arrived yet. The preview counts what is missing.
+		if data, err := getAsset(dir, id); err == nil && validAsset(data) {
+			held[id] = data
+		}
+	}
+	data, err := backupBytes(state, at, held)
+	if err != nil {
+		return err
+	}
+	return writeBackup(file, data)
+}
+
+// portableBytes is the desk alone, as linked Macs exchange it.
+func portableBytes(state []byte, at time.Time) ([]byte, error) {
+	return backupBytes(state, at, nil)
+}
+func backupBytes(state []byte, at time.Time, held map[string][]byte) ([]byte, error) {
+	record := transferRecord{"pixel-companion/1", at.UnixMilli(), state, held}
+	if len(held) > 0 {
+		record.Format = "pixel-companion/2"
+	}
+	body, err := json.Marshal(record)
+	if err != nil {
+		return nil, err
+	}
+	backup := portable{record, fingerprint(body)}
+	if !backup.sound() {
+		return nil, store.ErrInvalid
+	}
+	return json.Marshal(backup)
+}
+
+// sound checks the desk and its limits without the pictures, then each picture.
+func (b portable) sound() bool {
+	held := b.Record.Pictures
+	b.Record.Pictures = nil
+	slim, err := json.Marshal(b)
+	if err != nil || !store.ValidDocument(slim) {
+		return false
+	}
+	format := "pixel-companion/1"
+	if len(held) > 0 {
+		format = "pixel-companion/2"
+	}
+	if b.Record.Format != format || len(held) > maxWallpapers+1 {
+		return false
+	}
+	named := map[string]bool{}
+	for _, id := range pictures(b.Record.State) {
+		named[id] = true
+	}
+	for id, data := range held {
+		if !named[id] || fingerprint(data) != id || !validAsset(data) {
+			return false
+		}
+	}
+	return true
+}
+
+func readTransfer(file string) ([]byte, error) {
+	raw, err := readBounded(file, maxTransfer)
+	if err != nil || !store.ValidDocument(raw) {
+		return nil, store.ErrInvalid
+	}
+	return raw, nil
+}
+func readBounded(file string, limit int64) ([]byte, error) {
+	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, store.ErrInvalid
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(raw)) > limit {
+		return nil, store.ErrInvalid
+	}
+	return raw, nil
+}
+
+func legacyState(data []byte) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil {
+		return nil, store.ErrInvalid
+	}
+	// Never carry the old Mac's authorization or pending disconnect into a new desk.
+	delete(fields, "disconnectPending")
+	fields["pixelDefaultApplied"] = json.RawMessage("true")
+	if v, ok := fields["sun"]; ok {
+		var daily map[string]json.RawMessage
+		if !deskDecode(v, &daily) {
+			return nil, store.ErrInvalid
+		}
+		// Public weather is transient. Preserve only date-matched daylight fields.
+		for _, name := range []string{"temperature_2m", "precipitation_probability_max"} {
+			delete(daily, name)
+		}
+		if len(daily) == 0 {
+			delete(fields, "sun")
+		} else {
+			filtered, err := json.Marshal(daily)
+			if err != nil {
+				return nil, err
+			}
+			fields["sun"] = filtered
+		}
+	}
+	return json.Marshal(fields)
+}
+
+func inspectDesk(file string) (preview, []byte, error) {
+	p, raw, _, err := inspectBackup(file)
+	return p, raw, err
+}
+func inspectBackup(file string) (preview, []byte, map[string][]byte, error) {
+	data, err := readBounded(file, maxBackup)
+	if err != nil {
+		return preview{}, nil, nil, err
+	}
+	return inspectPictures(data)
+}
+func inspectBytes(data []byte) (preview, []byte, error) {
+	p, raw, _, err := inspectPictures(data)
+	return p, raw, err
+}
+
+// inspectPictures also returns the pictures, each one checked against its ID.
+func inspectPictures(data []byte) (preview, []byte, map[string][]byte, error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil {
+		return preview{}, nil, nil, store.ErrInvalid
+	}
+	var backup portable
+	if _, ok := fields["record"]; ok {
+		if json.Unmarshal(data, &backup) != nil || !backup.sound() {
+			return preview{}, nil, nil, store.ErrInvalid
+		}
+	} else if !store.ValidDocument(data) {
+		return preview{}, nil, nil, store.ErrInvalid
+	}
+	p, raw, err := inspectState(data, fields, backup)
+	if err != nil {
+		return p, nil, nil, err
+	}
+	p.Pictures = len(backup.Record.Pictures)
+	p.MissingPictures = len(pictures(raw)) - p.Pictures
+	return p, raw, backup.Record.Pictures, nil
+}
+func inspectState(data []byte, fields map[string]json.RawMessage, backup portable) (preview, []byte, error) {
+	var err error
+	var p preview
+	var raw []byte
+	var saved int64
+	if _, ok := fields["record"]; ok {
+		if backup.Record.SavedMs <= 0 || backup.Record.SavedMs >= 253402300800000 {
+			return p, nil, store.ErrInvalid
+		}
+		body, err := json.Marshal(backup.Record)
+		if err != nil || fingerprint(body) != backup.Checksum {
+			return p, nil, store.ErrInvalid
+		}
+		canonical, err := json.Marshal(backup)
+		if err != nil || !bytes.Equal(canonical, data) {
+			return p, nil, store.ErrInvalid
+		}
+		saved = backup.Record.SavedMs
+		p.SavedMs = saved
+		raw = backup.Record.State
+	} else {
+		p.Legacy = true
+		raw, err = legacyState(data)
+		if err != nil {
+			return p, nil, err
+		}
+	}
+	if !validDesk(raw) {
+		return p, nil, store.ErrInvalid
+	}
+	var source struct {
+		Day           string
+		Tasks         []string
+		History       map[string]int
+		Journal       map[string]string
+		Events, Extra []json.RawMessage
+		Drafts        map[string]json.RawMessage
+		Rest          bool
+		End           int64
+	}
+	if json.Unmarshal(raw, &source) != nil {
+		return p, nil, store.ErrInvalid
+	}
+	paused, err := pausedCopy(raw, saved)
+	if err != nil || !validDesk(paused) || len(paused) > maxDesk {
+		return p, nil, store.ErrInvalid
+	}
+	var timer struct{ Left int }
+	if json.Unmarshal(paused, &timer) != nil {
+		return p, nil, store.ErrInvalid
+	}
+	p.Seconds = timer.Left
+	p.Rest = source.Rest
+	p.Interrupted = source.End > 0
+	p.Digest = fingerprint(data)
+	p.Day = source.Day
+	p.Today = time.Now().Format("2006-01-02")
+	for _, t := range source.Tasks {
+		if t != "" {
+			p.Priorities++
+		}
+	}
+	for _, n := range source.History {
+		p.Minutes += int64(n)
+	}
+	p.Entries = len(source.Journal)
+	p.Cards = len(source.Extra)
+	p.Events = len(source.Events)
+	p.Drafts = len(source.Drafts)
+	return p, paused, nil
+}
+
+func restoreDesk(file, dir, digest string) error {
+	p, raw, held, err := inspectBackup(file)
+	if err != nil || digest != p.Digest {
+		return store.ErrInvalid
+	}
+	return restoreVerified(dir, raw, held)
+}
+
+// Deliberate recovery for a previously accepted future day. Only a fresh
+// copy can be rebased. Keep all dated history, plans, reviews and drafts.
+func restoreCurrent(file, dir, approval string) error {
+	p, raw, held, err := inspectBackup(file)
+	if err != nil || p.Day <= p.Today || approval != p.Digest+":"+p.Today {
+		return store.ErrInvalid
+	}
+	var fields map[string]json.RawMessage
+	if err = json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	fields["day"], _ = json.Marshal(p.Today)
+	fields["count"] = json.RawMessage("0")
+	fields["done"] = json.RawMessage("[]")
+	delete(fields, "clockHold")
+	delete(fields, "lastTrustedMs")
+	updated, err := json.Marshal(fields)
+	if err != nil || !validDesk(updated) {
+		return store.ErrInvalid
+	}
+	return restoreVerified(dir, updated, held)
+}
+
+// Only an explicit desktop operation may stage a blank reader copy.
+// Never write into a desk, including through an ancestor directory alias.
+func emptyReaderCopy(dir string, at time.Time) error {
+	if !filepath.IsAbs(dir) || dir != filepath.Clean(dir) || !strings.HasPrefix(filepath.Base(dir), "Reader Copy ") {
+		return store.ErrInvalid
+	}
+	parent := filepath.Dir(dir)
+	info, err := os.Lstat(parent)
+	if err != nil || !info.IsDir() {
+		return store.ErrInvalid
+	}
+	parent, err = filepath.EvalSymlinks(parent)
+	if err != nil {
+		return err
+	}
+	for {
+		for _, name := range []string{"state.A", "state.B", "display.pending"} {
+			if _, err := os.Lstat(filepath.Join(parent, name)); !os.IsNotExist(err) {
+				return store.ErrInvalid
+			}
+		}
+		if parent == filepath.Dir(parent) {
+			break
+		}
+		parent = filepath.Dir(parent)
+	}
+	raw := newDesk(at)
+	if !validDesk(raw) {
+		return store.ErrInvalid
+	}
+	return createVerified(dir, raw)
+}
+
+// restoreVerified fills the new folder with the desk and its pictures. A copy
+// that lacks a picture from the file is removed, so nobody opens it as complete.
+func restoreVerified(dir string, raw []byte, held map[string][]byte) error {
+	if err := createVerified(dir, raw); err != nil {
+		return err
+	}
+	for id, data := range held {
+		saved, err := putAsset(dir, data)
+		if err == nil && saved != id {
+			err = store.ErrInvalid
+		}
+		if err == nil {
+			_, err = getAsset(dir, id)
+		}
+		if err != nil {
+			return errors.Join(err, os.RemoveAll(dir))
+		}
+	}
+	return nil
+}
+
+func createVerified(dir string, raw []byte) error {
+	_, err := store.Create(dir, raw)
+	if err != nil {
+		return err
+	}
+	restored, err := store.Open(dir)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(restored.View().Payload, raw) {
+		return store.ErrRecovery
+	}
+	return nil
+}
+
+func transfer(action, dir, file, digest string) error {
+	switch action {
+	case "salvage":
+		return salvage(dir, file, time.Now())
+	case "export":
+		return exportDesk(dir, file, time.Now())
+	case "preview":
+		p, _, err := inspectDesk(file)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(p)
+	case "restore-current":
+		return restoreCurrent(file, dir, digest)
+	case "restore":
+		return restoreDesk(file, dir, digest)
+	}
+	return store.ErrInvalid
+}
+
+func pausedCopy(raw []byte, savedMs int64) ([]byte, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+		return nil, errors.New("invalid object")
+	}
+	if savedMs < 0 {
+		return nil, errors.New("invalid savedMs")
+	}
+	var dur, left int64
+
+	if json.Unmarshal(m["duration"], &dur) != nil || dur < 1 || dur > maxMinutes ||
+		json.Unmarshal(m["left"], &left) != nil {
+		return nil, errors.New("invalid timer")
+	}
+	r, ok := m["end"]
+	if !ok || string(r) == "null" {
+		return raw, nil
+	}
+	var end int64
+	if err := json.Unmarshal(r, &end); err != nil {
+		return nil, errors.New("invalid end")
+	}
+	if end <= 0 {
+		return raw, nil
+	}
+	delete(m, "end")
+	if savedMs == 0 {
+		left = dur * 60
+	} else {
+		ms := end - savedMs
+		if ms > 0 {
+			left = min((ms-1)/1000+1, dur*60)
+		} else {
+			left = 0
+		}
+	}
+	m["left"], _ = json.Marshal(left)
+	m["localSelected"] = json.RawMessage("true")
+	return json.Marshal(m)
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Save a private copy · Quillperch</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 1em auto; padding: 0 1em; max-width: 32em; font: 19px/1.45 sans-serif }
+h1 { font-size: 1.5em }
+#result { border-block: 2px solid; padding: 1em 0; overflow-wrap: anywhere }
+a { display: inline-block; padding: .8em; background: black; color: white }
+[hidden] { display: none }
+</style>
+<main>
+<h1>Save a private copy</h1>
+<p>This page reads the last saved desk in this browser. It leaves the original unchanged. Unsaved edits in another tab are missing from the copy.</p>
+<p id="result" role="status">Checking this browser…</p>
+<p>The file can contain private notes, priorities and calendar entries. Store it somewhere private. Keep this browser’s data until you have checked the file.</p>
+<a id="download" download="pixel-companion-desk.json" hidden>Download saved desk</a>
+<p id="help">If the download fails, keep the original browser data. Do not clear storage or pair again.</p>
+<noscript>JavaScript is required to read browser storage.</noscript>
+</main>
+<script src="/recover.js"></script>
+</html>
