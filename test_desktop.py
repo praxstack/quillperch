@@ -358,7 +358,21 @@ def test_desktop():
                         )
                 # The app passes on the macOS choice for less transparency.
                 glass = "()=>{state.theme='pixel';tick();return getComputedStyle(document.body).getPropertyValue('--glass')}"
-                assert "gradient" in page.evaluate(glass)
+                # Set the browser's own copy of that choice too. GitHub's Macs have it on.
+                media = page.context.new_cdp_session(page)
+                for choice in ["reduce", "no-preference"]:
+                    media.send(
+                        "Emulation.setEmulatedMedia",
+                        {
+                            "features": [
+                                {
+                                    "name": "prefers-reduced-transparency",
+                                    "value": choice,
+                                }
+                            ]
+                        },
+                    )
+                    assert ("gradient" in page.evaluate(glass)) == (choice != "reduce")
                 page.evaluate("document.documentElement.setAttribute('data-solid','')")
                 assert "gradient" not in page.evaluate(glass)
                 # And for more contrast: strong lines and no pale words, in every theme.
