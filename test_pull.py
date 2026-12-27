@@ -213,10 +213,15 @@ def test_pull():
             early = page.evaluate("looks")
             page.wait_for_timeout(300)
             assert page.evaluate("looks") > early
-            page.wait_for_timeout(7000)
-            late = page.evaluate("looks")
-            page.wait_for_timeout(300)
-            assert page.evaluate("looks") == late
+            # It gives up after 100 looks. A slow machine needs longer for those,
+            # so wait for the end itself and not for a fixed time.
+            for _ in range(60):
+                late = page.evaluate("looks")
+                page.wait_for_timeout(500)
+                if page.evaluate("looks") == late:
+                    break
+            else:
+                raise AssertionError("The panel never stopped looking for the finger")
             page.evaluate("()=>{lamp=4}")
             # The late click of the opening swipe must not close it again.
             page.keyboard.press("Escape")
