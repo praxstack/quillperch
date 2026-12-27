@@ -343,7 +343,7 @@ def test_calendar_page():
             page = browser.new_page(
                 has_touch=True, viewport={"width": width, "height": height}
             )
-            page.set_default_timeout(4500)
+            page.set_default_timeout(30000)
             page.on("pageerror", lambda e: errors.append(str(e)))
             if legacy:
                 page.add_init_script("window.deskLegacy = true;" + OLD_DATES)

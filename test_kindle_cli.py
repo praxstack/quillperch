@@ -13,8 +13,9 @@ def test_kindle_cli():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         tool = root / "pixel"
+        # A machine that has not built it before needs longer than a warm one.
         subprocess.run(
-            [sys.executable, "kindle/pixel/build.py", tool], timeout=90, check=True
+            [sys.executable, "kindle/pixel/build.py", tool], timeout=600, check=True
         )
         assert Path("mac/pair_reader.py").read_bytes() in tool.read_bytes()
         env = dict(os.environ, HOME=str(root), PATH=f"{root}:/usr/bin:/bin")

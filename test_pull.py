@@ -12,9 +12,10 @@ from test_parity import opened, server
 
 SHOTS = os.environ.get("PULL_SHOTS")
 # A light that answers a little later, as the Kindle does.
-SETUP = """()=>{window.lamp=4;window.asked=[];
-  window.pull=deskPull((v,done)=>{asked.push(v);setTimeout(()=>{if(window.dark)return done(503);if(v!=='')lamp=Number(v);done(200,{light:lamp})},20)},()=>window.left=true,
-    done=>{window.looks=(window.looks||0)+1;setTimeout(()=>window.noGlass?done(404):done(200,window.glass||{x:0,y:0,down:false,seen:false}),5)});
+# It counts the questions still open and the looks at the glass already answered.
+SETUP = """()=>{window.lamp=4;window.asked=[];window.waiting=0;window.seen=0;
+  window.pull=deskPull((v,done)=>{asked.push(v);waiting++;setTimeout(()=>{if(window.dark)done(503);else{if(v!=='')lamp=Number(v);done(200,{light:lamp})}waiting--},20)},()=>window.left=true,
+    done=>{window.looks=(window.looks||0)+1;setTimeout(()=>{window.noGlass?done(404):done(200,window.glass||{x:0,y:0,down:false,seen:false});seen++},5)});
   pull.battery(83)}"""
 # Fingers as the old engine reports them, at a distance from the page's own top.
 DRAG = """([from,to])=>{const t=state.rotation,p=y=>t==='left'?{clientX:y,clientY:300}:t==='right'?{clientX:innerWidth-y,clientY:300}:{clientX:300,clientY:y};
@@ -30,6 +31,24 @@ WHEEL = """([at,down,text])=>{const t=document.body.hasAttribute('data-writing')
   let on=document.elementFromPoint(e.clientX,Math.min(e.clientY,innerHeight-1))||document.body;
   if(text){on=document.createTreeWalker(on,4).nextNode();if(!on)throw Error('no text here')}
   on.dispatchEvent(e)}"""
+
+
+def calm(page):
+    """Wait until the light has answered everything, however slow the machine."""
+    page.wait_for_function("()=>waiting===0")
+
+
+def glance(page, script):
+    """Run a script that looks at the glass, and wait for what it saw."""
+    before = page.evaluate("seen")
+    page.evaluate(script)
+    page.wait_for_function("n=>seen>n", arg=before)
+    calm(page)
+
+
+def swipe_then(page, span, late):
+    """Swipe, and click in the same breath, so that no pause can come between."""
+    page.evaluate(f"span=>{{({DRAG})(span);{late}}}", span)
 
 
 def test_pull():
@@ -121,14 +140,14 @@ def test_pull():
                 (24, 1, "24 of 24"),
                 (1, 0, "Off"),
             ]:
-                page.wait_for_timeout(50)
+                calm(page)
                 page.keyboard.press("Escape")
                 page.evaluate("v=>{lamp=v}", start)
                 page.click("#date")
                 expect(level).to_have_text(f"{start} of 24")
                 page.click(f"#pull .step >> nth={nth}")
                 expect(level).to_have_text(end)
-                page.wait_for_timeout(50)
+                calm(page)
                 assert page.evaluate("lamp") == (
                     0 if end == "Off" else int(end.split()[0])
                 )
@@ -139,7 +158,8 @@ def test_pull():
             page.evaluate(
                 "()=>{const c=document.querySelectorAll('#pull .cell');c[12].click();c[3].click()}"
             )
-            page.wait_for_timeout(120)
+            calm(page)
+            page.wait_for_timeout(120)  # An older tap must not come back later.
             expect(level).to_have_text("6 of 24")
             assert (
                 page.evaluate("lamp") == 6
@@ -177,7 +197,7 @@ def test_pull():
                 expect(level).to_have_text("24 of 24")
                 page.evaluate(on, [5, False])
                 expect(level).to_have_text("10 of 24")
-                page.wait_for_timeout(120)
+                calm(page)
                 seen = page.evaluate("[looks,lamp]")
                 page.wait_for_timeout(150)
                 assert page.evaluate("[looks,lamp]") == seen == [seen[0], 10]
@@ -185,8 +205,7 @@ def test_pull():
                 page.evaluate(
                     "r=>{const t=state.rotation;glass={x:t==='portrait'?.97:glass.x,y:t==='left'?.03:t==='right'?.97:glass.y,down:false,seen:true}}"
                 )
-                page.evaluate(sideways)
-                page.wait_for_timeout(80)
+                glance(page, sideways)
                 expect(level).to_have_text("10 of 24")
                 expect(box).to_be_visible()
                 page.keyboard.press("Escape")
@@ -194,35 +213,33 @@ def test_pull():
                 "()=>{state.rotation='portrait';save();update();tick();window.noGlass=true}"
             )
             page.click("#date")
-            page.evaluate(sideways)
-            page.wait_for_timeout(60)
+            glance(page, sideways)
             page.click("#pull .cell >> nth=2")
             expect(level).to_have_text("4 of 24")
             # A tap still on its way survives closing and opening the panel.
             page.evaluate("""()=>{const c=document.querySelectorAll('#pull .cell');c[5].click();c[10].click();
               const e=new Event('keydown',{bubbles:true});e.keyCode=27;document.body.dispatchEvent(e);el('date').click()}""")
-            page.wait_for_timeout(120)
+            calm(page)
             expect(level).to_have_text("20 of 24")
             assert page.evaluate("lamp") == 20
             # A lost lift does not keep the glass busy for good.
             page.evaluate(
                 "()=>{window.noGlass=false;glass={x:.5,y:.1,down:true,seen:true}}"
             )
+            first = page.evaluate("looks")
             page.evaluate(sideways)
             page.wait_for_timeout(1000)
             early = page.evaluate("looks")
-            page.wait_for_timeout(300)
-            assert page.evaluate("looks") > early
-            page.wait_for_timeout(7000)
-            late = page.evaluate("looks")
-            page.wait_for_timeout(300)
-            assert page.evaluate("looks") == late
+            page.wait_for_function("n=>looks>n", arg=early)
+            # It gives up after 100 repeats, however long the machine needs for them.
+            page.wait_for_function("n=>looks>=n", arg=first + 101, timeout=60000)
+            page.wait_for_timeout(1000)
+            assert page.evaluate("looks") == first + 101
             page.evaluate("()=>{lamp=4}")
             # The late click of the opening swipe must not close it again.
             page.keyboard.press("Escape")
             expect(box).to_be_hidden()
-            page.evaluate(DRAG, [8, 160])
-            page.evaluate("document.querySelector('#rows').click()")
+            swipe_then(page, [8, 160], "document.querySelector('#rows').click()")
             expect(box).to_be_visible()
             page.wait_for_timeout(650)
             # A tap beside it closes it and does nothing else.
@@ -236,8 +253,7 @@ def test_pull():
             expect(page.locator("#home")).to_be_visible()
             # The late click of a closing swipe must not tick a priority.
             page.evaluate(DRAG, [8, 160])
-            page.evaluate(DRAG, [150, 20])
-            page.evaluate("document.querySelector('#rows .mark').click()")
+            swipe_then(page, [150, 20], "document.querySelector('#rows .mark').click()")
             assert (
                 page.evaluate("JSON.stringify([state.done,state.tasks,state.pet])")
                 == before
@@ -359,11 +375,11 @@ def test_pull():
             page.wait_for_timeout(650)
             # Full screen views have no header, so only the swipe opens it there.
             page.evaluate("useView('clock')")
-            page.evaluate(DRAG, [5, 140])
-            expect(box).to_be_visible()
             # The late click may land on the panel. It must press nothing there.
-            page.evaluate(
-                "()=>{asked.length=0;document.querySelectorAll('#pull button').forEach(b=>b.click())}"
+            swipe_then(
+                page,
+                [5, 140],
+                "asked.length=0;document.querySelectorAll('#pull button').forEach(b=>b.click())",
             )
             expect(box).to_be_visible()
             assert page.evaluate("asked.length") == 0

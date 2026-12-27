@@ -172,7 +172,7 @@ def matrix(page):
 
 
 def interactions(page):
-    page.set_default_timeout(3500)
+    page.set_default_timeout(30000)
     page.reload(wait_until="networkidle")
     assert page.evaluate("!state.format && !state.face")
     page.tap("#faces")

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -530,6 +531,52 @@ func freePort(t *testing.T) string {
 	}
 	defer ln.Close()
 	return ln.Addr().String()
+}
+
+// The desk's own watcher looks at a save while an exchange names it. The link
+// must name that save whole. A blank or mixed one is distrusted later, and the
+// two desks would meet as strangers.
+func TestLinkNamesAWholeSaveWhileWatched(t *testing.T) {
+	macPeer, _ := pairFixture(t)
+	a := openDesk(t, filepath.Join(privateRoot(t), "mac"), newDesk(time.Now()))
+	edit(t, a, set("pet", "owl"))
+	r, err := a.current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := r.Receipts[len(r.Receipts)-1].Digest
+	s := openSync(a, macPeer)
+	if _, _, err := s.observe(); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	var work sync.WaitGroup
+	work.Add(1)
+	go func() {
+		defer work.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_, _, _ = s.observe()
+			}
+		}
+	}()
+	defer work.Wait()
+	defer close(stop)
+	for n := uint64(1); n <= 200; n++ {
+		s.mu.Lock()
+		err := s.move(syncLink{Peer: s.peer, Own: r.LineageID, N: n})
+		link := s.file.Link
+		s.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if link.Seq != r.Sequence || link.Digest != want {
+			t.Fatalf("try %d names save %d %q, not %d %q", n, link.Seq, link.Digest, r.Sequence, want)
+		}
+	}
 }
 
 // The whole path as the programs run it, from start to stop.

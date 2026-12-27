@@ -47,7 +47,7 @@ def test_desktop():
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.on("request", lambda req: origins.add(urlsplit(req.url).netloc))
                 page.goto(url)
-                page.set_default_timeout(4000)
+                page.set_default_timeout(30000)
                 saved = page.locator("#connect")
                 expect(saved).to_have_text("Saved here")
                 page.click(".row button + button")
@@ -358,6 +358,24 @@ def test_desktop():
                         )
                 # The app passes on the macOS choice for less transparency.
                 glass = "()=>{state.theme='pixel';tick();return getComputedStyle(document.body).getPropertyValue('--glass')}"
+                # Set the browser's own copy of that choice too. GitHub's Macs have it on.
+                # Only Chromium lets a test do that. WebKit keeps the plain check.
+                chromium = browser.browser_type.name == "chromium"
+                if chromium:
+                    media = page.context.new_cdp_session(page)
+                for choice in ["reduce", "no-preference"] if chromium else []:
+                    media.send(
+                        "Emulation.setEmulatedMedia",
+                        {
+                            "features": [
+                                {
+                                    "name": "prefers-reduced-transparency",
+                                    "value": choice,
+                                }
+                            ]
+                        },
+                    )
+                    assert ("gradient" in page.evaluate(glass)) == (choice != "reduce")
                 assert "gradient" in page.evaluate(glass)
                 page.evaluate("document.documentElement.setAttribute('data-solid','')")
                 assert "gradient" not in page.evaluate(glass)

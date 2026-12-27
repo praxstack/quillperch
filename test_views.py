@@ -1286,7 +1286,7 @@ def hosted(engine, handler):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = engine.launch()
         page = browser.new_page(viewport={"width": 600, "height": 800})
-        page.set_default_timeout(5000)
+        page.set_default_timeout(30000)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"http://127.0.0.1:{server.server_port}", wait_until="networkidle")
@@ -1334,7 +1334,7 @@ def apps(engine, desktop, layout=""):
                 page = browser.new_page(
                     viewport=dict(zip(("width", "height"), size, strict=True))
                 )
-                page.set_default_timeout(5000)
+                page.set_default_timeout(30000)
                 if layout:
                     page.add_init_script(f"window.deskLayout = '{layout}'")
                 errors = []

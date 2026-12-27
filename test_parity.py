@@ -96,7 +96,7 @@ def opened(browser, url, script, errors, old=False):
     if old:
         page.route("**/*.css", without_modern)
         page.add_init_script(OLD_DATES)
-    page.set_default_timeout(5000)
+    page.set_default_timeout(30000)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.add_init_script(script)
     page.goto(url)
