@@ -95,17 +95,26 @@ def test_control():
             # A change from elsewhere that the Faces page does not show leaves
             # its buttons alone. One that it shows arrives.
             page.evaluate("page('watches')")
-            page.evaluate("window.button = document.querySelector('#dialOptions button')")
+            page.evaluate(
+                "window.button = document.querySelector('#dialOptions button')"
+            )
             pixel("note", "set", "Something else", "--append")
-            page.wait_for_function("() => JSON.stringify(state.journal).indexOf('Something else') > 0")
+            page.wait_for_function(
+                "() => JSON.stringify(state.journal).indexOf('Something else') > 0"
+            )
             page.wait_for_timeout(200)
             assert page.evaluate("document.contains(window.button)")
             # The Pixel theme's line is written once, not twice every few seconds.
-            page.evaluate("page('home'); state.theme = 'pixel'; state.fixed = true; save(); tick()")
+            page.evaluate(
+                "page('home'); state.theme = 'pixel'; state.fixed = true; save(); tick()"
+            )
             expect(page.locator("#phase")).to_have_text("My desk")
-            assert page.evaluate("""() => { var n = 0, see = new MutationObserver(function () {});
+            assert (
+                page.evaluate("""() => { var n = 0, see = new MutationObserver(function () {});
               see.observe(el('phase'), {childList: true, characterData: true, subtree: true});
-              tick(); tick(); n = see.takeRecords().length; see.disconnect(); return n; }""") == 0
+              tick(); tick(); n = see.takeRecords().length; see.disconnect(); return n; }""")
+                == 0
+            )
             page.evaluate("state.theme = 'shelf'; save(); tick()")
             expect(saved).to_have_text("Saved here")
             # An open page hears of a new or withdrawn calendar copy at once.
@@ -128,12 +137,16 @@ def test_control():
                      "-H", "Content-Type: application/json", "-d", body, "http://desk/agenda"],
                     check=True,
                 )  # fmt: skip
-                expect(page.locator("#agendaDays .what")).to_have_count(1 - n, timeout=2000)
+                expect(page.locator("#agendaDays .what")).to_have_count(
+                    1 - n, timeout=2000
+                )
             # A quit that was given up must not happen when the save ends later.
             held, left = [], []
             page.route("**/v2/commands", held.append)
             page.on("request", lambda r: r.url.endswith("/v2/exit") and left.append(r))
-            page.evaluate("page('home');state.tasks[3]='late';save();el('display').click()")
+            page.evaluate(
+                "page('home');state.tasks[3]='late';save();el('display').click()"
+            )
             while not held:
                 page.wait_for_timeout(20)
             page.evaluate("readerDesk.stay()")

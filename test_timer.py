@@ -125,7 +125,9 @@ def looks(page, sock, engine):
                 bad = page.evaluate(FITS)
                 assert not bad, (engine, name, rotation, view, bad)
                 if shots:
-                    page.screenshot(path=f"{shots}/{engine}-{name}-{rotation}-{view}.png")
+                    page.screenshot(
+                        path=f"{shots}/{engine}-{name}-{rotation}-{view}.png"
+                    )
         page.evaluate("state.rotation='portrait';useView('desk');tick()")
         saved(page)
 

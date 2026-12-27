@@ -35,7 +35,9 @@ WHEEL = """([at,down,text])=>{const t=document.body.hasAttribute('data-writing')
 def test_pull():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         tmp, errors = Path(tmp), []
-        subprocess.run([sys.executable, "kindle/offline/build.py", tmp / "page"], check=True)
+        subprocess.run(
+            [sys.executable, "kindle/offline/build.py", tmp / "page"], check=True
+        )
         browser = pw.chromium.launch()
         with server(tmp / "page", tmp / "desk", create=True) as url:
             page = opened(browser, url, "window.deskLegacy=true", errors, old=True)
@@ -49,7 +51,10 @@ def test_pull():
                 page.locator("#edit button", has_text=name).click()
                 expect(page.locator("#edit")).to_be_hidden()
                 ring = "(()=>{const x=document.activeElement;return [x.parentNode.className,getComputedStyle(x).outlineStyle]})()"
-                assert page.evaluate(ring) == ["row", "none"], (name, page.evaluate(ring))
+                assert page.evaluate(ring) == ["row", "none"], (
+                    name,
+                    page.evaluate(ring),
+                )
             page.evaluate("state.tasks[0]='';save();rows()")
             box, level = page.locator("#pull"), page.locator("#pull .level")
             expect(box).to_be_hidden()
@@ -59,7 +64,10 @@ def test_pull():
             expect(box).to_be_hidden()
             for theme in ["pixel", "quiet", "press", "clean", "auto", "shelf", "type"]:
                 for turn in ["portrait", "left", "right"]:
-                    page.evaluate("v=>{Object.assign(state,v);save();rows();update();tick()}", {"theme": theme, "rotation": turn})
+                    page.evaluate(
+                        "v=>{Object.assign(state,v);save();rows();update();tick()}",
+                        {"theme": theme, "rotation": turn},
+                    )
                     page.evaluate(DRAG, [8, 160])
                     expect(level).to_have_text("4 of 24")
                     faults = page.evaluate("""()=>[...document.querySelectorAll('#pull button')].filter(b=>{const r=b.getBoundingClientRect(),
@@ -80,23 +88,39 @@ def test_pull():
                     expect(level).to_have_text("4 of 24")
                     page.evaluate(WHEEL, [300, -120])
                     expect(box).to_be_hidden()
-            page.evaluate("()=>{Object.assign(state,{theme:'pixel',rotation:'portrait'});save();rows();update();tick()}")
+            page.evaluate(
+                "()=>{Object.assign(state,{theme:'pixel',rotation:'portrait'});save();rows();update();tick()}"
+            )
             page.wait_for_timeout(650)
             # Every priority has the same size, however long one of them is.
             sizes = "()=>[...new Set([...document.querySelectorAll('#rows .mark + button')].map(b=>getComputedStyle(b).fontSize))]"
             for theme in ["pixel", "quiet", "press", "clean", "auto", "shelf", "type"]:
                 for turn in ["portrait", "left"]:
-                    page.evaluate("""([theme,rotation])=>{window.keep=window.keep||state.tasks;Object.assign(state,{theme,rotation,
-                      tasks:['Short one','Finish the elective reading, notes and design plan','','Go out']});rows();update();tick();}""", [theme, turn])
-                    assert len(page.evaluate(sizes)) == 1, (theme, turn, page.evaluate(sizes))
-            page.evaluate("()=>{state.tasks=keep;state.theme='pixel';state.rotation='portrait';rows();update();tick()}")
+                    page.evaluate(
+                        """([theme,rotation])=>{window.keep=window.keep||state.tasks;Object.assign(state,{theme,rotation,
+                      tasks:['Short one','Finish the elective reading, notes and design plan','','Go out']});rows();update();tick();}""",
+                        [theme, turn],
+                    )
+                    assert len(page.evaluate(sizes)) == 1, (
+                        theme,
+                        turn,
+                        page.evaluate(sizes),
+                    )
+            page.evaluate(
+                "()=>{state.tasks=keep;state.theme='pixel';state.rotation='portrait';rows();update();tick()}"
+            )
             # The date opens it too, for anyone who does not know the swipe.
             page.click("#date")
             expect(page.locator("#pull .power")).to_have_text("Battery 83%")
             page.click("#pull .step >> nth=1")
             expect(level).to_have_text("6 of 24")
             # A level set elsewhere moves to the next cell, never by less.
-            for start, nth, end in [(5, 1, "6 of 24"), (5, 0, "4 of 24"), (24, 1, "24 of 24"), (1, 0, "Off")]:
+            for start, nth, end in [
+                (5, 1, "6 of 24"),
+                (5, 0, "4 of 24"),
+                (24, 1, "24 of 24"),
+                (1, 0, "Off"),
+            ]:
                 page.wait_for_timeout(50)
                 page.keyboard.press("Escape")
                 page.evaluate("v=>{lamp=v}", start)
@@ -105,15 +129,22 @@ def test_pull():
                 page.click(f"#pull .step >> nth={nth}")
                 expect(level).to_have_text(end)
                 page.wait_for_timeout(50)
-                assert page.evaluate("lamp") == (0 if end == "Off" else int(end.split()[0]))
+                assert page.evaluate("lamp") == (
+                    0 if end == "Off" else int(end.split()[0])
+                )
             page.click("#pull .cell >> nth=8")
             expect(level).to_have_text("16 of 24")
             assert page.locator("#pull .cell.on").count() == 9
             # Quick taps end where the last one pointed.
-            page.evaluate("()=>{const c=document.querySelectorAll('#pull .cell');c[12].click();c[3].click()}")
+            page.evaluate(
+                "()=>{const c=document.querySelectorAll('#pull .cell');c[12].click();c[3].click()}"
+            )
             page.wait_for_timeout(120)
             expect(level).to_have_text("6 of 24")
-            assert page.evaluate("lamp") == 6 and page.evaluate("asked[asked.length-1]") == "6"
+            assert (
+                page.evaluate("lamp") == 6
+                and page.evaluate("asked[asked.length-1]") == "6"
+            )
             page.click("#pull .cell >> nth=0")
             expect(level).to_have_text("Off")
             page.click("#pull .step >> nth=0")
@@ -125,7 +156,10 @@ def test_pull():
             page.keyboard.press("Escape")
             # The bar follows a finger, whichever way the desk is turned.
             for turn in ["portrait", "left", "right"]:
-                page.evaluate("v=>{state.rotation=v;save();update();tick();lamp=4;glass=null}", turn)
+                page.evaluate(
+                    "v=>{state.rotation=v;save();update();tick();lamp=4;glass=null}",
+                    turn,
+                )
                 page.click("#date")
                 expect(level).to_have_text("4 of 24")
                 on = "([cell,down])=>{const r=document.querySelectorAll('#pull .cell')[cell].getBoundingClientRect();window.glass={x:(r.left+r.width/2)/innerWidth,y:(r.top+r.height/2)/innerHeight,down,seen:true}}"
@@ -137,7 +171,9 @@ def test_pull():
                     page.evaluate(on, [cell, True])
                     expect(level).to_have_text(f"{cell * 2} of 24")
                 # Past the end stays at the end, and lifting stops it.
-                page.evaluate("r=>{const t=state.rotation;glass={x:t==='portrait'?.99:glass.x,y:t==='left'?.01:t==='right'?.99:glass.y,down:true,seen:true}}")
+                page.evaluate(
+                    "r=>{const t=state.rotation;glass={x:t==='portrait'?.99:glass.x,y:t==='left'?.01:t==='right'?.99:glass.y,down:true,seen:true}}"
+                )
                 expect(level).to_have_text("24 of 24")
                 page.evaluate(on, [5, False])
                 expect(level).to_have_text("10 of 24")
@@ -146,13 +182,17 @@ def test_pull():
                 page.wait_for_timeout(150)
                 assert page.evaluate("[looks,lamp]") == seen == [seen[0], 10]
                 # An untidy tap on + is not a slide to full light.
-                page.evaluate("r=>{const t=state.rotation;glass={x:t==='portrait'?.97:glass.x,y:t==='left'?.03:t==='right'?.97:glass.y,down:false,seen:true}}")
+                page.evaluate(
+                    "r=>{const t=state.rotation;glass={x:t==='portrait'?.97:glass.x,y:t==='left'?.03:t==='right'?.97:glass.y,down:false,seen:true}}"
+                )
                 page.evaluate(sideways)
                 page.wait_for_timeout(80)
                 expect(level).to_have_text("10 of 24")
                 expect(box).to_be_visible()
                 page.keyboard.press("Escape")
-            page.evaluate("()=>{state.rotation='portrait';save();update();tick();window.noGlass=true}")
+            page.evaluate(
+                "()=>{state.rotation='portrait';save();update();tick();window.noGlass=true}"
+            )
             page.click("#date")
             page.evaluate(sideways)
             page.wait_for_timeout(60)
@@ -165,7 +205,9 @@ def test_pull():
             expect(level).to_have_text("20 of 24")
             assert page.evaluate("lamp") == 20
             # A lost lift does not keep the glass busy for good.
-            page.evaluate("()=>{window.noGlass=false;glass={x:.5,y:.1,down:true,seen:true}}")
+            page.evaluate(
+                "()=>{window.noGlass=false;glass={x:.5,y:.1,down:true,seen:true}}"
+            )
             page.evaluate(sideways)
             page.wait_for_timeout(1000)
             early = page.evaluate("looks")
@@ -187,39 +229,66 @@ def test_pull():
             before = page.evaluate("JSON.stringify([state.done,state.tasks,state.pet])")
             page.mouse.click(300, 620)
             expect(box).to_be_hidden()
-            assert page.evaluate("JSON.stringify([state.done,state.tasks,state.pet])") == before
+            assert (
+                page.evaluate("JSON.stringify([state.done,state.tasks,state.pet])")
+                == before
+            )
             expect(page.locator("#home")).to_be_visible()
             # The late click of a closing swipe must not tick a priority.
             page.evaluate(DRAG, [8, 160])
             page.evaluate(DRAG, [150, 20])
             page.evaluate("document.querySelector('#rows .mark').click()")
-            assert page.evaluate("JSON.stringify([state.done,state.tasks,state.pet])") == before
+            assert (
+                page.evaluate("JSON.stringify([state.done,state.tasks,state.pet])")
+                == before
+            )
             page.wait_for_timeout(650)
             # Closed, it leaves no dialog behind for other sheets to wait on.
-            assert page.evaluate("document.querySelectorAll('[role=dialog]').length") == 0
+            assert (
+                page.evaluate("document.querySelectorAll('[role=dialog]').length") == 0
+            )
             # On a scrolled page the panel still opens where the reader looks.
             for turn in ["portrait", "left"]:
-                page.evaluate("v=>{state.rotation=v;save();update();tick();page('watches')}", turn)
+                page.evaluate(
+                    "v=>{state.rotation=v;save();update();tick();page('watches')}", turn
+                )
                 page.evaluate("()=>{scrollTo(0,400);el('frame').scrollTop=400}")
                 assert page.evaluate("pageYOffset+el('frame').scrollTop") > 100
                 page.evaluate(DRAG, [8, 160])
                 expect(box).to_be_visible()
                 assert page.evaluate("""()=>[...document.querySelectorAll('#pull button')].every(b=>{const r=b.getBoundingClientRect();
-                  return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})"""), turn
+                  return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})"""), (
+                    turn
+                )
                 page.keyboard.press("Escape")
                 page.evaluate("()=>{scrollTo(0,0);page('home')}")
             # One swipe turns most of a page. The browser's own step is 40 pixels.
             where = "()=>pageYOffset+el('frame').scrollTop"
             for turn in ["portrait", "left", "right"]:
-                page.evaluate("v=>{state.rotation=v;save();update();tick();page('watches')}", turn)
-                tall = page.evaluate("state.rotation==='portrait'?innerHeight:innerWidth")
-                for at, down, least, most in [(500, -120, .7, .9), (500, 120, 0, 0), (100, -120, .7, .9), (131, 120, 0, 0)]:
+                page.evaluate(
+                    "v=>{state.rotation=v;save();update();tick();page('watches')}", turn
+                )
+                tall = page.evaluate(
+                    "state.rotation==='portrait'?innerHeight:innerWidth"
+                )
+                for at, down, least, most in [
+                    (500, -120, 0.7, 0.9),
+                    (500, 120, 0, 0),
+                    (100, -120, 0.7, 0.9),
+                    (131, 120, 0, 0),
+                ]:
                     page.evaluate(WHEEL, [at, down])
-                    assert least * tall <= page.evaluate(where) <= most * tall, (turn, at, down, page.evaluate(where), tall)
+                    assert least * tall <= page.evaluate(where) <= most * tall, (
+                        turn,
+                        at,
+                        down,
+                        page.evaluate(where),
+                        tall,
+                    )
                     expect(box).to_be_hidden()
                 # Old WebKit sends the swipe to the text under the finger.
                 page.evaluate(WHEEL, [500, -120, True])
-                assert page.evaluate(where) >= .7 * tall, (turn, "text")
+                assert page.evaluate(where) >= 0.7 * tall, (turn, "text")
                 page.evaluate(WHEEL, [500, 120, True])
                 assert page.evaluate(where) == 0, (turn, "text")
                 # A sideways swipe is not for the page.
@@ -230,14 +299,25 @@ def test_pull():
                 for down in [-120, 120]:
                     for _ in range(12):
                         page.evaluate(WHEEL, [500, down])
-                    end = page.evaluate("()=>{const f=el('frame'),b=document.scrollingElement;return state.rotation==='portrait'?b.scrollHeight-innerHeight:f.scrollHeight-f.clientHeight}")
-                    assert abs(page.evaluate(where) - (end if down < 0 else 0)) <= 1, (turn, down, end)
+                    end = page.evaluate(
+                        "()=>{const f=el('frame'),b=document.scrollingElement;return state.rotation==='portrait'?b.scrollHeight-innerHeight:f.scrollHeight-f.clientHeight}"
+                    )
+                    assert abs(page.evaluate(where) - (end if down < 0 else 0)) <= 1, (
+                        turn,
+                        down,
+                        end,
+                    )
                 page.evaluate("page('home')")
             # A question over an upright page keeps that page where it is.
-            page.evaluate("()=>{state.rotation='portrait';save();update();tick();page('watches')}")
+            page.evaluate(
+                "()=>{state.rotation='portrait';save();update();tick();page('watches')}"
+            )
             for mark in ["role=dialog", "id=editConflict"]:
-                page.evaluate("""mark=>{const s=document.createElement('div');s.setAttribute(...mark.split('='));s.className='over';s.textContent='Which one?';
-                  s.style.cssText='position:fixed;z-index:20;top:0;left:0;width:100%;height:100%;background:white';document.body.appendChild(s)}""", mark)
+                page.evaluate(
+                    """mark=>{const s=document.createElement('div');s.setAttribute(...mark.split('='));s.className='over';s.textContent='Which one?';
+                  s.style.cssText='position:fixed;z-index:20;top:0;left:0;width:100%;height:100%;background:white';document.body.appendChild(s)}""",
+                    mark,
+                )
                 page.evaluate(WHEEL, [500, -120, True])
                 assert page.evaluate(where) == 0, mark
                 page.evaluate("document.querySelector('.over').remove()")
@@ -247,16 +327,26 @@ def test_pull():
             page.evaluate("""()=>{const s=document.createElement('div');s.id='sheet';s.style.cssText='position:fixed;top:0;left:0;width:600px;height:500px;overflow:auto';
               s.innerHTML='<p style="height:1200px;margin:0">x</p>';document.body.appendChild(s);el('frame').hidden=true}""")
             for down, top in [(-120, 400), (-120, 700), (120, 300)]:
-                page.evaluate("""down=>{const e=new Event('mousewheel',{bubbles:true,cancelable:true});Object.assign(e,{clientX:300,clientY:300,wheelDeltaX:down,wheelDeltaY:0});
-                  document.querySelector('#sheet p').dispatchEvent(e)}""", down)
-                assert abs(page.evaluate("el('sheet').scrollTop") - top) <= 2, (down, page.evaluate("el('sheet').scrollTop"))
+                page.evaluate(
+                    """down=>{const e=new Event('mousewheel',{bubbles:true,cancelable:true});Object.assign(e,{clientX:300,clientY:300,wheelDeltaX:down,wheelDeltaY:0});
+                  document.querySelector('#sheet p').dispatchEvent(e)}""",
+                    down,
+                )
+                assert abs(page.evaluate("el('sheet').scrollTop") - top) <= 2, (
+                    down,
+                    page.evaluate("el('sheet').scrollTop"),
+                )
             page.evaluate("()=>{el('sheet').remove();el('frame').hidden=false}")
             # Typing on a turned desk stands the page up, and the swipe with it.
             page.evaluate("document.body.setAttribute('data-writing','edit')")
             page.evaluate(DRAG, [40, 160])
-            page.evaluate("()=>{const e=new Event('mousewheel',{bubbles:true});Object.assign(e,{clientX:79,clientY:300,wheelDeltaX:120,wheelDeltaY:0});document.body.dispatchEvent(e)}")
+            page.evaluate(
+                "()=>{const e=new Event('mousewheel',{bubbles:true});Object.assign(e,{clientX:79,clientY:300,wheelDeltaX:120,wheelDeltaY:0});document.body.dispatchEvent(e)}"
+            )
             expect(box).to_be_hidden()
-            page.evaluate("()=>{document.body.removeAttribute('data-writing');state.rotation='portrait';save();update();tick()}")
+            page.evaluate(
+                "()=>{document.body.removeAttribute('data-writing');state.rotation='portrait';save();update();tick()}"
+            )
             page.wait_for_timeout(650)
             # A question that hides the desk keeps its first tap.
             page.evaluate(DRAG, [8, 160])
@@ -272,7 +362,9 @@ def test_pull():
             page.evaluate(DRAG, [5, 140])
             expect(box).to_be_visible()
             # The late click may land on the panel. It must press nothing there.
-            page.evaluate("()=>{asked.length=0;document.querySelectorAll('#pull button').forEach(b=>b.click())}")
+            page.evaluate(
+                "()=>{asked.length=0;document.querySelectorAll('#pull button').forEach(b=>b.click())}"
+            )
             expect(box).to_be_visible()
             assert page.evaluate("asked.length") == 0
             # A finger on the glass is a real tap, however soon it comes.

@@ -27,7 +27,9 @@ def test_everyday():
                     try:
                         step()
                     except Exception as error:  # noqa: BLE001 Every step reports, not only the first.
-                        wrong.append(f"{name}: {(str(error) or repr(error)).splitlines()[0]}")
+                        wrong.append(
+                            f"{name}: {(str(error) or repr(error)).splitlines()[0]}"
+                        )
                         page.evaluate("page('home');show('edit',false)")
 
                 return run
@@ -45,13 +47,20 @@ def test_everyday():
                 saved()
 
             write(0, "Read chaptr two")
-            page.evaluate("state.step0={task:'Read chaptr two',text:'Open the book'};save()")
+            page.evaluate(
+                "state.step0={task:'Read chaptr two',text:'Open the book'};save()"
+            )
             page.locator("#rows .mark").first.tap()
 
             @check("a corrected typo keeps the tick and the next step")
             def _():
                 write(0, "Read chapter two")
-                assert page.evaluate("[state.done[0],state.step0.task,state.step0.text].join()") == "true,Read chapter two,Open the book"
+                assert (
+                    page.evaluate(
+                        "[state.done[0],state.step0.task,state.step0.text].join()"
+                    )
+                    == "true,Read chapter two,Open the book"
+                )
 
             @check("saving with nothing changed keeps the tick")
             def _():
@@ -62,43 +71,80 @@ def test_everyday():
 
             @check("the keyboard stays on the priority after Save and Cancel")
             def _():
-                assert page.evaluate("document.activeElement===el('rows').children[0].lastChild")
+                assert page.evaluate(
+                    "document.activeElement===el('rows').children[0].lastChild"
+                )
                 row(1).tap()
                 page.get_by_role("button", name="Cancel").tap()
-                assert page.evaluate("document.activeElement===el('rows').children[1].lastChild")
+                assert page.evaluate(
+                    "document.activeElement===el('rows').children[1].lastChild"
+                )
 
             @check("another number or name is another priority")
             def _():
                 said = "[%s].map(function(x){return sameWork(x[0],x[1])}).join()"
-                other = [("Read chapter 3", "Read chapter 4"), ("Problem set 1", "Problem set 2"), ("Set 12", "Set 1"),
-                         ("Email Prof Rao", "Email Prof Das"), ("Write essay", "Write essay plan"),
-                         ("Essay part A", "Essay part B"), ("Call Mum", "Call Tom"), ("Solve 1.5", "Solve 15"),
-                         ("Read part II", "Read part III"), ("Section IV", "Section VI")]
-                slip = [("Problem st 1", "Problem set 1"), ("Teh essay", "The essay"), ("read notes", "Read notes."), ("Lab report", "Lab  report")]
+                other = [
+                    ("Read chapter 3", "Read chapter 4"),
+                    ("Problem set 1", "Problem set 2"),
+                    ("Set 12", "Set 1"),
+                    ("Email Prof Rao", "Email Prof Das"),
+                    ("Write essay", "Write essay plan"),
+                    ("Essay part A", "Essay part B"),
+                    ("Call Mum", "Call Tom"),
+                    ("Solve 1.5", "Solve 15"),
+                    ("Read part II", "Read part III"),
+                    ("Section IV", "Section VI"),
+                ]
+                slip = [
+                    ("Problem st 1", "Problem set 1"),
+                    ("Teh essay", "The essay"),
+                    ("read notes", "Read notes."),
+                    ("Lab report", "Lab  report"),
+                ]
                 for pairs, want in ((other, "false"), (slip, "true")):
-                    assert page.evaluate(said % ",".join(str(list(p)) for p in pairs)) == ",".join([want] * len(pairs)), want
+                    assert page.evaluate(
+                        said % ",".join(str(list(p)) for p in pairs)
+                    ) == ",".join([want] * len(pairs)), want
 
             @check("the box says what an empty Save does")
             def _():
                 row(0).tap()
-                assert page.get_attribute("#task", "placeholder") == "Leave empty to remove"
+                assert (
+                    page.get_attribute("#task", "placeholder")
+                    == "Leave empty to remove"
+                )
                 page.get_by_role("button", name="Cancel").tap()
                 row(2).tap()
-                assert page.get_attribute("#task", "placeholder") == "What do you want to finish?"
+                assert (
+                    page.get_attribute("#task", "placeholder")
+                    == "What do you want to finish?"
+                )
                 page.get_by_role("button", name="Cancel").tap()
 
             @check("tomorrow is the day after today")
             def _():
                 assert page.evaluate("isNaN(Date.parse('2026-12-27'))")
-                assert page.evaluate("(Date.parse(offset(1)+'T00:00:00Z')-Date.parse(day()+'T00:00:00Z'))/86400000") == 1
+                assert (
+                    page.evaluate(
+                        "(Date.parse(offset(1)+'T00:00:00Z')-Date.parse(day()+'T00:00:00Z'))/86400000"
+                    )
+                    == 1
+                )
 
             @check("the next event says its day in words")
             def _():
                 for days, word in ((0, "Today"), (1, "Tomorrow")):
-                    page.evaluate("n=>{state.events=[{id:'c'.repeat(32),time:offset(n)+'T23:58',title:'Quiz'}];save();tick()}", days)
+                    page.evaluate(
+                        "n=>{state.events=[{id:'c'.repeat(32),time:offset(n)+'T23:58',title:'Quiz'}];save();tick()}",
+                        days,
+                    )
                     expect(page.locator("#agenda")).to_contain_text(word)
-                page.evaluate("state.events=[{id:'c'.repeat(32),time:offset(3)+'T23:58',title:'Quiz'}];save();tick()")
-                expect(page.locator("#agenda")).to_have_text(__import__("re").compile("(Sun|Mon|Tue|Wed|Thu|Fri|Sat) [0-9]+ "))
+                page.evaluate(
+                    "state.events=[{id:'c'.repeat(32),time:offset(3)+'T23:58',title:'Quiz'}];save();tick()"
+                )
+                expect(page.locator("#agenda")).to_have_text(
+                    __import__("re").compile("(Sun|Mon|Tue|Wed|Thu|Fri|Sat) [0-9]+ ")
+                )
                 page.evaluate("state.events=[];save();tick()")
 
             @check("other words are another priority")
@@ -139,14 +185,20 @@ def test_everyday():
                 page.tap("#captureForm button")
                 page.locator("#captureList [aria-pressed=false]").tap()
                 page.locator("#captureList [aria-pressed=true]").tap()
-                expect(page.locator("#captureList [aria-pressed=false]")).to_contain_text("Ask about the exam")
+                expect(
+                    page.locator("#captureList [aria-pressed=false]")
+                ).to_contain_text("Ask about the exam")
                 page.locator("#captureList [aria-pressed=true]").tap()
-                expect(page.locator("#captureList [aria-pressed=false]")).to_have_count(1)
+                expect(page.locator("#captureList [aria-pressed=false]")).to_have_count(
+                    1
+                )
                 saved()
 
             @check("an event and a line of your own need a second tap to go")
             def _():
-                page.evaluate("state.events=[{id:newEventID([]),time:day()+'T23:50',title:'Quiz'}];state.myQuotes=[{id:'a'.repeat(32),text:'Slow is smooth',by:''}];save();schedule()")
+                page.evaluate(
+                    "state.events=[{id:newEventID([]),time:day()+'T23:50',title:'Quiz'}];state.myQuotes=[{id:'a'.repeat(32),text:'Slow is smooth',by:''}];save();schedule()"
+                )
                 page.locator("#events button").first.tap()
                 expect(page.locator("#events")).to_contain_text("Quiz")
                 page.locator("#events button").first.tap()
@@ -160,7 +212,9 @@ def test_everyday():
 
             @check("coming events are listed first and past ones on request")
             def _():
-                page.evaluate("state.events=[[-2,'Old quiz'],[0,'Lab'],[1,'Exam']].map(function(x,i){return {id:(''+i).repeat(32),time:offset(x[0])+'T09:00',title:x[1]}});save();schedule()")
+                page.evaluate(
+                    "state.events=[[-2,'Old quiz'],[0,'Lab'],[1,'Exam']].map(function(x,i){return {id:(''+i).repeat(32),time:offset(x[0])+'T09:00',title:x[1]}});save();schedule()"
+                )
                 assert "Old quiz" not in page.locator("#events").inner_text()
                 page.get_by_role("button", name="Show 1 past event").tap()
                 expect(page.locator("#events")).to_contain_text("Old quiz")
@@ -169,7 +223,9 @@ def test_everyday():
 
             @check("a card can be corrected and removed, and the samples can go")
             def _():
-                page.evaluate("state.extra=[['My revision','Capital of Peru','Lma']];save();tick();review()")
+                page.evaluate(
+                    "state.extra=[['My revision','Capital of Peru','Lma']];save();tick();review()"
+                )
                 page.get_by_role("button", name="Hide the sample cards").tap()
                 saved()
                 expect(page.locator("#question")).to_have_text("Capital of Peru")
@@ -178,12 +234,17 @@ def test_everyday():
                 page.fill("#a", "Lima")
                 page.locator("#addcard button").tap()
                 saved()
-                assert page.evaluate("due().map(function(c){return c.answer}).join()") == "Lima"
+                assert (
+                    page.evaluate("due().map(function(c){return c.answer}).join()")
+                    == "Lima"
+                )
                 gone = page.get_by_role("button", name="Remove card")
                 gone.tap()
                 page.get_by_role("button", name="Tap again to remove").tap()
                 saved()
-                expect(page.locator("#question")).to_have_text("No cards due right now.")
+                expect(page.locator("#question")).to_have_text(
+                    "No cards due right now."
+                )
                 page.reload()
                 saved()
                 assert page.evaluate("due().length") == 0
@@ -193,24 +254,37 @@ def test_everyday():
 
             @check("a correction stays with its own card")
             def _():
-                page.evaluate("state.extra=state.extra.concat([['My revision','First','1'],['My revision','Second','2']]);retire(sampleCards());save();review()")
+                page.evaluate(
+                    "state.extra=state.extra.concat([['My revision','First','1'],['My revision','Second','2']]);retire(sampleCards());save();review()"
+                )
                 expect(page.locator("#question")).to_have_text("First")
                 page.fill("#q", "Half typed")
                 page.get_by_role("button", name="Correct").tap()
                 assert page.input_value("#q") == "Half typed"
-                page.get_by_role("button", name="Tap again to replace what you typed").tap()
+                page.get_by_role(
+                    "button", name="Tap again to replace what you typed"
+                ).tap()
                 assert page.input_value("#q") == "First"
                 expect(page.locator("#addcard button")).to_have_text("Save correction")
                 # The other device adds a card in front and this page shows another one.
-                page.evaluate("state.extra.splice(state.extra.length-2,0,['My revision','Between','0']);active=due().filter(function(c){return c.question==='Second'})[0];page('home');review()")
+                page.evaluate(
+                    "state.extra.splice(state.extra.length-2,0,['My revision','Between','0']);active=due().filter(function(c){return c.question==='Second'})[0];page('home');review()"
+                )
                 page.fill("#a", "one")
                 page.locator("#addcard button").tap()
                 saved()
-                assert page.evaluate("due().map(function(c){return c.question+c.answer}).sort().join()") == "Between0,Firstone,Second2"
+                assert (
+                    page.evaluate(
+                        "due().map(function(c){return c.question+c.answer}).sort().join()"
+                    )
+                    == "Between0,Firstone,Second2"
+                )
                 expect(page.locator("#addcard button")).to_have_text("Add card")
                 page.get_by_role("button", name="Correct").tap()
                 page.get_by_role("button", name="Cancel correction").tap()
-                assert page.input_value("#q") == "" and page.evaluate("due().length") == 3
+                assert (
+                    page.input_value("#q") == "" and page.evaluate("due().length") == 3
+                )
                 page.get_by_role("button", name="Correct").tap()
                 page.fill("#q", "")
                 page.fill("#a", "")
@@ -218,11 +292,18 @@ def test_everyday():
 
             @check("the card tools act on the card on show")
             def _():
-                page.evaluate("active=due().filter(function(c){return c.question==='Second'})[0]")
+                page.evaluate(
+                    "active=due().filter(function(c){return c.question==='Second'})[0]"
+                )
                 page.get_by_role("button", name="Remove card").tap()
                 page.get_by_role("button", name="Tap again to remove").tap()
                 saved()
-                assert page.evaluate("due().some(function(c){return c.question==='Second'})") is False
+                assert (
+                    page.evaluate(
+                        "due().some(function(c){return c.question==='Second'})"
+                    )
+                    is False
+                )
 
             @check("a plan left as suggested is no plan")
             def _():
@@ -232,17 +313,26 @@ def test_everyday():
                 page.locator("#rows .mark").nth(1).tap()
                 page.locator("#planning").tap()
                 boxes = page.locator("#next input")
-                assert [boxes.nth(i).input_value() for i in range(2)] == ["Draft essay", ""]
+                assert [boxes.nth(i).input_value() for i in range(2)] == [
+                    "Draft essay",
+                    "",
+                ]
                 page.fill("#notes", "Good day")
                 page.tap("#journal button")
                 saved()
-                assert page.evaluate("!state.tomorrow && state.journal[day()]") == "Good day"
+                assert (
+                    page.evaluate("!state.tomorrow && state.journal[day()]")
+                    == "Good day"
+                )
 
             @check("a saved day one ahead does not lock the desk")
             def _():
                 ahead = (date.today() + timedelta(days=1)).isoformat()
                 after = (date.today() + timedelta(days=2)).isoformat()
-                assert page.evaluate(f"state.day='{ahead}';[day(),offset(1)]") == [ahead, after]
+                assert page.evaluate(f"state.day='{ahead}';[day(),offset(1)]") == [
+                    ahead,
+                    after,
+                ]
 
             @check("a desk without a location shows no empty sunrise")
             def _():

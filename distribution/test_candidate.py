@@ -107,9 +107,13 @@ class CandidateTests(unittest.TestCase):
                 there = drive / item.name
                 if there.is_dir():
                     shutil.rmtree(there)
-                shutil.copytree(item, there) if item.is_dir() else shutil.copy(item, there)
+                shutil.copytree(item, there) if item.is_dir() else shutil.copy(
+                    item, there
+                )
             self.assertEqual((drive / "documents/book").read_text(), "a book")
-            self.assertEqual((drive / "pixel-offline/desk/saved").read_text(), "writing")
+            self.assertEqual(
+                (drive / "pixel-offline/desk/saved").read_text(), "writing"
+            )
             # Following START-HERE puts every file where the tile checks it.
             for folder in top.iterdir():
                 if folder.is_dir():
@@ -119,7 +123,9 @@ class CandidateTests(unittest.TestCase):
             for line in (drive / "SHA256SUMS").read_text().splitlines():
                 want, name = line.split("  ", 1)
                 self.assertEqual(candidate.digest((drive / name).read_bytes()), want)
-            words = (Path(__file__).parents[1] / "kindle/reader/START-HERE.txt").read_text()
+            words = (
+                Path(__file__).parents[1] / "kindle/reader/START-HERE.txt"
+            ).read_text()
             for folder in ("documents", "pixel-offline"):
                 self.assertIn("Copy into " + folder, words)
                 self.assertTrue((top / ("Copy into " + folder)).is_dir())
@@ -167,7 +173,11 @@ class CandidateTests(unittest.TestCase):
         source = {name: (0o100644, b"by jdoe7") for name in FILES}
         with (
             tempfile.TemporaryDirectory() as tmp,
-            patch.object(candidate, "git", lambda *a: b"" if a[0] == "status" else "\n".join(FILES).encode()),
+            patch.object(
+                candidate,
+                "git",
+                lambda *a: b"" if a[0] == "status" else "\n".join(FILES).encode(),
+            ),
             patch.object(candidate, "blobs", lambda *a: source),
             patch.object(candidate, "builder_names", lambda: ["jdoe7"]),
         ):

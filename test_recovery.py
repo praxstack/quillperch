@@ -45,9 +45,27 @@ def test_recovery():
         }
         # A field that the desk saves and this page does not know closes the
         # only way to get the writing out.
-        known = Path("kindle/offline/validate.go").read_text().split("func checkDesk")[1].split("default:")[0]
-        saved = set(re.findall(r'"(\w+)"', known)) - {"lastTrustedMs", "clockHold", "follow", "followed"}
-        listed = set(re.findall(r"\w+", Path("recover.js").read_text().split("var fields =")[1].split(".split(")[0]))
+        known = (
+            Path("kindle/offline/validate.go")
+            .read_text()
+            .split("func checkDesk")[1]
+            .split("default:")[0]
+        )
+        saved = set(re.findall(r'"(\w+)"', known)) - {
+            "lastTrustedMs",
+            "clockHold",
+            "follow",
+            "followed",
+        }
+        listed = set(
+            re.findall(
+                r"\w+",
+                Path("recover.js")
+                .read_text()
+                .split("var fields =")[1]
+                .split(".split(")[0],
+            )
+        )
         assert saved <= listed, saved - listed
         unexpected = dict(data, drafts={"card": {"token": "fixture"}})
         page.evaluate("v=>localStorage.desk=v", json.dumps(unexpected))

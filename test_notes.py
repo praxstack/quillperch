@@ -52,14 +52,10 @@ def test_notes():
             daily = vault / linked["daily"]
             assert "- [ ] Review optics" in daily.read_text()
             assert (vault / "Inbox.md").read_text().count("Review optics") == 1
-            expect(
-                page.locator('#captureList [aria-pressed="true"]')
-            ).to_have_count(2)
+            expect(page.locator('#captureList [aria-pressed="true"]')).to_have_count(2)
             pixel("park", "Read the next chapter")
             pixel("notes", "status")
-            expect(
-                page.locator('#captureList [aria-pressed="true"]')
-            ).to_have_count(3)
+            expect(page.locator('#captureList [aria-pressed="true"]')).to_have_count(3)
             assert (vault / "Inbox.md").read_text().count("Read the next chapter") == 1
             assert page.evaluate("!parked()")
             daily.write_text(

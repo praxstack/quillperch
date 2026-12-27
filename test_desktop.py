@@ -143,22 +143,48 @@ def test_desktop():
                                     failed,
                                 )
                 # The calendar under the priorities must not push the last row away.
-                kept = page.evaluate("JSON.stringify([state.slot,state.events,state.rotation])")
+                kept = page.evaluate(
+                    "JSON.stringify([state.slot,state.events,state.rotation])"
+                )
                 page.evaluate("""()=>{state.slot='calendar';state.rotation='portrait';
                     state.events=['09:00','13:00','18:00'].map((time,i)=>({id:String(i+1).repeat(32),time:offset(1)+'T'+time,title:'A plan with a rather long name '+i}));
                     rows();update();tick()}""")
                 expect(page.locator("#soonList p")).to_have_count(3)
-                for width, height in [(1040, 720), (860, 605), (1280, 800), (1440, 900)]:
+                for width, height in [
+                    (1040, 720),
+                    (860, 605),
+                    (1280, 800),
+                    (1440, 900),
+                ]:
                     page.set_viewport_size({"width": width, "height": height})
-                    for theme in ["quiet", "clean", "press", "pixel", "auto", "shelf", "type"]:
+                    for theme in [
+                        "quiet",
+                        "clean",
+                        "press",
+                        "pixel",
+                        "auto",
+                        "shelf",
+                        "type",
+                    ]:
                         for rotation in ["portrait", "right"]:
-                            hidden = page.evaluate("""([theme,rotation])=>{Object.assign(state,{theme,rotation});update();tick();
+                            hidden = page.evaluate(
+                                """([theme,rotation])=>{Object.assign(state,{theme,rotation});update();tick();
                                 return [...document.querySelectorAll('#home nav button, #soon button')].filter(b=>{
-                                  const r=b.getBoundingClientRect();return r.height&&(r.height<44||r.bottom>innerHeight||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))}).map(b=>b.textContent)}""", [theme, rotation])
+                                  const r=b.getBoundingClientRect();return r.height&&(r.height<44||r.bottom>innerHeight||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))}).map(b=>b.textContent)}""",
+                                [theme, rotation],
+                            )
                             assert not hidden, (width, height, theme, rotation, hidden)
                 # Closing the calendar returns to the button that is on show.
-                for theme, button in [("quiet", "#soon button:last-child"), ("press", "#soon button:last-child"), ("clean", "#soon button:last-child"), ("pixel", "#agenda")]:
-                    page.evaluate("theme=>{state.theme=theme;state.rotation='portrait';update();tick()}", theme)
+                for theme, button in [
+                    ("quiet", "#soon button:last-child"),
+                    ("press", "#soon button:last-child"),
+                    ("clean", "#soon button:last-child"),
+                    ("pixel", "#agenda"),
+                ]:
+                    page.evaluate(
+                        "theme=>{state.theme=theme;state.rotation='portrait';update();tick()}",
+                        theme,
+                    )
                     page.click(button)
                     expect(page.locator("#schedule")).to_be_visible()
                     page.click("#panel > button")
@@ -166,16 +192,36 @@ def test_desktop():
                 # Nor may one long title in the Calendar button itself.
                 page.evaluate("""()=>{delete state.slot;state.events=[{id:'9'.repeat(32),time:offset(1)+'T09:00',title:'Weekly product and engineering roadmap review with everyone'}];
                     rows();update();tick()}""")
-                for width, height in [(1040, 720), (1040, 692), (800, 572), (860, 605), (1280, 800)]:
+                for width, height in [
+                    (1040, 720),
+                    (1040, 692),
+                    (800, 572),
+                    (860, 605),
+                    (1280, 800),
+                ]:
                     page.set_viewport_size({"width": width, "height": height})
-                    for theme in ["quiet", "clean", "press", "pixel", "auto", "shelf", "type"]:
+                    for theme in [
+                        "quiet",
+                        "clean",
+                        "press",
+                        "pixel",
+                        "auto",
+                        "shelf",
+                        "type",
+                    ]:
                         for rotation in ["portrait", "right"]:
-                            low = page.evaluate("""([theme,rotation])=>{Object.assign(state,{theme,rotation});update();tick();
+                            low = page.evaluate(
+                                """([theme,rotation])=>{Object.assign(state,{theme,rotation});update();tick();
                                 return [...document.querySelectorAll('#home nav button')].filter(b=>{const r=b.getBoundingClientRect();
-                                  return r.height&&r.bottom>innerHeight+1}).map(b=>b.id+' '+Math.round(b.getBoundingClientRect().bottom-innerHeight))}""", [theme, rotation])
+                                  return r.height&&r.bottom>innerHeight+1}).map(b=>b.id+' '+Math.round(b.getBoundingClientRect().bottom-innerHeight))}""",
+                                [theme, rotation],
+                            )
                             assert not low, (width, height, theme, rotation, low)
                 page.set_viewport_size({"width": 1440, "height": 900})
-                page.evaluate("kept=>{[state.slot,state.events,state.rotation]=JSON.parse(kept);if(!state.slot)delete state.slot;rows();update();tick()}", kept)
+                page.evaluate(
+                    "kept=>{[state.slot,state.events,state.rotation]=JSON.parse(kept);if(!state.slot)delete state.slot;rows();update();tick()}",
+                    kept,
+                )
                 # The Productivity quote is a card like the others, without a stripe.
                 assert page.evaluate("""()=>{
                     state.theme='clean';tick();
@@ -254,7 +300,9 @@ def test_desktop():
                 expect(page.locator("#events .title")).to_have_text(
                     ["Earlier calendar check", "Synthetic calendar check"]
                 )
-                page.get_by_role("button", name="Remove Earlier calendar check").dblclick()
+                page.get_by_role(
+                    "button", name="Remove Earlier calendar check"
+                ).dblclick()
                 expect(page.locator("#connect")).to_have_text("Saved here")
                 assert page.evaluate("state.events.map(e=>e.title)") == [
                     "Synthetic calendar check"
@@ -289,11 +337,25 @@ def test_desktop():
                 assert len(seen) == 4
                 # Every dial shows its hands in every theme.
                 for theme in ["pixel", "quiet", "press", "clean"]:
-                    for dial in ["classic", "numbers", "roman", "railway", "dots", "minimal", "night"]:
-                        page.evaluate("v=>{Object.assign(state,v,{face:'both'});tick()}", {"theme": theme, "dial": dial})
+                    for dial in [
+                        "classic",
+                        "numbers",
+                        "roman",
+                        "railway",
+                        "dots",
+                        "minimal",
+                        "night",
+                    ]:
+                        page.evaluate(
+                            "v=>{Object.assign(state,v,{face:'both'});tick()}",
+                            {"theme": theme, "dial": dial},
+                        )
                         assert page.evaluate("""()=>['shortHand','longHand'].every(id=>{
                           for(let e=el(id);e&&e.id!=='dial';e=e.parentElement)if(getComputedStyle(e).opacity==='0')return false;
-                          return el(id).getBoundingClientRect().height>0})"""), (theme, dial)
+                          return el(id).getBoundingClientRect().height>0})"""), (
+                            theme,
+                            dial,
+                        )
                 # The app passes on the macOS choice for less transparency.
                 glass = "()=>{state.theme='pixel';tick();return getComputedStyle(document.body).getPropertyValue('--glass')}"
                 assert "gradient" in page.evaluate(glass)
@@ -313,15 +375,28 @@ def test_desktop():
                   probe.remove();return got}"""
                 weak = {}
                 for on in [False, True]:
-                    page.evaluate("v=>document.documentElement.toggleAttribute('data-contrast',v)", on)
-                    for theme in ["pixel", "auto", "quiet", "press", "clean", "shelf", "type"]:
+                    page.evaluate(
+                        "v=>document.documentElement.toggleAttribute('data-contrast',v)",
+                        on,
+                    )
+                    for theme in [
+                        "pixel",
+                        "auto",
+                        "quiet",
+                        "press",
+                        "clean",
+                        "shelf",
+                        "type",
+                    ]:
                         page.evaluate("v=>{state.theme=v;tick()}", theme)
                         text, line = page.evaluate(strength)
                         if on and (text < 7 or line < 3):
                             weak[theme] = (text, line)
                 assert not weak, weak
                 assert "gradient" not in page.evaluate(glass)
-                page.evaluate("document.documentElement.removeAttribute('data-contrast')")
+                page.evaluate(
+                    "document.documentElement.removeAttribute('data-contrast')"
+                )
                 assert not errors, errors
                 assert origins == {urlsplit(url).netloc}
                 browser.close()

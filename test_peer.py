@@ -109,7 +109,9 @@ def every_state(page, other, name, rotations):
         paired = state not in ("", "pair")
         assert page.locator("#peerNow").is_visible() == paired
         picture = page.locator("#peerPicture")
-        assert picture.is_visible() == (other == "Mac" and state in ("connected", "timer"))
+        assert picture.is_visible() == (
+            other == "Mac" and state in ("connected", "timer")
+        )
         if state == "connected" and name == "kindle":
             expect(picture).to_have_text("Send a picture to the Mac")
             for confirmed in (False, True):
@@ -122,7 +124,9 @@ def every_state(page, other, name, rotations):
                     "Sent" if confirmed else "The Mac did not confirm the picture."
                 )
             # A draft remains local, even during a delayed capture.
-            page.evaluate("page('home');openPriority(0,'Private words');el('peerSync').click()")
+            page.evaluate(
+                "page('home');openPriority(0,'Private words');el('peerSync').click()"
+            )
             held = []
             delay = held.append
             page.route("**/v2/peer", delay)
@@ -131,7 +135,7 @@ def every_state(page, other, name, rotations):
             expect(page.locator("#edit")).to_be_hidden()
             while not any(r.request.post_data == "picture" for r in held):
                 page.wait_for_timeout(20)
-            sent = [r for r in held if r.request.post_data == "picture"][0]
+            sent = next(r for r in held if r.request.post_data == "picture")
             held.remove(sent)
             sent.fulfill(json={"sent": True})
             expect(page.locator("#peerTold")).to_have_text("Sent")

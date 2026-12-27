@@ -63,8 +63,14 @@ def test_offline():
             )
             # Only a successful dismissal removes recovery text.
             entry = {"name": "A", "items": [{"kind": "priority", "text": "Saved A"}]}
-            page.route("**/v2/kept", lambda r: r.fulfill(status=503)
-                       if r.request.post_data else r.fulfill(json={"kept": [entry], "pairDays": -1}))
+            page.route(
+                "**/v2/kept",
+                lambda r: (
+                    r.fulfill(status=503)
+                    if r.request.post_data
+                    else r.fulfill(json={"kept": [entry], "pairDays": -1})
+                ),
+            )
             page.reload()
             page.get_by_role("button", name="See it").click()
             expect(page.locator("#editConflict")).to_contain_text("Saved A")
@@ -118,10 +124,14 @@ def test_offline():
             # A failed save must not hold the owner in the desk. Exit offers a
             # way out and keeps Retry.
             page.get_by_role("button", name="Exit desk").tap()
-            expect(page.get_by_role("button", name="Exit without saving")).to_be_visible()
+            expect(
+                page.get_by_role("button", name="Exit without saving")
+            ).to_be_visible()
             page.get_by_role("button", name="Retry").tap()
             expect(page.locator("#connect")).to_have_text("Saved here")
-            expect(page.get_by_role("button", name="Exit without saving")).to_have_count(0)
+            expect(
+                page.get_by_role("button", name="Exit without saving")
+            ).to_have_count(0)
             assert page.evaluate("readerDesk.readyForBackup()")
             page.reload()
             expect(page.locator("#connect")).to_have_text("Saved here")

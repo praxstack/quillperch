@@ -163,9 +163,18 @@ end}
         # The window takes the address and never shows the page.
         (desk / "display.pending").unlink()
         bridge = (root / "liblipclua.lua").read_text()
-        (root / "liblipclua.lua").write_text(bridge.replace("local out=assert(io.open('native','w'))", "if true then return true end\n      local out"))
-        silent = subprocess.run([binary], cwd=root, env=env, capture_output=True, timeout=60, check=False)
-        assert silent.returncode != 0 and b"The desk page could not load." in silent.stderr, silent
+        (root / "liblipclua.lua").write_text(
+            bridge.replace(
+                "local out=assert(io.open('native','w'))",
+                "if true then return true end\n      local out",
+            )
+        )
+        silent = subprocess.run(
+            [binary], cwd=root, env=env, capture_output=True, timeout=60, check=False
+        )
+        assert (
+            silent.returncode != 0 and b"The desk page could not load." in silent.stderr
+        ), silent
         assert (root / "windows").read_text().split() == ["open", "closed"] * 3
         (root / "actions").write_text("enter\n1\n0\nleave\n")
         (root / "liblipclua.lua").write_text("error('bridge unavailable')")

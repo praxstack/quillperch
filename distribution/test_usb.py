@@ -45,7 +45,9 @@ class USB(unittest.TestCase):
             text = stage(Path(tmp) / "reader")[TILE][1].decode()
         lines = text.splitlines()
         self.assertEqual(lines[1:3], ["# Name: Quillperch", "# Author: Quillperch"])
-        cover = re.fullmatch(r"# Icon: data:image/png;base64,([A-Za-z0-9+/=]+)", lines[3])
+        cover = re.fullmatch(
+            r"# Icon: data:image/png;base64,([A-Za-z0-9+/=]+)", lines[3]
+        )
         self.assertIsNotNone(cover)
         data = base64.b64decode(cover[1], validate=True)
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
@@ -225,7 +227,13 @@ class USB(unittest.TestCase):
         pilot.write_text('#!/bin/sh\necho \'{"version":"9.9.9"}\'\n')
         self.sign()
         (self.us / "pixel-offline/Go-LICENSE").unlink()
-        done = subprocess.run(["sh", self.us / TILE, "--doctor"], check=False, env=self.env, capture_output=True, timeout=5)
+        done = subprocess.run(
+            ["sh", self.us / TILE, "--doctor"],
+            check=False,
+            env=self.env,
+            capture_output=True,
+            timeout=5,
+        )
         self.assertEqual(json.loads(done.stdout), {"version": "9.9.9"})
         pilot.write_bytes(before)
         (self.us / "pixel-offline/Go-LICENSE").write_text("one")
@@ -246,12 +254,25 @@ class USB(unittest.TestCase):
         self.tile()
         self.assertEqual((self.root / "opened").read_text(), "one" * 3)
         messages = (self.root / "messages").read_text()
-        self.assertEqual(messages.count("Update unfinished. Using the last version."), 2)
+        self.assertEqual(
+            messages.count("Update unfinished. Using the last version."), 2
+        )
         self.assertNotIn(BAD, messages)
         # Tools still hear that the copy is not whole.
-        done = subprocess.run(["sh", self.us / TILE, "--doctor"], check=False, env=self.env, capture_output=True, timeout=5)
+        done = subprocess.run(
+            ["sh", self.us / TILE, "--doctor"],
+            check=False,
+            env=self.env,
+            capture_output=True,
+            timeout=5,
+        )
         self.assertEqual(json.loads(done.stdout), {"error": "copy"})
-        self.assertNotEqual(subprocess.run(["sh", self.us / TILE, "--verify"], check=False, env=self.env, timeout=5).returncode, 0)
+        self.assertNotEqual(
+            subprocess.run(
+                ["sh", self.us / TILE, "--verify"], check=False, env=self.env, timeout=5
+            ).returncode,
+            0,
+        )
         # The rest of the update arrives, and it is used and kept.
         self.sign()
         self.tile()
@@ -264,13 +285,17 @@ class USB(unittest.TestCase):
         self.tile()
         (self.us / "pixel-offline/pilot").write_text("half")
         self.tile()
-        self.assertEqual((self.root / "opened").read_text(), "one" * 3 + "two" + "one" * 3)
+        self.assertEqual(
+            (self.root / "opened").read_text(), "one" * 3 + "two" + "one" * 3
+        )
         (versions / "back").unlink()
         (self.root / "opened").write_text("one" * 3 + "two")
         # A damaged saved copy is never used.
         (self.us / "pixel-offline/pilot").write_text("three")
         versions = self.us / "pixel-versions"
-        (versions / (versions / "current").read_text() / "pixel-offline/pilot").write_text("broken")
+        (
+            versions / (versions / "current").read_text() / "pixel-offline/pilot"
+        ).write_text("broken")
         self.tile(False)
         self.assertEqual((self.root / "opened").read_text(), "one" * 3 + "two")
 
@@ -290,7 +315,9 @@ class USB(unittest.TestCase):
         # that kept this pipe open would keep the launcher in front.
         subprocess.run(
             ["sh", "-c", 'sh "$1" 2>&1 | cat', "launcher", self.us / TILE],
-            env=self.env, check=False, timeout=10,
+            env=self.env,
+            check=False,
+            timeout=10,
         )
         time.sleep(0.3)
         if then is True:
@@ -325,7 +352,10 @@ class USB(unittest.TestCase):
         (self.us / "pixel-offline/pilot").write_text("two")
         self.tap()
         for _ in range(100):
-            if self.settled(self.root / "messages") and BAD in (self.root / "messages").read_text():
+            if (
+                self.settled(self.root / "messages")
+                and BAD in (self.root / "messages").read_text()
+            ):
                 break
             time.sleep(0.05)
         self.assertIn(BAD, (self.root / "messages").read_text())
@@ -808,7 +838,9 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         self.assertEqual(len((self.root / "read").read_text().splitlines()), 1)
         versions = self.us / "pixel-versions"
         previous = (versions / "previous").read_text()
-        self.assertEqual((self.root / "previous").read_text().splitlines()[-1], previous)
+        self.assertEqual(
+            (self.root / "previous").read_text().splitlines()[-1], previous
+        )
 
     def test_going_back_to_a_damaged_version_opens_this_one(self):
         self.tile()
@@ -824,13 +856,18 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         # It says so once, and the choice does not linger.
         self.assertFalse((versions / "back").exists())
         self.tile()
-        self.assertEqual((self.root / "messages").read_text().count("The older version is damaged."), 1)
+        self.assertEqual(
+            (self.root / "messages").read_text().count("The older version is damaged."),
+            1,
+        )
         # A stopped update matters more, and both messages use one line.
         (versions / "back").write_text(previous)
         whole = (self.us / "SHA256SUMS").read_bytes()
         (self.us / "SHA256SUMS").unlink()
         self.tile()
-        self.assertIn("Update unfinished", (self.root / "messages").read_text().splitlines()[-1])
+        self.assertIn(
+            "Update unfinished", (self.root / "messages").read_text().splitlines()[-1]
+        )
         self.assertFalse((versions / "back").exists())
         (self.us / "SHA256SUMS").write_bytes(whole)
         # A version with a file missing is not offered at all.
@@ -891,21 +928,25 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         # The length is right, so only a full read can tell.
         pilot.write_text("bad")
         quick = self.root / "sleep"
-        quick.write_text(f'#!/bin/sh\n[ "$1" != 30 ] || exec {REAL_SLEEP} 0.3\nexec {REAL_SLEEP} "$@"\n')
+        quick.write_text(
+            f'#!/bin/sh\n[ "$1" != 30 ] || exec {REAL_SLEEP} 0.3\nexec {REAL_SLEEP} "$@"\n'
+        )
         quick.chmod(0o755)
         reader = (self.us / "pixel-offline/reader").read_text()
         # A desk that closed before its turn leaves the copy for next time.
         self.tile()
         time.sleep(0.6)
         self.assertEqual(pilot.read_text(), "bad")
-        (self.us / "pixel-offline/reader").write_text(reader + f'\n{REAL_SLEEP} 2\n')
+        (self.us / "pixel-offline/reader").write_text(reader + f"\n{REAL_SLEEP} 2\n")
         self.sign()
         self.tile()
         pilot = versions / (versions / "current").read_text() / "pixel-offline/pilot"
         pilot.write_text("bad")
         self.tile()
         self.assertEqual(pilot.read_text(), "one")
-        self.assertEqual([p.name for p in versions.iterdir() if p.name.startswith("new.")], [])
+        self.assertEqual(
+            [p.name for p in versions.iterdir() if p.name.startswith("new.")], []
+        )
         self.assertEqual(list(self.root.glob("pixel-run.*")), [])
 
     def test_the_older_version_never_lands_in_the_newer_ones_folder(self):
@@ -920,7 +961,9 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         versions = self.us / "pixel-versions"
         current = versions / (versions / "current").read_text()
         quick = self.root / "sleep"
-        quick.write_text(f'#!/bin/sh\n[ "$1" != 30 ] || {{ echo >>"$HOME/waits"; exec {REAL_SLEEP} 0.3; }}\nexec {REAL_SLEEP} "$@"\n')
+        quick.write_text(
+            f'#!/bin/sh\n[ "$1" != 30 ] || {{ echo >>"$HOME/waits"; exec {REAL_SLEEP} 0.3; }}\nexec {REAL_SLEEP} "$@"\n'
+        )
         quick.chmod(0o755)
         (versions / "back").write_text((versions / "previous").read_text())
         self.tile()

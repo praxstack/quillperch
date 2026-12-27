@@ -151,7 +151,9 @@ def manifest(text):
 
 def check_zip(path, entries, prefix, place=lambda name: name):
     with ZipFile(path) as archive:
-        expected = {f"{prefix}/{place(key)}" for key in entries} | {f"{prefix}/SHA256SUMS"}
+        expected = {f"{prefix}/{place(key)}" for key in entries} | {
+            f"{prefix}/SHA256SUMS"
+        }
         if set(archive.namelist()) != expected or len(archive.infolist()) != len(
             expected
         ):

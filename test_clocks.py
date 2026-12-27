@@ -34,7 +34,9 @@ FAULTS = """()=>{const out=[],f=el('frame');
 def test_clocks():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         tmp, errors = Path(tmp), []
-        subprocess.run([sys.executable, "kindle/offline/build.py", tmp / "page"], check=True)
+        subprocess.run(
+            [sys.executable, "kindle/offline/build.py", tmp / "page"], check=True
+        )
         browser = pw.chromium.launch()
         with server(tmp / "page", tmp / "desk", create=True) as url:
             page = opened(browser, url, "window.deskLegacy=true", errors, old=True)
@@ -43,11 +45,27 @@ def test_clocks():
             for theme in THEMES:
                 for turn in ["portrait", "left"]:
                     for slot in ["timer", "calendar"]:
-                        for face, digits, dial in [("both", *p) for p in zip(DIGITS, DIALS)] + [("digital", "flip", "dots"), ("analogue", "segment", "night")]:
+                        for face, digits, dial in [
+                            ("both", *p) for p in zip(DIGITS, DIALS)
+                        ] + [
+                            ("digital", "flip", "dots"),
+                            ("analogue", "segment", "night"),
+                        ]:
                             for size in ["12", "24"]:
-                                look = {"theme": theme, "rotation": turn, "slot": slot, "face": face, "digits": digits, "dial": dial, "format": size}
+                                look = {
+                                    "theme": theme,
+                                    "rotation": turn,
+                                    "slot": slot,
+                                    "face": face,
+                                    "digits": digits,
+                                    "dial": dial,
+                                    "format": size,
+                                }
                                 page.evaluate(SHOW, look)
-                                assert not page.evaluate(FAULTS), (look, page.evaluate(FAULTS))
+                                assert not page.evaluate(FAULTS), (
+                                    look,
+                                    page.evaluate(FAULTS),
+                                )
             # The longest line of one's own, with the calendar beside it.
             page.evaluate("""()=>{state.myQuotes=['a','b'].map((c,i)=>({id:c.repeat(32),by:i?'':'N'.repeat(60),
               text:i?'Word next '.repeat(8).trim():'Word next '.repeat(16).trim()}));state.quote='pick'}""")
@@ -55,17 +73,33 @@ def test_clocks():
             for theme in THEMES:
                 for turn in ["portrait", "left"]:
                     for line in ["a" * 32, "b" * 32]:
-                        look = {"theme": theme, "rotation": turn, "slot": "calendar", "face": "both", "quotePick": line}
+                        look = {
+                            "theme": theme,
+                            "rotation": turn,
+                            "slot": "calendar",
+                            "face": "both",
+                            "quotePick": line,
+                        }
                         page.evaluate(SHOW, look)
                         wrong += [(look, f) for f in [page.evaluate(FAULTS)] if f]
             assert not wrong, wrong
             page.evaluate(SET, {"quote": "off"})
-            page.evaluate(SET, {"theme": "pixel", "rotation": "portrait", "face": "both", "format": "12", "slot": "auto"})
+            page.evaluate(
+                SET,
+                {
+                    "theme": "pixel",
+                    "rotation": "portrait",
+                    "face": "both",
+                    "format": "12",
+                    "slot": "auto",
+                },
+            )
             # The next three events, in order. A finished one is left out.
             assert page.locator("#soonList p").all_inner_texts() == page.evaluate(
                 """()=>{const d=new Date(offset(2)+'T00:00:00Z');return [
                 'Today6:30 PMLab check','Tomorrow10:00 AMMock interview with the whole study group today',
-                'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d.getUTCDay()]+' '+d.getUTCDate()+'9:00 AMDentist']}""")
+                'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[d.getUTCDay()]+' '+d.getUTCDate()+'9:00 AMDentist']}"""
+            )
             expect(page.locator("#controls")).to_be_hidden()
             page.click("#soonStart")
             expect(page.locator("#controls")).to_be_visible()
@@ -77,7 +111,9 @@ def test_clocks():
             page.evaluate("()=>reset(25)")
             expect(page.locator("#soon")).to_be_visible()
             # Events added here can be left out as well, in the list and the line below.
-            page.evaluate(SET, {"hide": page.evaluate("deskMark('e','desk\\nLab check')")})
+            page.evaluate(
+                SET, {"hide": page.evaluate("deskMark('e','desk\\nLab check')")}
+            )
             expect(page.locator("#soonList")).not_to_contain_text("Lab check")
             expect(page.locator("#agenda")).not_to_contain_text("Lab check")
             page.evaluate(SET, {"hide": page.evaluate("deskMark('c','desk')")})
@@ -90,7 +126,14 @@ def test_clocks():
               out.push(state.hide.split(' ').length,state.hide.includes('e00000000'),state.hide.includes('e11111111'));
               state.hide=Array.from({length:80},(_,i)=>c(i)).join(' ');switchMark('e11111111');
               out.push(state.hide.split(' ').length,state.hide.includes('e11111111'),deskMark('c','\\udc00\\udc00')===deskMark('c','\\ufffd\\ufffd'));
-              state.hide='';save();tick();return out}""") == [80, False, True, 80, True, True]
+              state.hide='';save();tick();return out}""") == [
+                80,
+                False,
+                True,
+                80,
+                True,
+                True,
+            ]
             # A finished break offers the focus block that the button starts.
             page.evaluate(SHOW, {"rest": True, "duration": 5, "left": 0})
             expect(page.locator("#soonStart")).to_have_text("Focus 25 min")
@@ -103,9 +146,13 @@ def test_clocks():
             # Auto comes back once the timer has finished, but not over KiteString.
             page.evaluate(SHOW, {"slot": "auto", "left": 0})
             expect(page.locator("#soonStart")).to_have_text("Focus 25 min")
-            page.evaluate("()=>{document.body.setAttribute('data-remote','');paintSlot()}")
+            page.evaluate(
+                "()=>{document.body.setAttribute('data-remote','');paintSlot()}"
+            )
             assert page.get_attribute("body", "data-slot") == "timer"
-            page.evaluate("()=>{document.body.removeAttribute('data-remote');reset(25);tick()}")
+            page.evaluate(
+                "()=>{document.body.removeAttribute('data-remote');reset(25);tick()}"
+            )
             page.click("#soon button:nth-of-type(2)")
             expect(page.locator("#title")).to_be_visible()
             page.evaluate("()=>{page('home');state.events=[];tick()}")
@@ -113,9 +160,17 @@ def test_clocks():
             # Hands point at 3:07 in every design, and the words stay readable aloud.
             for dial in DIALS:
                 page.evaluate(SET, {"dial": dial})
-                assert page.get_attribute("#dial #shortHand", "transform") == "rotate(93.5 60 60)", dial
-                assert page.get_attribute("#dial #longHand", "transform") == "rotate(42 60 60)", dial
-            drawings = page.evaluate("()=>['flip','segment','pixel'].map(k=>new Set([...'0123456789'].map(n=>digitArt(n,k).svg)).size)")
+                assert (
+                    page.get_attribute("#dial #shortHand", "transform")
+                    == "rotate(93.5 60 60)"
+                ), dial
+                assert (
+                    page.get_attribute("#dial #longHand", "transform")
+                    == "rotate(42 60 60)"
+                ), dial
+            drawings = page.evaluate(
+                "()=>['flip','segment','pixel'].map(k=>new Set([...'0123456789'].map(n=>digitArt(n,k).svg)).size)"
+            )
             assert drawings == [10, 10, 10]
             for digits in DIGITS[1:]:
                 page.evaluate(SET, {"digits": digits})
@@ -128,14 +183,23 @@ def test_clocks():
             page.click("#dialOptions button:has-text('Roman')")
             page.click("#digitsOptions button:has-text('Flip')")
             page.click("#slotOptions button:has-text('then timer')")
-            assert not page.evaluate("()=>{const a=[...document.querySelectorAll('[id=shortHand]')];return a.length>1}")
+            assert not page.evaluate(
+                "()=>{const a=[...document.querySelectorAll('[id=shortHand]')];return a.length>1}"
+            )
             expect(page.locator("#connect")).to_have_text("Saved here")
             page.close()
         with server(tmp / "page", tmp / "desk") as url:
             page = opened(browser, url, "window.deskLegacy=true", errors, old=True)
-            assert page.evaluate("[state.dial,state.digits,state.slot]") == ["roman", "flip", "auto"]
+            assert page.evaluate("[state.dial,state.digits,state.slot]") == [
+                "roman",
+                "flip",
+                "auto",
+            ]
             # Full screen shows the chosen design, and changes with it.
-            for view, key, names in [("clock", "digits", DIGITS), ("analogue", "dial", DIALS)]:
+            for view, key, names in [
+                ("clock", "digits", DIGITS),
+                ("analogue", "dial", DIALS),
+            ]:
                 page.evaluate("v=>useView(v)", view)
                 drawn = set()
                 for name in names:
@@ -144,8 +208,13 @@ def test_clocks():
                 assert len(drawn) == len(names), view
             for view in ["clock", "simple", "analogue"]:
                 for digits, dial in zip(DIGITS + DIGITS[1:], DIALS):
-                    page.evaluate("v=>{Object.assign(state,v);useView(v.view)}", {"view": view, "digits": digits, "dial": dial})
-                    assert page.evaluate("()=>{const b=el('viewBox').getBoundingClientRect();return b.bottom<=innerHeight+1&&b.right<=innerWidth+1&&el('viewBox').scrollWidth<=innerWidth+1}"), (view, digits, dial)
+                    page.evaluate(
+                        "v=>{Object.assign(state,v);useView(v.view)}",
+                        {"view": view, "digits": digits, "dial": dial},
+                    )
+                    assert page.evaluate(
+                        "()=>{const b=el('viewBox').getBoundingClientRect();return b.bottom<=innerHeight+1&&b.right<=innerWidth+1&&el('viewBox').scrollWidth<=innerWidth+1}"
+                    ), (view, digits, dial)
         browser.close()
         assert not errors, errors
 

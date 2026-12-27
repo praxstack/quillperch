@@ -93,10 +93,11 @@ def crossing(source, target, change, seen):
     """Milliseconds from an edit on one page to the other page showing it."""
     target.evaluate(
         """()=>{window.arrival=new Promise(done=>{
-          const check=()=>{if(%s)done(Date.now());else setTimeout(check,4)};check()})}"""
-        % seen
+          const check=()=>{if(SEEN)done(Date.now());else setTimeout(check,4)};check()})}""".replace(
+            "SEEN", seen
+        )
     )
-    started = source.evaluate("()=>{const t=Date.now();%s;return t}" % change)
+    started = source.evaluate("()=>{const t=Date.now();" + change + ";return t}")
     return target.evaluate("()=>arrival") - started
 
 
@@ -170,7 +171,10 @@ def drafts(browser, root, mac_desk, reader_desk, errors):
             reader.evaluate("el('journal').requestSubmit()")
             until(mac, "state.tomorrow.tasks[1]==='Reader second'")
             assert mac.evaluate("state.tomorrow.tasks") == [
-                "First", "Reader second", "Third", "Fourth"
+                "First",
+                "Reader second",
+                "Third",
+                "Fourth",
             ]
 
             # Too long together: nothing stops, nothing is asked, and the text

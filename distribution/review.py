@@ -19,7 +19,8 @@ BROWSER = [
     "pixel",
     "faces",
     "views",
-    "clocks", "pull",
+    "clocks",
+    "pull",
     "ink",
     "recovery",
     "probe",
@@ -130,7 +131,9 @@ def main(work, package):
             run("sh", "-n", name)
     # Every script test. Three files with 91 tests, the power and brightness
     # ones among them, were never run here.
-    scripts = sorted(name for name in files if name.startswith("test_") and name.endswith(".js"))
+    scripts = sorted(
+        name for name in files if name.startswith("test_") and name.endswith(".js")
+    )
     run("node", "--test", *scripts)
     run("swiftc", "-typecheck", "agenda.swift")
     for args in [

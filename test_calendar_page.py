@@ -37,7 +37,12 @@ def write(folder, events, age=0, calendars=CALENDARS, **more):
         dict(zip(["calendar", "title", "start", "end", "allDay"], row), id=f"event-{i}")
         for i, row in enumerate(events)
     ]
-    data = {"asof": int(time.time()) - age, "calendars": calendars, "events": rows, **more}
+    data = {
+        "asof": int(time.time()) - age,
+        "calendars": calendars,
+        "events": rows,
+        **more,
+    }
     fresh = folder / "agenda.new"
     fresh.write_text(json.dumps(data))
     fresh.replace(folder / "agenda.json")
@@ -210,18 +215,28 @@ def dates(browser):
     ]
     # A browser that knows only one offset for the year, as the reader's may.
     # The program's own answer for each event decides.
-    page.evaluate("""([events, hour]) => {
+    page.evaluate(
+        """([events, hour]) => {
       window.real = deskMillis;
       deskMillis = e => e * 1000 + 7200000;
       given = {...given, offsets: {}};
       events.forEach(e => { given.offsets[e] = hour[e]; });
       agenda.refresh();
-    }""", [
-        [e for _, a, b, d in events if not d for e in (a, b)],
-        {str(e): 7200 if e < stamp("2026-10-25T03:00+02:00") else 3600 for _, a, b, d in events if not d for e in (a, b)},
-    ])
+    }""",
+        [
+            [e for _, a, b, d in events if not d for e in (a, b)],
+            {
+                str(e): 7200 if e < stamp("2026-10-25T03:00+02:00") else 3600
+                for _, a, b, d in events
+                if not d
+                for e in (a, b)
+            },
+        ],
+    )
     page.wait_for_function("() => read().slice(-1)[0] === '10:00 to 11:00 class'")
-    page.evaluate("() => { deskMillis = real; given = {...given}; delete given.offsets; agenda.refresh(); }")
+    page.evaluate(
+        "() => { deskMillis = real; given = {...given}; delete given.offsets; agenda.refresh(); }"
+    )
     page.wait_for_function("() => read().slice(-1)[0] === '10:00 to 11:00 class'")
     assert page.evaluate("agenda.next(null).title") == "class"
     assert (
@@ -283,9 +298,16 @@ def dates(browser):
     }""")
     page.wait_for_function("read().join().includes('day 20')")
     tight = page.evaluate("read()")
-    assert any("to midnight" in x for x in tight) and not any("gone" in x for x in tight), tight
+    assert any("to midnight" in x for x in tight) and not any(
+        "gone" in x for x in tight
+    ), tight
     page.evaluate("document.querySelector('#agendaDays button').click()")
-    assert page.evaluate("document.activeElement.querySelector('.what').firstChild.textContent") == "gone 0"
+    assert (
+        page.evaluate(
+            "document.activeElement.querySelector('.what').firstChild.textContent"
+        )
+        == "gone 0"
+    )
     page.evaluate("given = kept; agenda.refresh()")
     page.wait_for_function("read().join().includes('holiday')")
     # Yesterday is gone after midnight, even from an older copy.
@@ -337,7 +359,7 @@ def test_calendar_page():
             ("home", "Trip", date(2), date(4), True),
             ("one", "W" * 70, local(3, 11), local(3, 11), False),
         ]
-        with running(binary, folder, True) as (proc, url):
+        with running(binary, folder, True) as (_, url):
             page = visit(url, 600, 800)
             page.tap("#agenda")
             expect(page.locator("#agendaInfo")).to_contain_text(
@@ -355,7 +377,7 @@ def test_calendar_page():
             soon = page.locator("#soonList p")
             page.evaluate("()=>{state.slot='calendar';save();page('home');tick()}")
             expect(soon).to_have_count(3)
-            assert [r.split("day")[0] for r in soon.all_inner_texts()][0] == "To"
+            assert soon.all_inner_texts()[0].split("day")[0] == "To"
             expect(soon.nth(1)).to_contain_text("Tutorial")
             expect(soon.nth(2)).to_contain_text("<b>Lab</b> report")
             # Leave out one calendar, then one event. The page keeps both.
@@ -392,14 +414,25 @@ def test_calendar_page():
             expect(soon.nth(0)).to_contain_text("Tutorial")
             expect(page.locator("#agenda")).to_contain_text("Tutorial")
             expect(page.locator("#connect")).to_have_text("Saved here")
-            assert "Lab" not in page.evaluate("state.hide") and len(page.evaluate("state.hide")) == 19
+            assert (
+                "Lab" not in page.evaluate("state.hide")
+                and len(page.evaluate("state.hide")) == 19
+            )
             # An old copy says so. A long time never runs into the title.
-            write(folder, [("one", "Overnight lab", local(-1, 9), local(1, 22, 30), False)], age=3 * 86400)
+            write(
+                folder,
+                [("one", "Overnight lab", local(-1, 9), local(1, 22, 30), False)],
+                age=3 * 86400,
+            )
             refresh(page)
             expect(soon.last).to_contain_text("Calendar last updated")
-            page.evaluate("()=>{document.body.className='quiet';document.body.setAttribute('data-length','small')}")
+            page.evaluate(
+                "()=>{document.body.className='quiet';document.body.setAttribute('data-length','small')}"
+            )
             expect(soon.last).to_be_visible()
-            assert page.evaluate("[...document.querySelectorAll('.soonWhen')].every(e=>e.scrollWidth<=e.clientWidth+1)")
+            assert page.evaluate(
+                "[...document.querySelectorAll('.soonWhen')].every(e=>e.scrollWidth<=e.clientWidth+1)"
+            )
             write(folder, events)
             refresh(page)
             expect(soon).to_have_count(2)
@@ -439,7 +472,9 @@ def test_calendar_page():
             page.evaluate("()=>{schedule();pickDesk()}")
             call = picks.filter(has_text="Shared call").locator("button")
             expect(call).to_have_text("Shown")
-            page.evaluate("()=>{state.hide=[deskMark('c','one'),deskMark('c','home')].join(' ');tick()}")
+            page.evaluate(
+                "()=>{state.hide=[deskMark('c','one'),deskMark('c','home')].join(' ');tick()}"
+            )
             expect(call).to_have_text("Calendar hidden")
             page.evaluate("()=>{pickDesk();state.hide='';page('home')}")
             # A calendar link that stopped answering says when it was read,
@@ -447,7 +482,12 @@ def test_calendar_page():
             stopped = int(time.time()) - 30 * 3600
             data["calendars"] = [
                 dict(CALENDARS[0], read=str(int(time.time()) - 60)),
-                dict(CALENDARS[1], name="Club", account="Calendar link", read=str(stopped)),
+                dict(
+                    CALENDARS[1],
+                    name="Club",
+                    account="Calendar link",
+                    read=str(stopped),
+                ),
             ]
             data["events"] = [
                 dict(both, also=["home"], id="a", title="Class", calendar="home"),
@@ -459,7 +499,9 @@ def test_calendar_page():
             (folder / "agenda.new").replace(folder / "agenda.json")
             refresh(page)
             when = datetime.fromtimestamp(stopped)
-            expect(soon.last).to_contain_text(f"Club last read {when:%a} {when.day} {when:%b}")
+            expect(soon.last).to_contain_text(
+                f"Club last read {when:%a} {when.day} {when:%b}"
+            )
             page.evaluate("schedule()")
             # A link is read every five minutes. That alone repaints nothing.
             keep = "() => ['agendaDays', 'deskPick'].map(id => { var e = el(id).firstChild; if (window.kept && window.kept[id] && !el(id).contains(window.kept[id])) return id + ' rebuilt'; (window.next = window.next || {})[id] = e; return '' }).join('')"
@@ -527,20 +569,37 @@ def test_calendar_page():
             # The Kindle has no date or time picker. Both boxes are plain text
             # there, filled from the keyboard, so the owner types what they like.
             page.evaluate("schedule()")
-            page.evaluate("for (const id of ['when', 'hour']) document.getElementById(id).type = 'text'")
+            page.evaluate(
+                "for (const id of ['when', 'hour']) document.getElementById(id).type = 'text'"
+            )
             tomorrow = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
-            for typed, stored in (("8:30", "08:30"), ("0830", "08:30"), ("10:30 PM", "22:30"),
-                                  ("7pm", "19:00"), ("12 am", "00:00"), ("9.05", "09:05")):
+            for typed, stored in (
+                ("8:30", "08:30"),
+                ("0830", "08:30"),
+                ("10:30 PM", "22:30"),
+                ("7pm", "19:00"),
+                ("12 am", "00:00"),
+                ("9.05", "09:05"),
+            ):
                 page.fill("#when", tomorrow)
                 page.fill("#hour", typed)
                 page.fill("#title", "Typed " + typed)
                 page.tap("#event button")
                 expect(page.locator("#connect")).to_have_text("Saved here")
-                assert page.evaluate("state.events[state.events.length - 1].time") == tomorrow + "T" + stored, typed
+                assert (
+                    page.evaluate("state.events[state.events.length - 1].time")
+                    == tomorrow + "T" + stored
+                ), typed
                 page.evaluate("schedule()")
             before = page.evaluate("state.events.length")
-            for when, typed, title in ((tomorrow, "25:00", "x"), (tomorrow, "soon", "x"), (tomorrow, "", "x"),
-                                       ("tomorrow", "09:00", "x"), ("2026-02-31", "09:00", "x"), (tomorrow, "09:00", "  ")):
+            for when, typed, title in (
+                (tomorrow, "25:00", "x"),
+                (tomorrow, "soon", "x"),
+                (tomorrow, "", "x"),
+                ("tomorrow", "09:00", "x"),
+                ("2026-02-31", "09:00", "x"),
+                (tomorrow, "09:00", "  "),
+            ):
                 page.fill("#when", when)
                 page.fill("#hour", typed)
                 page.fill("#title", title)
@@ -549,15 +608,35 @@ def test_calendar_page():
                 assert page.text_content("#eventHint").strip(), (when, typed, title)
                 assert page.evaluate("state.events.length") == before
                 expect(page.locator("#connect")).to_have_text("Saved here")
-            page.evaluate("page('home'); state.slot = 'calendar'; save(); rows(); tick()")
+            page.evaluate(
+                "page('home'); state.slot = 'calendar'; save(); rows(); tick()"
+            )
             # Two whole days with one title are two events. One that lasts for
             # days, or comes back every day, is still one line.
-            midnight = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC).timestamp())
-            whole = lambda title, at, days=1: (CALENDARS[0]["id"], title, midnight + at * 86400, midnight + (at + days) * 86400, True)
-            write(folder, [whole("Bins", 2), whole("Bins", 9), whole("Camp", 3, 3)] + [whole("Pills", 4 + n) for n in range(5)])
+            midnight = int(
+                datetime.now()
+                .replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
+                .timestamp()
+            )
+            whole = lambda title, at, days=1: (
+                CALENDARS[0]["id"],
+                title,
+                midnight + at * 86400,
+                midnight + (at + days) * 86400,
+                True,
+            )
+            write(
+                folder,
+                [whole("Bins", 2), whole("Bins", 9), whole("Camp", 3, 3)]
+                + [whole("Pills", 4 + n) for n in range(5)],
+            )
             refresh(page)
             until = time.time() + 5
-            while (got := page.evaluate("readerDesk.agenda.upcoming(true).map(r => r.title).join()")) != "Bins,Camp,Pills,Bins":
+            while (
+                got := page.evaluate(
+                    "readerDesk.agenda.upcoming(true).map(r => r.title).join()"
+                )
+            ) != "Bins,Camp,Pills,Bins":
                 assert time.time() < until, got
                 page.wait_for_timeout(50)
             # The Mac lost access. The desk says so and does not look empty.
@@ -565,7 +644,9 @@ def test_calendar_page():
             write(folder, [], age=3 * 86400, calendars=[], off=True)
             refresh(page)
             expect(page.locator("#soonList")).to_contain_text("Calendar access is off")
-            page.evaluate("window.heldEvents = state.events; state.events = []; state.slot = 'timer'; rows(); tick()")
+            page.evaluate(
+                "window.heldEvents = state.events; state.events = []; state.slot = 'timer'; rows(); tick()"
+            )
             expect(page.locator("#agenda")).to_have_text("Calendar access is off")
             page.evaluate("schedule()")
             expect(page.locator("#agendaInfo")).to_contain_text("Calendars…")
@@ -577,10 +658,18 @@ def test_calendar_page():
             # An unfinished event keeps its title for days, never its old date.
             yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
             today = datetime.now().strftime("%Y-%m-%d")
-            page.evaluate("d => { page('home'); state.drafts = {event: {when: d, hour: '', title: 'Dentist'}}; el('when').value = d; el('title').value = 'Dentist'; whenGiven = undefined; schedule() }", yesterday)
-            assert page.input_value("#when") == today and page.input_value("#title") == "Dentist"
+            page.evaluate(
+                "d => { page('home'); state.drafts = {event: {when: d, hour: '', title: 'Dentist'}}; el('when').value = d; el('title').value = 'Dentist'; whenGiven = undefined; schedule() }",
+                yesterday,
+            )
+            assert (
+                page.input_value("#when") == today
+                and page.input_value("#title") == "Dentist"
+            )
             # The Kindle slept on this page and woke the next day.
-            page.evaluate("d => { el('when').value = whenGiven = d; freshDate() }", yesterday)
+            page.evaluate(
+                "d => { el('when').value = whenGiven = d; freshDate() }", yesterday
+            )
             assert page.input_value("#when") == today
             # A date the owner typed stays, and a past one is asked about once.
             page.fill("#when", yesterday)
@@ -592,13 +681,19 @@ def test_calendar_page():
             assert page.evaluate("state.events.length") == before
             page.tap("#event button")
             assert page.evaluate("state.events.length") == before + 1
-            page.evaluate("state.events = state.events.filter(e => e.title !== 'Dentist'); save(); schedule()")
+            page.evaluate(
+                "state.events = state.events.filter(e => e.title !== 'Dentist'); save(); schedule()"
+            )
             # A half-typed time is kept as a draft without being refused.
             page.fill("#hour", "10:30 PM")
             page.wait_for_timeout(700)
             expect(page.locator("#connect")).to_have_text("Saved here")
-            page.evaluate("document.getElementById('event').reset(); for (const id of ['when', 'hour']) document.getElementById(id).type = id === 'when' ? 'date' : 'time'")
-            page.evaluate("state.events = state.events.filter(e => e.title.indexOf('Typed ') !== 0); save()")
+            page.evaluate(
+                "document.getElementById('event').reset(); for (const id of ['when', 'hour']) document.getElementById(id).type = id === 'when' ? 'date' : 'time'"
+            )
+            page.evaluate(
+                "state.events = state.events.filter(e => e.title.indexOf('Typed ') !== 0); save()"
+            )
             expect(page.locator("#connect")).to_have_text("Saved here")
             page.tap("#panel > button")
 
@@ -620,7 +715,16 @@ def test_calendar_page():
             page.evaluate("clearSources(); tick()")
 
             # A device keeps 300 events. A fuller calendar is cut, and says where.
-            many = [("home", f"Class {i}", midnight + i * 600, midnight + i * 600 + 60, False) for i in range(300)]
+            many = [
+                (
+                    "home",
+                    f"Class {i}",
+                    midnight + i * 600,
+                    midnight + i * 600 + 60,
+                    False,
+                )
+                for i in range(300)
+            ]
             write(folder, many[:299])
             refresh(page)
             page.evaluate("page('home');schedule()")
@@ -628,7 +732,9 @@ def test_calendar_page():
             assert "not shown" not in page.locator("#agendaInfo").inner_text()
             write(folder, many)
             refresh(page)
-            expect(page.locator("#agendaInfo")).to_contain_text("are not shown. Choose fewer calendars")
+            expect(page.locator("#agendaInfo")).to_contain_text(
+                "are not shown. Choose fewer calendars"
+            )
             page.evaluate("page('home')")
             write(folder, events)
             refresh(page)

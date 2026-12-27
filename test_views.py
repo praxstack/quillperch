@@ -126,7 +126,9 @@ def views(page, layout=""):
     for width, height, upright in sizes:
         flat = (width, height)
         for rotation in ("portrait", "left", "right"):
-            width, height = flat if not upright or rotation == "portrait" else flat[::-1]
+            width, height = (
+                flat if not upright or rotation == "portrait" else flat[::-1]
+            )
             page.set_viewport_size({"width": width, "height": height})
             if upright is not None:
                 page.evaluate("on=>deskLook.upright(on)", upright)
@@ -717,7 +719,9 @@ def quote_bar(page):
                     [SHOW, rotation, words],
                 )
                 assert pad >= 10, (height, rotation, words, pad)
-    page.evaluate("state.myQuotes=[];state.rotation='portrait';state.theme='pixel';tick()")
+    page.evaluate(
+        "state.myQuotes=[];state.rotation='portrait';state.theme='pixel';tick()"
+    )
 
 
 def long_quotes(page):
@@ -1061,7 +1065,9 @@ def illustrated_desks(page, wide=False):
             page.click("#agenda")
             expect(page.locator("#events p")).to_have_count(3)
             page.click("#panel > button")
-            page.wait_for_timeout(50)  # A press holds the layout until its click is over.
+            page.wait_for_timeout(
+                50
+            )  # A press holds the layout until its click is over.
             for rotation in rotations:
                 for fmt, fallback in itertools.product(("12", "24"), (False, True)):
                     for case in (
