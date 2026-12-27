@@ -110,6 +110,10 @@ tar -xf - -C "$stage"
 (cd "$stage" && sha256sum -c SHA256SUMS >/dev/null)
 sync
 mkdir -p documents pixel-offline/app
+tile=documents/OfflineDesk.sh
+listing() { sed -n '/^# Name:/p;/^# Author:/p;/^# Icon:/p;/^umask/q' "$1" | sha256sum; }
+listed=
+[ ! -f "$tile" ] || listed=$(listing "$tile")
 while read -r sum name; do
     [ ! -d "$name" ]
     mv -f "$stage/$name" "$name"
@@ -118,6 +122,19 @@ mv -f "$stage/SHA256SUMS" SHA256SUMS
 sha256sum -c SHA256SUMS >/dev/null
 rm -f pixel-versions/back
 sync
+# The Kindle's library cannot change an entry it already has: a new name or
+# cover fails in its database. It has to see the tile go and come back. The desk
+# is installed by now, so a library that does not answer is no failure.
+if [ -n "$listed" ] && [ "$listed" != "$(listing "$tile")" ]; then
+    scan() { lipc-set-prop com.lab126.scanner reScanFile "/mnt/us/$tile" >/dev/null 2>&1 || :; sleep 4; }
+    trap '[ -e "$tile" ] || mv "$stage/tile" "$tile"; rm -rf "$stage"' EXIT
+    trap 'exit 1' HUP INT TERM
+    mv "$tile" "$stage/tile"
+    scan
+    mv "$stage/tile" "$tile"
+    scan
+    sync
+fi
 `
 
 const uninstallDevice = "# pixel uninstall\n" + maintenance + clearInstalls + `
