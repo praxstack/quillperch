@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -236,20 +237,33 @@ func (l *syncLink) recoverChoices(agreed json.RawMessage) bool {
 	return changed
 }
 
-// agreedOrdinary reports whether one newer choice is all that sets this desk
-// apart from the agreed one. That choice was made here and never agreed.
-func (l syncLink) agreedOrdinary(state json.RawMessage) bool {
+// agreedDesk undoes newer choices made here while apart. If putting ordinary
+// ones back gives the agreed ID, the rebuilt desk is the one both sides had.
+// Otherwise the desk comes back as it is.
+func (l syncLink) agreedDesk(state json.RawMessage) json.RawMessage {
+	var own fields
+	if !deskDecode(state, &own) {
+		return state
+	}
+	var newer []string
 	for key, values := range baseChoices {
-		var m fields
-		if !deskDecode(state, &m) || l.Last[key] == nil || deskEnum(m[key], values...) {
-			continue
-		}
-		m[key] = l.Last[key]
-		if d := shared(encoded(m)); d.ID == l.Base || withoutCaptures(d).ID == l.Base {
-			return true
+		if l.Last[key] != nil && !deskEnum(own[key], values...) {
+			newer = append(newer, key)
 		}
 	}
-	return false
+	// Try every combination. There are at most three such choices.
+	for undo := range 1 << len(newer) {
+		m := maps.Clone(own)
+		for i, key := range newer {
+			if undo&(1<<i) != 0 {
+				m[key] = l.Last[key]
+			}
+		}
+		if d := shared(encoded(m)); d.ID == l.Base || withoutCaptures(d).ID == l.Base {
+			return d.State
+		}
+	}
+	return state
 }
 
 func hasExtensions(state json.RawMessage) bool {
