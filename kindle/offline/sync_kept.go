@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 // Text that did not fit a merged desk is kept beside it: what was left out, in
@@ -186,7 +188,7 @@ func (a *app) serveKept(w http.ResponseWriter, name string) {
 	if name != "" {
 		a.keptMu.Lock()
 		defer a.keptMu.Unlock()
-		if !keptName.MatchString(name) || os.Rename(filepath.Join(a.dir, name), filepath.Join(a.dir, putAway(name))) != nil {
+		if !keptName.MatchString(name) || store.Rename(filepath.Join(a.dir, name), filepath.Join(a.dir, putAway(name))) != nil {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			return
 		}

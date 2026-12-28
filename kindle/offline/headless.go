@@ -46,12 +46,26 @@ func inUserFolder(folder string) bool {
 	if err != nil {
 		return false
 	}
+	folder = realFolder(folder)
 	for _, own := range []string{home, os.Getenv("LocalAppData")} {
-		if filepath.IsAbs(own) && strings.HasPrefix(strings.ToLower(folder), strings.ToLower(filepath.Clean(own))+string(filepath.Separator)) {
+		if filepath.IsAbs(own) && strings.HasPrefix(strings.ToLower(folder), strings.ToLower(realFolder(own))+string(filepath.Separator)) {
 			return true
 		}
 	}
 	return false
+}
+
+// realFolder follows links and writes out short names such as RUNNER~1, as far
+// as the path exists.
+func realFolder(folder string) string {
+	folder = filepath.Clean(folder)
+	if real, err := filepath.EvalSymlinks(folder); err == nil {
+		return real
+	}
+	if parent := filepath.Dir(folder); parent != folder {
+		return filepath.Join(realFolder(parent), filepath.Base(folder))
+	}
+	return folder
 }
 
 // runHeadless prepares the folder and runs until it is told to stop.

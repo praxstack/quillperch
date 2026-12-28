@@ -189,7 +189,7 @@ func storeYears(dir string, more oldYears) error {
 			kept[year] = old
 		case errors.Is(err, store.ErrInvalid):
 			aside := filepath.Join(folder, "damaged-"+year+"-"+strconv.FormatInt(time.Now().UnixNano(), 10)+".json")
-			if os.Rename(yearPath(dir, year), aside) != nil {
+			if store.Rename(yearPath(dir, year), aside) != nil {
 				return errSave
 			}
 		case !os.IsNotExist(err):

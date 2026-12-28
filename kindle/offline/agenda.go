@@ -154,7 +154,7 @@ func acceptAgenda(dir string, data []byte) error {
 	}
 	defer os.Remove(f.Name())
 	_, err = f.Write(data)
-	if errors.Join(err, f.Sync(), f.Close()) != nil || os.Rename(f.Name(), agendaPath(dir)) != nil {
+	if errors.Join(err, f.Sync(), f.Close()) != nil || store.Rename(f.Name(), agendaPath(dir)) != nil {
 		return errAgenda
 	}
 	return nil

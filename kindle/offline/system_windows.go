@@ -18,7 +18,8 @@ import (
 // which Windows closes to other accounts. That rule stands in for the checks
 // that the other systems make here.
 const (
-	noFollow   = 0
+	// Opens the link itself, which is then not a regular file or a folder.
+	noFollow   = syscall.FILE_FLAG_OPEN_REPARSE_POINT
 	noWait     = 0
 	folderOnly = 0
 

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 const maxAsset = 512 << 10
@@ -72,7 +74,7 @@ func putAsset(dir string, data []byte) (string, error) {
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return "", errAsset
 	}
-	if os.Rename(f.Name(), assetPath(dir, id)) != nil {
+	if store.Rename(f.Name(), assetPath(dir, id)) != nil {
 		return "", errAsset
 	}
 	return id, nil

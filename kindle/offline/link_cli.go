@@ -293,7 +293,7 @@ func senderNetwork(home, previous, next string, lookup func(string) scope) (stri
 	if check, e := savedNetwork(path); e != nil || check != previous || !p.active() {
 		return "", errPeer
 	}
-	if os.Rename(tmp, path) != nil || syncFolder(dir) != nil {
+	if store.Rename(tmp, path) != nil || syncFolder(dir) != nil {
 		return "", errPeer
 	}
 	saved, e := savedNetwork(path)

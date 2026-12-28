@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -121,5 +122,17 @@ func TestDataStaysInTheUserFolder(t *testing.T) {
 		if inUserFolder(folder) != want {
 			t.Error(folder, !want)
 		}
+	}
+	// A link inside the folder does not make a place outside it private.
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("LocalAppData", "")
+	home, _ = os.UserHomeDir()
+	link := filepath.Join(home, "link")
+	err := os.Symlink(t.TempDir(), link)
+	if _, missing := os.Lstat(link); err != nil || missing != nil {
+		t.Skip("this account cannot make links:", err)
+	}
+	if inUserFolder(filepath.Join(link, "desk")) || !inUserFolder(filepath.Join(home, "new", "desk")) {
+		t.Error("judged a folder by its name")
 	}
 }

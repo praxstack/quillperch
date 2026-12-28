@@ -327,7 +327,7 @@ func (d *delivery) launch(manual bool, addr string) {
 					d.confirmation = ack
 					d.refreshPending(false)
 					if staged != "" {
-						published = os.Rename(staged, d.client.receiptPath(ack.Lineage)) == nil
+						published = store.Rename(staged, d.client.receiptPath(ack.Lineage)) == nil
 					}
 				}
 			}

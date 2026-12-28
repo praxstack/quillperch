@@ -76,7 +76,7 @@ func listenControl(path string) (_ net.Listener, _ *os.File, err error) {
 	}
 	defer folder.Close()
 	info, err := folder.Stat()
-	if err != nil || !closedToOthers(info) || !ownedByUser(info) {
+	if err != nil || !info.IsDir() || !closedToOthers(info) || !ownedByUser(info) {
 		return nil, nil, errControl
 	}
 	lock, err := os.OpenFile(filepath.Join(filepath.Dir(path), "control.lock"), os.O_RDWR|os.O_CREATE|noFollow|noWait, 0600)

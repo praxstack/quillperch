@@ -239,7 +239,7 @@ func create(dir string, initial []byte, hook func(string) error) (*Store, error)
 		if err != nil {
 			return err
 		}
-		if err = os.Rename(temp, dir); err != nil {
+		if err = Rename(temp, dir); err != nil {
 			return errors.Join(ErrRecovery, err)
 		}
 		if err = s.stage("published"); err == nil {
@@ -325,7 +325,7 @@ func Repair(dir string, next func(Snapshot) ([]byte, error)) (*Store, error) {
 		}
 		file := filepath.Join(dir, slot)
 		if _, err = os.Lstat(file); err == nil {
-			err = os.Rename(file, filepath.Join(dir, "damaged-"+slot+"-"+strconv.FormatInt(time.Now().UnixNano(), 10)))
+			err = Rename(file, filepath.Join(dir, "damaged-"+slot+"-"+strconv.FormatInt(time.Now().UnixNano(), 10)))
 		} else if os.IsNotExist(err) {
 			err = nil
 		}
@@ -386,7 +386,7 @@ func (s *Store) install(dir *os.File, slot string, raw []byte) error {
 		return err
 	}
 	s.frozen = true
-	if err = os.Rename(tmp, filepath.Join(s.dir, slot)); err != nil {
+	if err = Rename(tmp, filepath.Join(s.dir, slot)); err != nil {
 		return errors.Join(ErrRecovery, err)
 	}
 	if err = s.stage("directory"); err == nil {

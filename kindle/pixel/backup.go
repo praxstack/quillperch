@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 // backupInfo is what the helper reads from a backup after checking it.
@@ -122,10 +124,10 @@ func cmdRestore(x *tool, pos []string, opt map[string]string) (*answer, error) {
 		}
 	}
 	desk, before := filepath.Join(root, "desk"), filepath.Join(root, "Desk before "+stamp)
-	err = os.Rename(desk, before)
+	err = store.Rename(desk, before)
 	if err == nil || os.IsNotExist(err) {
-		if err = os.Rename(copied, desk); err != nil {
-			err = errors.Join(err, os.Rename(before, desk))
+		if err = store.Rename(copied, desk); err != nil {
+			err = errors.Join(err, store.Rename(before, desk))
 		}
 	}
 	if running {

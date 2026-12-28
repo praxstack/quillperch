@@ -56,6 +56,7 @@ kindle/go.mod
 kindle/go.sum
 kindle/internal/store/lock_unix.go
 kindle/internal/store/lock_windows.go
+kindle/internal/store/rename_test.go
 kindle/internal/store/store.go
 kindle/internal/store/store_test.go
 kindle/follow_test.go

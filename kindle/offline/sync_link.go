@@ -3,13 +3,14 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 var errClock = errors.New("the clocks of the two devices differ")
@@ -584,7 +585,7 @@ func (s *syncState) finishCopy() {
 	if s.file.Pending != "" {
 		// Give it a permanent name in case an old sync.json is put back by hand.
 		// Even if the rename fails the link no longer names this slot.
-		_ = os.Rename(s.pendingPath(), filepath.Join(s.home, "before-"+secret()+"-"+s.peer[:12]+".json"))
+		_ = store.Rename(s.pendingPath(), filepath.Join(s.home, "before-"+secret()+"-"+s.peer[:12]+".json"))
 		s.file.Pending = ""
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -34,3 +35,16 @@ func lockFolder(folder *os.File) (func() error, error) {
 
 // Windows has no way to sync a folder. NTFS keeps a journal of names instead.
 func syncFolder(*os.File) error { return nil }
+
+// Rename replaces a file. While anything has one of the two open, Windows
+// refuses, so a virus scanner could fail a save. Such a hold lasts a moment.
+func Rename(from, to string) error {
+	for wait := 5 * time.Millisecond; ; wait *= 2 {
+		err := os.Rename(from, to)
+		held := errors.Is(err, syscall.ERROR_ACCESS_DENIED) || errors.Is(err, syscall.Errno(32)) // sharing violation
+		if !held || wait > time.Second {
+			return err
+		}
+		time.Sleep(wait)
+	}
+}

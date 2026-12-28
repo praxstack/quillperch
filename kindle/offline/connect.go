@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 const connectorHeader = "X-Pixel-Connectors"
@@ -104,7 +106,7 @@ func newConnectors(a *app) *registry {
 			data, err := readBounded(c.file, 8<<20)
 			if !os.IsNotExist(err) && (err != nil || !deskDecode(data, &c.cfg)) {
 				c.cfg = connectorSettings{}
-				if info, statErr := os.Lstat(c.file); statErr == nil && info.Mode().IsRegular() && os.Rename(c.file, c.file+".damaged-"+secret()[:12]) == nil {
+				if info, statErr := os.Lstat(c.file); statErr == nil && info.Mode().IsRegular() && store.Rename(c.file, c.file+".damaged-"+secret()[:12]) == nil {
 					c.recovered.Store(true)
 				} else {
 					c.damaged = true

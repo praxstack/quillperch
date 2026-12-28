@@ -14,3 +14,6 @@ func lockFolder(folder *os.File) (func() error, error) {
 }
 
 func syncFolder(folder *os.File) error { return folder.Sync() }
+
+// Rename replaces a file. See the other half in lock_windows.go.
+func Rename(from, to string) error { return os.Rename(from, to) }
