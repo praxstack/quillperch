@@ -551,6 +551,7 @@ body[data-writing="edit"] #frame #home.illustrated nav { display: none }
   body.blueprint #home #date:before, body.blueprint #home #date:after { display: none }
   body.blueprint #frame #home.illustrated #timeCard, body.botanical #frame #home.illustrated #timeCard, body.month #frame #home.illustrated #timeCard { left: 2%; width: 58% }
   body.blueprint #frame #home.illustrated #counter, body.botanical #frame #home.illustrated #counter, body.month #frame #home.illustrated #counter { left: 66%; width: 31%; text-align: center }
+  body.blueprint #frame #home.illustrated #remaining, body.botanical #frame #home.illustrated #remaining, body.month #frame #home.illustrated #remaining { font-size: 21px; white-space: nowrap }
   body.blueprint #frame #home.illustrated #date, body.botanical #frame #home.illustrated #date, body.month #frame #home.illustrated #date { font-size: 16px; margin-left: 0; margin-right: 0; background: none }
 }
 
