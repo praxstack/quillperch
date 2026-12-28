@@ -93,9 +93,11 @@
         if (!at || last === "\n" || end >= whole.length || next === "\n") return kept;
         // Keep the words apart, but never put a space before a closing mark or
         // after an opening one. A straight quote is either, so look beyond it.
-        if (/[\s(\[]/.test(last) || !before && (/[\u2018\u201c\u00ab]/.test(last) ||
-          /["']/.test(last) && /^$|[\s(\[\u2014-]/.test(whole.charAt(at - 2))) || /\s/.test(next)) return kept;
-        if (/["']/.test(next) && (before || next === '"') && /[^\s.,!?;:)\]}"'\u2026]/.test(whole.charAt(end + 1))) return kept + " ";
+        if (/[\s(\[]/.test(last) || !before && (/[\u2018\u201c\u00ab]/.test(last) || !after && last === "'" ||
+          /(^|[\s(\[\u2014-])["']+$/.test(whole.slice(0, at))) || /\s/.test(next)) return kept;
+        // An apostrophe is not a quote.
+        if ((before || next === '"') && /^["']+[^"'\s.,!?;:)\]}\u2026\/%\u0964\u0965\u2013\u2014-]/.test(whole.slice(end)) &&
+          !/^'(s|t|d|m|re|ve|ll)\b/i.test(whole.slice(end))) return kept + " ";
         return kept + (/[.,!?;:)\]}"'\u2019\u201d\u00bb\u2026\/%\u0964\u0965\u3001\u3002\u300d\uff01\uff09\uff0c\uff1f]/.test(next) ? after : " ");
       });
     return plain || !text ? plain : "(emoji)";
