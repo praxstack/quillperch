@@ -34,6 +34,7 @@ distribution/usb.py
 docs/CLI.md
 docs/ADD-ONS.md
 docs/BROWSER.md
+docs/DESIGN.md
 docs/gallery/README.md
 docs/gallery/auto.png
 docs/gallery/clean.png
