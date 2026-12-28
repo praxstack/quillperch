@@ -134,6 +134,8 @@ var BARS = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", 
 function digitArt(text, kind) {
   var x = 0, out = "", bar = {a: "M14 6h32l-7 9H21z", d: "M14 94h32l-7-9H21z", g: "M13 50l6-5h22l6 5-6 5H19z",
     f: "M9 10l8 8v22l-7 7-3-3V13z", b: "M51 10l-8 8v22l7 7 3-3V13z", e: "M9 90l8-8V60l-7-7-3 3v31z", c: "M51 90l-8-8V60l7-7 3 3v31z"};
+  // A flip clock keeps a card for each digit, so a single hour gets a zero.
+  if (kind === "flip" && /^\d(:|$)/.test(text)) text = "0" + text;
   text.split("").forEach(function (c) {
     if (c === ":") {
       out += kind === "pixel" ? '<path d="M' + (x + 6) + ' 28h14v14h-14zM' + (x + 6) + ' 58h14v14h-14z"/>' :
