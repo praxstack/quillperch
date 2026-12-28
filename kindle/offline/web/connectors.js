@@ -90,6 +90,10 @@ function setupConnectors(send) {
       icon(line, v.id);
       var title = add(line, "div"), status = v.status || "";
       add(title, "strong", v.name);
+      if (status === "Turned off by your organisation") {
+        add(title, "small", status);
+        return;
+      }
       if (mac) {
         add(title, "small", v.about);
         button(line, status === "connected" ? "Manage" : status === "needs attention" ? "Fix" : "Connect",
@@ -101,6 +105,7 @@ function setupConnectors(send) {
     }
     Object.keys(names).forEach(function (id) { row({id:id, name:names[id]}, false); });
     request({action:"list"}, function (reply) {
+      if (reply.managed) msg.textContent = reply.managed;
       if (reply.mac) {
         var input = field(head, "Search connectors", "search");
         input.value = query;
@@ -109,12 +114,14 @@ function setupConnectors(send) {
       function draw() {
         rows.textContent = "";
         var found = false;
-        [true, false].forEach(function (connected) {
+        ["Connected", "Available", "Turned off"].forEach(function (group) {
           var heading = false;
           reply.connectors.forEach(function (v) {
-            if ((v.status === "connected") !== connected ||
+            var headingForRow = v.status === "connected" ? "Connected" :
+              v.status === "Turned off by your organisation" ? "Turned off" : "Available";
+            if (headingForRow !== group ||
                 (v.name + " " + (v.about || "")).toLowerCase().indexOf(query.toLowerCase().trim()) < 0) return;
-            if (!heading && (connected || found || reply.mac)) add(rows, "h2", connected ? "Connected" : "Available");
+            if (!heading && (group !== "Available" || found || reply.mac)) add(rows, "h2", group);
             heading = found = true;
             row(v, reply.mac);
           });

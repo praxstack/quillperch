@@ -118,6 +118,7 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `calendar share <name or id>`, `calendar unshare <name or id>` | Tick or untick a calendar in the Mac app |
 | `calendar show <calendar or title>`, `calendar hide <calendar or title>` | Choose what the home page shows. `desk` means events added on the desk. The calendar page keeps everything |
 | `calendar today` | Today's events from the shared calendars |
+| `managed` | Show [system rules](MANAGED.md) and file status, even with the app closed. Add `--json` for scripts. |
 | `connect list`, `show <id>`, `check <id>` | Connectors and what each one reads, writes and shares |
 | `connect add <id> [--name <name>] [--target <id>] [--folder <path>]`, `connect remove <id> [--target <id>]` | Connect or disconnect one. Give a token or private link on standard input, never as an argument |
 | `connect pick <id> <item>` | Make a task from a connected app a priority. `connect show <id>` lists the items |

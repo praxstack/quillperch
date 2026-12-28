@@ -101,7 +101,7 @@ func (c *connector) installed() bool {
 }
 
 func (a *app) timerAllowed() bool {
-	return a.connectors == nil || !a.connectors.desktop || a.connectors.byID("kitestring").snapshot.Load().Status == "connected"
+	return currentPolicy().Allows("kitestring") && (a.connectors == nil || !a.connectors.desktop || a.connectors.byID("kitestring").snapshot.Load().Status == "connected")
 }
 
 var codexSection = regexp.MustCompile(`(?m)^\s*\[mcp_servers\.(?:"pixel-desk"|'pixel-desk'|pixel-desk)\]\s*(?:#.*)?$`)

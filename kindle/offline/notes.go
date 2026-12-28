@@ -150,6 +150,9 @@ func noteWarning(intoDaily, swap bool) string {
 func (a *app) notes(q noteRequest) (map[string]any, error) {
 	a.notesMu.Lock()
 	defer a.notesMu.Unlock()
+	if err := connectorAccess("notes"); err != nil {
+		return nil, err
+	}
 	config := filepath.Join(a.dir, "notes.json")
 	raw, err := readBounded(config, noteSettingsSize)
 	var link noteLink

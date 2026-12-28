@@ -186,6 +186,9 @@ func (x *tool) run(args []string) (*answer, error) {
 		}
 		opt[flag] = value
 	}
+	if err := commandBlocked(name, pos, x.agent); err != nil {
+		return nil, err
+	}
 	return c.run(x, pos, opt)
 }
 

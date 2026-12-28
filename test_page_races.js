@@ -200,6 +200,22 @@ test("9. both quoted clocks repaint within a minute on replacement and removal",
     assert.equal(c.painted,"");
   }
 });
+test("a managed pause keeps the pair and hides sync actions at once", () => {
+  const c = desk();
+  run(c,web+"peer.js");
+  c.deskPair = () => ({leave(){}});
+  const peer = c.deskPeer((body,done)=>{ c.reply = done; },()=>null,()=>false,undefined,()=>{});
+  c.el("peerSync").onclick();
+  c.reply(200,{peer:"connected",pair:true});
+  peer.show("managed");
+  assert.match(c.el("peerWords").textContent,/Turned off by your organisation/);
+  for (const id of ["peerPair","peerUnpair","peerNow","peerPicture"]) {
+    assert.equal(c.el(id).style.display,"none",id);
+  }
+  c.reply(200,{peer:"connected",pair:true});
+  assert.equal(c.el("peerNow").style.display,"");
+  assert.equal(c.el("peerUnpair").style.display,"");
+});
 test("the second tap to unpair counts only while its warning is shown", () => {
   for (const leave of [c=>c.peer.show("away"), c=>c.requests.at(-1).done(200,{peer:"away",pair:true})]) {
     const c = desk();

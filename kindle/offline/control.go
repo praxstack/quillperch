@@ -218,7 +218,7 @@ func (a *app) controlRoutes() http.Handler {
 		}
 		if !a.timerAllowed() {
 			for _, op := range ops {
-				if deskEnum(op["kind"], "Follow", "Finish") {
+				if needsTimerOptIn(op) {
 					controlFail(w, 422, "invalid")
 					return
 				}
@@ -301,7 +301,7 @@ func (a *app) controlRoutes() http.Handler {
 		}
 		controlReply(w, map[string]string{"id": id})
 	})
-	return mux
+	return managedControl(mux)
 }
 
 // picturesHeld refuses a wallpaper whose picture is not on this Mac. Sync does

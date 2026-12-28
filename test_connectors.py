@@ -127,6 +127,23 @@ def test_connectors():
             panel.get_by_role("button", name="Disconnect").click()
             expect(panel.locator(".connectorRow")).to_have_count(1)
             assert list((folder / "Pixel").glob("*.md"))
+
+            def managed(route):
+                reply = route.fetch().json()
+                reply["managed"] = "The managed settings cannot be trusted."
+                for row in reply["connectors"]:
+                    row["status"] = "Turned off by your organisation"
+                route.fulfill(json=reply)
+
+            page.route("**/v2/connect", managed, times=1)
+            back(page, "Back to desk").click()
+            page.evaluate("page('watches')")
+            page.locator("#openConnectors").click()
+            expect(panel).to_contain_text("cannot be trusted")
+            expect(panel.locator(".connectorRow")).to_contain_text(
+                ["Turned off by your organisation"]
+            )
+            expect(panel.locator(".connectorRow button")).to_have_count(0)
             page.close()
         browser.close()
         assert not errors, errors

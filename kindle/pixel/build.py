@@ -53,6 +53,8 @@ def build(output, library=None, target=None):
             module / "pixel",
             ignore=shutil.ignore_patterns("*_test.go", "*.py", "__pycache__"),
         )
+        shutil.copytree(HERE.parent / "internal/managed", module / "internal/managed",
+                        ignore=shutil.ignore_patterns("*_test.go"))
         (module / "go.mod").write_text(
             "module kindle-desk/panel\n\ngo 1.23\n", "utf-8", newline="\n"
         )

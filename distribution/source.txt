@@ -46,6 +46,8 @@ docs/gallery/quiet.png
 docs/gallery/shelf.png
 docs/gallery/type.png
 docs/LINUX.md
+docs/MANAGED.md
+docs/OFFLINE-INSTALL.md
 docs/SYNC.md
 faces.js
 home_desk.py
@@ -57,6 +59,14 @@ kindle/go.sum
 kindle/internal/store/lock_unix.go
 kindle/internal/store/lock_windows.go
 kindle/internal/store/rename_test.go
+kindle/internal/managed/acl_darwin.go
+kindle/internal/managed/acl_darwin_test.go
+kindle/internal/managed/acl_linux.go
+kindle/internal/managed/file.go
+kindle/internal/managed/file_test.go
+kindle/internal/managed/managed.go
+kindle/internal/managed/managed_test.go
+kindle/internal/managed/unsupported.go
 kindle/internal/store/store.go
 kindle/internal/store/store_test.go
 kindle/follow_test.go
@@ -125,6 +135,8 @@ kindle/offline/looks.go
 kindle/offline/looks_test.go
 kindle/offline/main.go
 kindle/offline/main_test.go
+kindle/offline/managed.go
+kindle/offline/managed_test.go
 kindle/offline/merge.go
 kindle/offline/merge_test.go
 kindle/offline/native_feeds.go
@@ -243,6 +255,8 @@ kindle/pixel/library.json
 kindle/pixel/library.py
 kindle/pixel/main.go
 kindle/pixel/main_test.go
+kindle/pixel/managed.go
+kindle/pixel/managed_test.go
 kindle/pixel/mcp.go
 kindle/pixel/notes.go
 kindle/pixel/now.go

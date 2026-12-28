@@ -24,6 +24,9 @@ func linkTool(args []string) error {
 	if len(args) == 0 || (readerTarget() && !readerActions[args[0]]) {
 		return errPeer
 	}
+	if err := managedLink(args[0]); err != nil {
+		return err
+	}
 	flags := flag.NewFlagSet("link", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	home := flags.String("home", "", "private identity directory")

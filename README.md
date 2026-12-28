@@ -26,6 +26,8 @@ It works offline and needs no account. A Mac app is optional. It keeps the same 
 - For the optional Mac app: an Apple silicon Mac with macOS 13 or later. Sharing Apple Calendar needs macOS 14.
 - On Linux or Windows, a small helper can sync the desk and show it in your browser. It is new, and you [build it yourself](docs/LINUX.md).
 
+For a school or company, see [Install without internet](docs/OFFLINE-INSTALL.md) and [Managed settings](docs/MANAGED.md).
+
 ## Install on the Kindle
 
 You need a USB cable and any computer.

@@ -13,6 +13,7 @@ var commands map[string]command
 
 func init() {
 	commands = map[string]command{
+		"managed":           {"", "Show the rules set by your organisation", nil, cmdManaged},
 		"setup":             {"[--dry-run] [--downgrade]", "Check, back up, install and pair the Kindle", map[string]bool{"dry-run": false, "downgrade": false}, cmdSetup},
 		"uninstall":         {"[--delete-desk]", "Remove Quillperch from the Kindle and keep your desk unless confirmed", map[string]bool{"delete-desk": false}, cmdUninstall},
 		"doctor":            {"", "Show a private Kindle report", nil, cmdDoctor},

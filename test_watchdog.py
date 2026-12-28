@@ -16,7 +16,7 @@ def build_fixture(root):
     source = root / "src"
     offline = source / "kindle/offline"
     shutil.copytree("kindle/offline", offline)
-    shutil.copytree("kindle/internal/store", source / "kindle/internal/store")
+    shutil.copytree("kindle/internal", source / "kindle/internal")
     for ext in ("*.js", "*.css", "index.html"):
         for path in Path.cwd().glob(ext):
             shutil.copy(path, source / path.name)

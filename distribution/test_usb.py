@@ -693,7 +693,7 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         # Simulate both legacy marker policies with a private, native pilot.
         src = self.root / "src"
         shutil.copytree(ROOT / "kindle/offline", src / "offline")
-        shutil.copytree(ROOT / "kindle/internal/store", src / "internal/store")
+        shutil.copytree(ROOT / "kindle/internal", src / "internal")
         shutil.copy(ROOT / "kindle/go.mod", src)
         boot = self.root / "boot_id"
         for name in ("main.go", "watch.go"):

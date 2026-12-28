@@ -147,6 +147,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       copy: "Not synced",
       update: "Not synced",
       deaf: "Not synced",
+      managed: "Sync off",
       pair: "Pair again"
     }[state] || other + " sync: off");
     button.setAttribute("data-state", busy && !sendingPicture ? "busy" : state || "off");
@@ -163,9 +164,10 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       copy: "Nothing is shared now. Your Mac or Kindle could not save the shared desk. Free some space on your Mac and Kindle, then sync again.",
       update: "Nothing is shared now. Your Mac and Kindle cannot read each other's desk. Update Quillperch on both, then sync again. Everything is saved here.",
       deaf: "Your Mac cannot listen for your Kindle, so nothing is shared. Another copy of Quillperch may be open, perhaps in another account on this Mac. Quit it, or restart your Mac. Everything is saved here.",
+      managed: "Turned off by your organisation. Your work is saved here.",
       pair: "The link between your Mac and Kindle has ended. Check that the date is right on both. If it is, unpair and pair them again. Everything is saved here."
     }[state] || "Sync is off. Your work is saved here. To turn it on, " + (helper ? "run pixel pair --code in a terminal." : onMac ? "choose Pair a Kindle in the Quillperch menu." : canPair ? "pair this Kindle with your Mac." : "pair your Kindle and Mac."));
-    var paired = !!state && state !== "pair";
+    var paired = !!state && state !== "pair" && state !== "managed";
     line(when, state ? lastTime() : "");
     text(now, busy ? "Syncing" : "Sync now");
     now.disabled = busy;
@@ -178,7 +180,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     more.style.display = left() ? "" : "none";
     if (!pad) return;
     join.style.display = canPair && !state ? "" : "none";
-    part.style.display = canPair && state ? "" : "none";
+    part.style.display = canPair && state && state !== "managed" ? "" : "none";
     text(part, result === warning ? "Unpair now" : "Unpair this Kindle");
     part.disabled = busy;
   }

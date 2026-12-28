@@ -180,7 +180,7 @@ type deskLink struct {
 func (a *app) link() deskLink {
 	a.linkMu.RLock()
 	defer a.linkMu.RUnlock()
-	return deskLink{a.peerStatus, a.syncNow, a.sendScreen, a.pairEnds}
+	return managedDeskLink(deskLink{a.peerStatus, a.syncNow, a.sendScreen, a.pairEnds})
 }
 
 // beginSync and endSync are for one caller at a time.

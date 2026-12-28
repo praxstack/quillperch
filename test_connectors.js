@@ -19,7 +19,7 @@ function panel(mac, options={}) {
     if(options.hold)return;
     const list=options.rows||[{id:"todoist",name:"Todoist",status:"off",about:"Choose tasks.",canRemove:true,share:"Ticks go to Todoist."},
       {id:"notes",name:"<Notes>",status:"connected",items:[{id:"a",name:"<script>"}]}];
-    done(200,{mac,connectors:list,connector:q.action==="suggest"?{suggestion:options.suggestion}:list.find(x=>x.id===q.id)});
+    done(200,{mac,managed:options.managed,connectors:list,connector:q.action==="suggest"?{suggestion:options.suggestion}:list.find(x=>x.id===q.id)});
   });
   el("openConnectors").onclick();
   const all=()=>[el("connectorPanel")].flatMap(function walk(n){return [n,...n.children.flatMap(walk)]});
@@ -121,4 +121,14 @@ test("enabled calendars awaiting a first answer offer Allow access",()=>{
  p.find("Allow access").onclick();
  assert.equal(p.calls.at(-1).id,"calendars");
  assert.equal(p.calls.at(-1).action,"add");
+});
+
+test("managed rows give the reason and have no action",()=>{
+ const status="Turned off by your organisation", managed="The managed settings cannot be trusted.";
+ for (const mac of [true,false]) {
+  const p=panel(mac,{managed,rows:[{id:"notes",name:"Markdown",status}]});
+  assert.ok(p.find(status));
+  assert.ok(p.find(managed));
+  assert.equal(p.all().some(x=>x.tag==="button"),false);
+ }
 });

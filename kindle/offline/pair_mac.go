@@ -157,6 +157,9 @@ func (r pairRefusal) Error() string { return here(pairReasons[string(r)]) }
 // start shows a code. To replace a pairing, it first makes sure that a code can
 // be shown, so nobody loses a pairing for nothing.
 func (p *macPairing) start(replace bool) (pairView, error) {
+	if err := pairingAccess(); err != nil {
+		return pairView{}, err
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
@@ -234,7 +237,7 @@ func (p *macPairing) watch(s *codeSession) {
 			switch now := p.now(); {
 			case p.ranOut(s):
 				p.end(s, "expired")
-			case now.Sub(s.seen) > p.lease:
+			case !currentPolicy().Pairing || now.Sub(s.seen) > p.lease:
 				p.end(s, "stopped")
 			case !slices.ContainsFunc(s.links, func(l netip.Prefix) bool { return slices.Contains(current, l) }):
 				p.end(s, "network")

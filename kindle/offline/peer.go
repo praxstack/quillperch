@@ -311,7 +311,9 @@ type peer struct {
 
 // usable also fails once a certificate has run out. Then only pairing again
 // helps, which "away" would not tell.
-func (p *peer) usable() bool { return time.Now().Before(p.expires) && p.active() }
+func (p *peer) usable() bool {
+	return currentPolicy().Pairing && time.Now().Before(p.expires) && p.active()
+}
 
 func (p *peer) active() bool {
 	if !privateHome(p.home) {

@@ -85,7 +85,7 @@ func (a *app) captureScreen(ctx context.Context) ([]byte, error) {
 // The sync poll may still be waiting. Use its pinned client without changing
 // the round's timer negotiation or retrying an unconfirmed POST.
 func (c *twin) sendScreen(ctx context.Context) bool {
-	if c.status.apart() || !c.peer.usable() || !c.sending.CompareAndSwap(false, true) {
+	if !currentPolicy().Screenshots || c.status.apart() || !c.peer.usable() || !c.sending.CompareAndSwap(false, true) {
 		return false
 	}
 	defer c.sending.Store(false)
@@ -107,7 +107,7 @@ func (c *twin) sendScreen(ctx context.Context) bool {
 }
 
 func (h *hub) receiveScreen(w http.ResponseWriter, r *http.Request) {
-	if h.status.apart() {
+	if !currentPolicy().Screenshots || h.status.apart() {
 		w.WriteHeader(403)
 		return
 	}
@@ -146,6 +146,9 @@ func (h *hub) receiveScreen(w http.ResponseWriter, r *http.Request) {
 // Reserve a slot before writing. Restarting the helper must not reset the
 // rolling limit. Only these timestamps, never paths or pixels, live by the desk.
 func (h *hub) saveScreen(picture image.Image, now time.Time) int {
+	if !currentPolicy().Screenshots {
+		return http.StatusForbidden
+	}
 	log := filepath.Join(h.a.dir, "screen-times.json")
 	var times []time.Time
 	data, err := readBounded(log, 4096)

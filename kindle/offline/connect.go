@@ -188,7 +188,7 @@ func (c *connector) refresh(deliver bool) {
 }
 
 func (c *connector) refreshLinks(deliver bool, links []feedLink) {
-	if c.damaged {
+	if c.damaged || !c.permitted() {
 		return
 	}
 	c.view.Status = "off"
@@ -497,11 +497,14 @@ func (a *app) serveConnect(w http.ResponseWriter, r *http.Request) {
 				rows = append(rows, v)
 			}
 		}
-		controlReply(w, map[string]any{"mac": a.connectors != nil, "connectors": rows})
+		controlReply(w, managedList(a.connectors != nil, rows))
 		return
 	}
 	if a.connectors == nil {
 		controlFail(w, 403, "Connect on your Mac")
+		return
+	}
+	if denyManaged(w, connectorAccess(q.ID)) {
 		return
 	}
 	c := a.connectors.byID(q.ID)
@@ -561,7 +564,7 @@ func (a *app) connectorStatus() string {
 	}
 	var fields []string
 	for _, c := range a.connectors.rows {
-		v := c.snapshot.Load()
+		v := managedStatus(c.snapshot.Load())
 		fields = append(fields, v.ID+"="+v.Status)
 		if v.Skipped > 0 {
 			fields = append(fields, "skipped="+strconv.Itoa(v.Skipped))
@@ -583,7 +586,7 @@ func (a *app) takeConnectorStatus(value string) {
 			continue
 		}
 		switch status {
-		case "off", "connected", attention, "not installed":
+		case "off", "connected", attention, "not installed", managedOff:
 			rows[id] = status
 		}
 	}
