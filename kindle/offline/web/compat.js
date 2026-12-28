@@ -92,8 +92,10 @@
           kept = all.charAt(0) === "\u200d" && /[\u0900-\u0dff]/.test(last) ? "\u200d" : "";
         if (!at || last === "\n" || end >= whole.length || next === "\n") return kept;
         // Keep the words apart, but never put a space before a closing mark or
-        // after an opening one. A straight quote is either, so go by the spaces.
-        if (/[\s(\[]/.test(last) || !before && /["'\u2018\u201c\u00ab]/.test(last) || /\s/.test(next)) return kept;
+        // after an opening one. A straight quote is either, so look beyond it.
+        if (/[\s(\[]/.test(last) || !before && (/[\u2018\u201c\u00ab]/.test(last) ||
+          /["']/.test(last) && /^$|[\s(\[\u2014-]/.test(whole.charAt(at - 2))) || /\s/.test(next)) return kept;
+        if (/["']/.test(next) && (before || next === '"') && /[^\s.,!?;:)\]}"'\u2026]/.test(whole.charAt(end + 1))) return kept + " ";
         return kept + (/[.,!?;:)\]}"'\u2019\u201d\u00bb\u2026\/%\u0964\u0965\u3001\u3002\u300d\uff01\uff09\uff0c\uff1f]/.test(next) ? after : " ");
       });
     return plain || !text ? plain : "(emoji)";

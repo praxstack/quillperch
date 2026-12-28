@@ -98,6 +98,8 @@ test("the reader leaves out emoji it cannot draw and nothing else", () => {
     ["क्‍ष नमस्ते","क्‍ष नमस्ते"], ["𠮷野家","𠮷野家"], ["⭐ “plain” — text …","⭐ “plain” — text …"], ["",""],
     // A space that was typed before a mark stays, and every closing mark counts.
     ["Quoi 🚀 ?","Quoi ?"], ["say “hi 🎉”","say “hi”"], ['say "hi 🎉"','say "hi"'], ['"🚀 new"','"new"'], ['say "hi" 🚀 now','say "hi" now'], ['go 🚀 "now"','go "now"'],
+    // A straight quote opens or closes, as the letters around it show.
+    ['"OK"🚀 next','"OK" next'], ['go 🚀"now"','go "now"'], ["rock 'n'🚀 roll","rock 'n' roll"], ["Ravi🚀's","Ravi's"], ['say "🚀 hi"','say "hi"'], ['"hi 🎉", she said','"hi", she said'],
     ["one 🚀/two","one/two"], ["50 🚀%","50%"], ["नमस्ते 🙏।","नमस्ते।"], ["完成 🎉。","完成。"],
     // The joiner belongs to the word, not to the emoji after it.
     ["ക്\u200d🚀","ക്\u200d"], ["क्\u200d🚀 b","क्\u200d b"],
