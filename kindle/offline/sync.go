@@ -8,12 +8,14 @@ import (
 	"errors"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,6 +57,17 @@ func skewed(ms int64) int64 {
 	}
 	return ms
 }
+
+// clockHeader carries the Mac's time in the answer to a short request. With a
+// desk it carries how many milliseconds the reader found that clock ahead of
+// its own. One message cannot tell a clock difference from a late start, such
+// as a radio that was asleep. A request with its answer bounds it from both
+// sides. Older builds send neither, and then the one message has to do.
+const clockHeader = "X-Pixel-Clock"
+
+// between returns the smallest lead of another clock that explains what it said
+// in answer to a request sent and heard at these times on this one.
+func between(sent, said, heard int64) int64 { return max(said-heard, min(said-sent, 0)) }
 
 const agendaUnread = "unread"
 
@@ -543,6 +556,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.sync(w, r)
 	case r.Method == "HEAD" && r.URL.Path == "/v2/sync/agenda":
+		w.Header().Set(clockHeader, strconv.FormatInt(time.Now().UnixMilli(), 10))
 		w.WriteHeader(204)
 	case r.Method == "GET" && r.URL.Path == "/v2/sync/agenda":
 		data, err := agendaFor(h.a.dir, r.Header.Get(featuresHeader))
@@ -626,6 +640,9 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 	q.reads = r.Header.Get(timerHeader) == timerAny
 	q.knows = r.Header.Get(featuresHeader)
 	skew := arrived - q.Now
+	if ahead, err := strconv.ParseInt(r.Header.Get(clockHeader), 10, 64); err == nil && skew <= maxSkew.Milliseconds() {
+		skew = min(skew, ahead) // no message arrives before it was sent
+	}
 	if skew > maxSkew.Milliseconds() || skew < -maxSkew.Milliseconds() {
 		h.clocks(true)
 		w.WriteHeader(http.StatusTooEarly)
@@ -766,8 +783,10 @@ type twin struct {
 	tried   atomic.Value // the desk the last attempt set out with
 	conn    atomic.Value // the newest *tls.Conn
 	doubt   time.Time
-	heard   int64 // when the last answer began to arrive, before its desk was read
-	asked   bool  // the Mac has answered since the last failure
+	heard   int64  // when the last answer began to arrive, before its desk was read
+	said    string // the Mac's time in it
+	ahead   string // how far the Mac's clock is ahead, empty with an older Mac
+	asked   bool   // the Mac has answered since the last failure
 	awakeOK bool
 	reads   bool // and knows every timer
 	knows   string
@@ -1058,7 +1077,7 @@ func (c *twin) round(ctx context.Context) error {
 	// A fresh connection can reach an older build even if the last request
 	// succeeded. An old Mac can also answer a bare hash with an older desk.
 	if !c.asked || c.knows != "" || c.awakeOK || hasExtensions(own.State) || bytes.Contains(own.State, []byte(`"awake":`)) {
-		if _, _, err = c.fetch(ctx, "HEAD", "/v2/sync/agenda", nil, 0); err != nil {
+		if err = c.compareClocks(ctx); err != nil {
 			return err
 		}
 	}
@@ -1167,7 +1186,20 @@ func (c *twin) round(ctx context.Context) error {
 	if c.loseReply != nil && c.loseReply() {
 		return errPeer
 	}
-	got.Edits = reply.Edits.moved(skewed(c.heard - reply.Now))
+	behind := c.heard - reply.Now
+	if ahead, err := strconv.ParseInt(c.ahead, 10, 64); err == nil {
+		if behind+ahead >= clockSure.Milliseconds() {
+			// Late, or a clock was set during a long wait. Ask which.
+			if err = c.compareClocks(ctx); err != nil {
+				return err
+			}
+			if ahead, err = strconv.ParseInt(c.ahead, 10, 64); err != nil {
+				return errPeer
+			}
+		}
+		behind = min(behind, -ahead)
+	}
+	got.Edits = reply.Edits.moved(skewed(behind))
 	// Fetch new pictures first, so the page never shows an empty frame. A slow
 	// picture must not hold up the edit itself.
 	brief, done := context.WithTimeout(ctx, 2*time.Second)
@@ -1208,6 +1240,32 @@ func (c *twin) round(ctx context.Context) error {
 		}
 	}
 	c.met = true
+	return nil
+}
+
+// clockSure is how exactly the clocks must be compared. See skewed.
+const clockSure = time.Second
+
+// compareClocks asks the Mac for its time. The first answer can be slow because
+// the radio or the connection had to wake, so it asks again and keeps the
+// quickest.
+func (c *twin) compareClocks(ctx context.Context) error {
+	c.ahead = ""
+	best := int64(math.MaxInt64)
+	for try := 0; try < 3 && best >= clockSure.Milliseconds(); try++ {
+		sent := c.now()
+		if _, _, err := c.fetch(ctx, "HEAD", "/v2/sync/agenda", nil, 0); err != nil {
+			return err
+		}
+		said, err := strconv.ParseInt(c.said, 10, 64)
+		if err != nil {
+			return nil
+		}
+		if took := c.heard - sent; took >= 0 && took < best {
+			best = took
+			c.ahead = strconv.FormatInt(skewed(between(sent, said, c.heard)), 10)
+		}
+	}
 	return nil
 }
 
@@ -1330,12 +1388,15 @@ func (c *twin) fetch(ctx context.Context, method, path string, body []byte, limi
 	req.Header.Set(awakeHeader, "1")
 	req.Header.Set(timerHeader, timerAny)
 	req.Header.Set(featuresHeader, announced)
+	if method == "POST" && c.ahead != "" {
+		req.Header.Set(clockHeader, c.ahead)
+	}
 	c.asked = false
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, 0, errPeer
 	}
-	c.heard = c.now()
+	c.heard, c.said = c.now(), resp.Header.Get(clockHeader)
 	defer resp.Body.Close()
 	if resp.StatusCode == 200 && path == "/v2/sync" {
 		c.a.takeConnectorStatus(resp.Header.Get(connectorHeader))
