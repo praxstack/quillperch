@@ -238,8 +238,10 @@ function page(k) {
   if (window.desktopDesk && k !== "home") panelTrigger = window.desktopDesk.opener(k) || panelTrigger;
   leaveKeyboard();
   closeView();
+  var opening = k === "home" && el("home").hidden;
   el("home").hidden = k !== "home";
   show("panel", k !== "home");
+  if (opening) illustratedTap.opened();
   if (el("connectorPanel")) {
     if (k !== "connectorPanel" && el("connectorPanel").style.display === "block" && el("connectorPanel").leave) el("connectorPanel").leave();
     show("connectorPanel", k === "connectorPanel");

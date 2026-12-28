@@ -1013,6 +1013,8 @@ def illustrated_taps(browser, url):
         ], (theme, target)
         if target == "#due":
             expect(page.locator("#review")).to_be_visible()
+            page.wait_for_timeout(500)
+            page.evaluate("page('home')")
         expect(page.locator("body")).to_have_attribute("data-room", "yes")
     page.close()
 
@@ -1067,6 +1069,68 @@ def illustrated_space(browser, url):
         assert left >= 0 and over <= 0 and aside <= 0, where
         assert above >= 8 or day not in ("usual", "busy"), where
         assert day != "usual" or left <= 80, where
+    page.close()
+
+
+def illustrated_changes(browser, url):
+    """The rows follow what happens to the desk, not only its words."""
+    page = browser.new_page(viewport={"width": 600, "height": 800})
+    page.goto(url, wait_until="networkidle")
+    page.evaluate("""()=>{
+      save=()=>{};
+      window.fill=(theme,rotation,quote,title,task)=>Object.assign(state,{theme,rotation,format:'12',
+        done:[false,false,false,false],end:0,left:1500,quote:'mine',tasks:Array(4).fill(task||'Read'),
+        myQuotes:[{id:'one',text:quote,by:''}],events:title?[{time:offset(1)+'T12:00',title}]:[]});
+      window.foot=()=>{const b=el('agenda').getBoundingClientRect();
+        return Math.round(state.rotation==='left'?b.right:b.bottom)};
+    }""")
+    body = page.locator("body")
+
+    # An editor left open for a while, then cancelled.
+    page.evaluate(
+        "()=>{fill('shelf','portrait','You only need the next step.');rows();tick();openPriority(0,'Read');tick()}"
+    )
+    page.evaluate("()=>{show('edit',false);tick()}")
+    expect(body).to_have_attribute("data-room", "yes")
+
+    # Another look is chosen on its own page. It opens at its final height.
+    foot = page.evaluate(
+        """([quote,title])=>{page('themes');fill('botanical','portrait',quote,title,'W'.repeat(56));
+          rows();tick();page('home');return foot()}""",
+        [wide_words("W", 6, 34, 6, 34, 6), "W" * 20],
+    )
+    assert foot <= 800, foot
+
+    # A short window grows back.
+    page.set_viewport_size({"width": 600, "height": 360})
+    page.evaluate(
+        "([quote,title])=>{fill('month','left',quote,title,'W'.repeat(56));rows();tick()}",
+        [wide_words("Œ", 24, 25), wide_words("Œ", 23, 17, 18)],
+    )
+    page.set_viewport_size({"width": 600, "height": 800})
+    page.wait_for_function("innerHeight===800 && el('frame').offsetWidth===800")
+    foot = page.evaluate("()=>{tick();return foot()}")
+    assert foot <= 600, foot
+
+    # A quote too long for roomy rows keeps the height it always had.
+    foot = page.evaluate(
+        "([quote,title])=>{fill('blueprint','left',quote,title,'W'.repeat(56));rows();tick();return foot()}",
+        [wide_words("W", 38, 38, 38, 38), wide_words("Œ", 23, 17, 18)],
+    )
+    assert foot <= 600, foot
+
+    # A notice that stays covers the foot of the page.
+    foot = page.evaluate("""()=>{
+      const notice=document.createElement('div');
+      notice.id='deskNotice';
+      notice.style.cssText='position:fixed;bottom:0;left:0;right:0;height:66px';
+      document.body.append(notice);
+      fill('botanical','portrait','W'.repeat(50),'Study group');rows();tick();
+      return foot();
+    }""")
+    assert foot <= 734, foot
+    page.evaluate("()=>{el('deskNotice').remove();tick()}")
+    expect(body).to_have_attribute("data-room", "yes")
     page.close()
 
 
@@ -1514,6 +1578,7 @@ def hosted(engine, handler):
             if engine.name == "chromium":
                 illustrated_taps(browser, page.url)
             illustrated_space(browser, page.url)
+            illustrated_changes(browser, page.url)
             illustrated_desks(page)
         narrow_desks(page)
         for check in (library, pickers, views, quiet_screen, short_layout, writing):

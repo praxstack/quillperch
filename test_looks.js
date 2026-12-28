@@ -128,14 +128,14 @@ function illustrated(t) {
   const c = vm.createContext({document:{body,addEventListener(k,f){events[k]=f;}},
     el, window:{}, state:{theme:"shelf"}, innerWidth:600, innerHeight:800, setTimeout, clearTimeout});
   // Roomy rows add 60px, and too many words push them past the screen.
-  const page = el("frame");
-  page.offsetTop = 0;
-  Object.defineProperty(page, "scrollHeight", {get() {
-    c.measured++;
+  const home = el("home");
+  home.offsetTop = 46;
+  Object.defineProperty(home, "offsetHeight", {get() {
     const words = el("message").textContent.length + el("agenda").textContent.length;
-    return (c.base || 700) + (words > 110 ? 50 : 0) + (attrs["data-room"] === "yes" && !c.short ? 60 : 0);
+    return c.closed ? 0 : (c.base || 654) + (words > 110 ? 50 : 0) + el("edit").offsetHeight +
+      (attrs["data-room"] === "yes" && !c.short ? 60 : 0);
   }});
-  c.measured = 0;
+  el("edit").offsetHeight = el("deskNotice").offsetHeight = 0;
   vm.runInContext(source.slice(source.indexOf("function put("), source.indexOf("function show(")), c);
   vm.runInContext(fs.readFileSync("faces.js","utf8"), c);
   c.arrangeTheme = ()=>{};
@@ -157,15 +157,14 @@ test("roomy rows stay until the page is taller than the screen", t => {
   }
   // The same words keep their answer, so the rows do not change on every tick.
   paint(busy);
-  writes.length = c.measured = 0;
+  writes.length = 0;
   paint(busy, "12:01");
   assert.deepEqual(writes, []);
-  assert.equal(c.measured, 0);
   // Wider words of the same length, or a turn, are measured again.
-  c.base = 640;
+  c.base = 594;
   paint({title:"M".repeat(110)});
   assert.equal(attrs["data-room"], "yes");
-  c.base = 700;
+  c.base = 654;
   paint(busy);
   assert.equal(attrs["data-room"], "no");
   c.state.rotation = "left";
@@ -182,10 +181,9 @@ test("the Mac's Kindle layout keeps its rows while the window turns", t => {
   c.innerHeight = 600;
   paint(null);
   assert.equal(attrs["data-room"], "yes");
-  assert.equal(c.measured, 1);
 });
 
-test("a short window or a closed desk does not cost the roomy rows", t => {
+test("a short window, the editor or a closed desk does not cost the roomy rows", t => {
   const {c, attrs, paint} = illustrated(t);
   c.quote = "Read a page.";
   c.short = true;
@@ -194,12 +192,46 @@ test("a short window or a closed desk does not cost the roomy rows", t => {
   assert.equal(attrs["data-room"], "yes");
   c.short = false;
   c.innerHeight = 800;
-  c.el("home").offsetHeight = 0;
+  // Five seconds in the editor, then Cancel.
+  c.el("edit").offsetHeight = 106;
+  paint(null);
+  c.el("edit").offsetHeight = 0;
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
+  // A closed desk is measured as it opens.
+  c.closed = true;
   paint(busy);
   assert.equal(attrs["data-room"], "yes");
-  c.el("home").offsetHeight = 700;
+  c.closed = false;
+  vm.runInContext("illustratedTap.opened()", c);
+  assert.equal(attrs["data-room"], "no");
+});
+
+test("a short window decides again when it grows", t => {
+  const {c, attrs, paint} = illustrated(t);
+  c.quote = "Read a page.";
+  c.short = true;
+  c.state.rotation = "left";
+  c.innerHeight = 360;
+  paint(busy);
+  assert.equal(attrs["data-room"], "yes");
+  c.short = false;
+  c.innerHeight = 800;
   paint(busy);
   assert.equal(attrs["data-room"], "no");
+});
+
+test("a notice at the foot takes its height from the rows until it closes", t => {
+  const {c, attrs, paint} = illustrated(t);
+  c.quote = "Read a page.";
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
+  c.el("deskNotice").offsetHeight = 66;
+  paint(null);
+  assert.equal(attrs["data-room"], "no");
+  c.el("deskNotice").offsetHeight = 0;
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
 });
 
 test("illustrated spacing waits for the last finger and the delayed click", t => {

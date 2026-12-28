@@ -502,7 +502,7 @@ body.type:not([data-layout="wide"]):not([data-rotation="portrait"]) #home nav bu
   body.month[data-room="yes"]:not([data-layout="wide"]) #frame #home.illustrated .row button { min-height: 66px }
   body.month[data-room="yes"]:not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated .row button { min-height: 62px }
   /* Turned, the quote needs clear space above the buttons, most of all in italics. */
-  body:not(.type):not(.shelf):not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 3px 0 5px }
+  body:not(.type):not(.shelf):not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 0 0 4px }
   body[data-room="yes"]:not(.type):not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 7px 0 10px }
   body.shelf[data-room="yes"]:not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 2px 0 10px }
 }
