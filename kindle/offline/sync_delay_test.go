@@ -240,7 +240,8 @@ func TestSlowAnswersStillShowAClockDifference(t *testing.T) {
 	}{
 		{"just over a second", -1400, 1200, []int{0}, []int{500}},
 		{"just over a second ahead", 1400, 1200, []int{500}, []int{0}},
-		{"a wide range before a quick answer", 1400, 500, []int{0, 600, 5}, []int{1500, 700, 5}},
+		{"a wide range before a quick answer", -1400, 500, []int{0, 600, 5}, []int{1500, 700, 5}},
+		{"a wide range before a quick answer ahead", 1400, 500, []int{1500, 700, 5}, []int{0, 600, 5}},
 		{"three slow answers", -20000, 1500, []int{0, 2300, 2400}, []int{2200, 0, 0}},
 		{"three slow answers ahead", 20000, 1500, []int{0, 2300, 2400}, []int{2200, 0, 0}},
 	} {
