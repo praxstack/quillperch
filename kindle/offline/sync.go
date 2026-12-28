@@ -788,22 +788,9 @@ type twin struct {
 func newTwin(a *app, p *peer, status *syncStatus) *twin {
 	c := &twin{capture: a.captureScreen, sync: asking{a: a}, a: a, peer: p, s: openSync(a, p), status: status, absent: map[string]time.Time{}, wake: make(chan struct{}, 1)}
 	// The reader kept only the agreed ID. Recover before the next edit can
-	// replace either copy. If the agreed desk cannot be found or rebuilt, use
-	// the look saved here. An earlier build would have sent it too, and a peer
-	// that does not know it gets an ordinary one.
+	// replace either copy.
 	if link := &c.s.file.Link; link.met() {
-		changed, proven := link.proveChoices(c.s.log.Desk.State)
-		if !proven {
-			if r, err := a.current(); err == nil {
-				if shared(r.State).ID != c.s.log.Desk.ID {
-					changed, proven = link.proveChoices(r.State)
-				}
-				if !proven {
-					changed = link.recoverChoices(r.State)
-				}
-			}
-		}
-		if changed {
+		if r, err := a.current(); err == nil && link.restoreChoices(c.s.log.Desk, shared(r.State)) {
 			_ = c.s.save(c.s.file)
 		}
 	}

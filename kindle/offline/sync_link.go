@@ -39,7 +39,9 @@ type syncLink struct {
 	Sent  deskCopy `json:"sent"`
 	Saved saveMark `json:"saved"`             // the reader's save that held Seen
 	Last  fields   `json:"choices,omitempty"` // compatible values for older peers
-	Timer fields   `json:"timer,omitempty"`   // on the reader: the last agreed timer
+	// How the reader knows Last. An older build leaves it out when it saves.
+	Choices string `json:"choicesFrom,omitempty"`
+	Timer   fields `json:"timer,omitempty"` // on the reader: the last agreed timer
 	// On the Mac, a full-list reply omits captures from both Sent and Seen.
 	HeldCaptures json.RawMessage `json:"heldCaptures,omitempty"`
 	// The save this link was made after. A desk that lacks it is an older copy
@@ -660,7 +662,7 @@ func (s *syncState) adopt(sent string, got answer, hide withheld) error {
 	next := s.file.Link
 	first := !next.met()
 	next.Again = false
-	next.Last = next.rememberChoices(got.State)
+	next.Last, next.Choices = next.rememberChoices(got.State), choicesAgreed
 	next.Base, next.N, next.Timer = got.ID, got.N, timerPart(got.State)
 	err := s.commit(next, func(state json.RawMessage, now edits) (merged, error) {
 		if shared(state).ID != sent {

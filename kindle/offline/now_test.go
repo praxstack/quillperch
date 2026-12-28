@@ -74,7 +74,7 @@ func TestOldLinkLook(t *testing.T) {
 				for _, s := range []*syncState{p.hub.s, p.twin.s} {
 					s.remember()
 					link := s.file.Link
-					link.Last = fields{"theme": encoded("quiet"), "pet": m["pet"]}
+					link.Last, link.Choices = fields{"theme": encoded("quiet"), "pet": m["pet"]}, ""
 					if err := replaceFile(s.path("sync.json"), encoded(syncFile{Version: 1, Link: link})); err != nil {
 						t.Fatal(err)
 					}
@@ -196,6 +196,37 @@ func TestOldLinkTriedAnother(t *testing.T) {
 			a = openDesk(t, a.dir, nil)
 			sends(newTwin(a, reader, &syncStatus{a: a}))
 		}
+	}
+}
+
+// A link made by this build has forgotten nothing, so it never guesses. An
+// older link guesses once. A look tried later was not agreed either.
+func TestLinkGuessesOnce(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		p := newSyncPair(t, newDesk(mergeDay), newDesk(mergeDay))
+		edit(t, p.mac, set("theme", "quiet"))
+		p.meet()
+		if old {
+			link := p.twin.s.file.Link
+			link.Choices = ""
+			if err := p.twin.s.save(syncFile{Link: link}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := `"quiet"`
+		for i, theme := range []string{"shelf", "type"} {
+			edit(t, p.reader, set("theme", theme), setTask(i, "Offline", "2024-01-01"))
+			p.twin.s.observe()
+			p.twin.s.remember()
+			p.restartTwin()
+			if old {
+				want = `"shelf"` // the older build would have sent this one
+			}
+			var h withheld
+			h.limit("theme.shelf,theme.type", p.twin.s.file.Link.Last)
+			expect(t, h.outgoing(deskWith(t, stateOf(t, p.reader), set("theme", "blueprint"))), map[string]string{"theme": want})
+		}
+		p.stopHub()
 	}
 }
 

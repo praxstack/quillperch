@@ -240,6 +240,33 @@ func (l *syncLink) recoverChoices(agreed json.RawMessage) bool {
 	return changed
 }
 
+const (
+	choicesAgreed  = "agreed"
+	choicesGuessed = "guessed" // proof can still correct it
+)
+
+// restoreChoices finds what an older link agreed on without remembering it.
+// If the agreed desk cannot be found or rebuilt, it uses the look saved here.
+// The older build would have sent it too, and a peer that does not know it
+// gets an ordinary one. It guesses only once: later looks were never agreed.
+func (l *syncLink) restoreChoices(logged, saved deskCopy) bool {
+	if l.Choices == choicesAgreed || saved.ID == "" {
+		return false
+	}
+	changed, proven := l.proveChoices(logged.State)
+	if !proven && saved.ID != logged.ID {
+		changed, proven = l.proveChoices(saved.State)
+	}
+	was := l.Choices
+	if proven {
+		l.Choices = choicesAgreed
+	} else if was == "" {
+		changed = l.recoverChoices(saved.State)
+		l.Choices = choicesGuessed
+	}
+	return changed || l.Choices != was
+}
+
 // proveChoices looks for the agreed desk by undoing choices made here while
 // apart. A desk with the agreed ID is proof, so its choices replace a guess
 // saved earlier. The second result says whether there is proof.
