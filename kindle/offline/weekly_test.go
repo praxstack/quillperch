@@ -109,7 +109,7 @@ func TestWeeklyNote(t *testing.T) {
 }
 
 func TestWeekStartsFromTheDailyNotes(t *testing.T) {
-	root := t.TempDir()
+	root, _ := filepath.EvalSymlinks(t.TempDir())
 	os.MkdirAll(filepath.Join(root, "Pixel"), 0700)
 	writeMD(t, filepath.Join(root, "Pixel/2026-12-28.md"), blockStart+"\n2026-12-28\n- [x] Read\n- [ ] Missed\n- [X] Write\n- [x] \n\nFocus: 5 min\n"+blockEnd)
 	writeMD(t, filepath.Join(root, "Pixel/2026-12-29.md"), blockStart+"\n2026-12-01\n- [x] Another day\n- [ ] \n- [ ] \n- [ ] \n\n"+blockEnd)
