@@ -151,7 +151,8 @@ It never mentions a day without either, or a priority you left open. A week
 with nothing done gets no note.
 
 Write around the two Pixel comments as you like. If you change or delete the
-part between them, the desk leaves that week alone from then on.
+part between them, the desk leaves that week alone from then on. Weeks before the
+one you switch it on in are not written. Linking another folder switches it off.
 
 ### Kindle highlights
 
@@ -162,7 +163,7 @@ is changed.
 
 With a folder linked, the Mac adds each new highlight and note to one file for
 each book in `Pixel/Highlights`. It only ever adds. Edit, move or delete what is
-there and it does not come back. A note you add to a highlight later on the
+there and it does not come back in that folder. A note you add to a highlight later on the
 Kindle is added below the others.
 
 `pixel connect show highlights` lists the newest 30 that can become revision
@@ -176,6 +177,8 @@ A note you wrote on the Kindle becomes the question. Without one, the card shows
 the first words and asks for the rest.
 
 - The Kindle keeps a highlight in that file after you delete it from the book, so it still arrives.
+- If you make a highlight longer after it arrived, the longer one is added below the first.
+- After you connect, the first highlights can take up to five minutes to arrive.
 - Books that limit copying leave some highlights out of the file.
 - Only the newest 4 MB of the file are read.
 - `pixel connect remove highlights` deletes the Mac's copy. Your notes and cards stay.

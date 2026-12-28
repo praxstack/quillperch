@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -24,7 +25,9 @@ func (w ownNotes) write(name string, change func(string) (string, error)) error 
 		if err != nil {
 			return err
 		}
-		if strings.EqualFold(file.path, w.daily) || strings.EqualFold(file.path, w.inbox) {
+		// A link inside the folder must not lead to a person's own note.
+		if !strings.HasPrefix(file.path, filepath.Join(string(w.folder), "Pixel")+"/") ||
+			strings.EqualFold(file.path, w.daily) || strings.EqualFold(file.path, w.inbox) {
 			return errPath
 		}
 		text, err := change(file.text)

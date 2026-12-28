@@ -32,6 +32,7 @@ const maxClippings = 4 << 20
 const noClippings = "none"
 const clippingsEnd = "=========="
 const highlightsEvery = time.Minute
+const highlightsOff = 5 * time.Minute // after hearing that they are off
 
 // A tag is the size and the time of the file, or none without one.
 var clippingsTag = regexp.MustCompile(`^(none|[0-9]{1,12}-[0-9]{1,20})$`)
@@ -39,8 +40,9 @@ var clippingsTag = regexp.MustCompile(`^(none|[0-9]{1,12}-[0-9]{1,20})$`)
 type highlight struct {
 	ID, Title, Text, Place string
 	Note, NoteID           string // added to a highlight, often later
-	from, to               int
-	noted                  bool // the reader's own words, not the book's
+	from, to, order        int    // order is its place in the file
+	page                   bool   // from and to are pages, not locations
+	noted                  bool   // the reader's own words, not the book's
 }
 
 // highlightBox holds the Mac's copy of that file.
@@ -56,11 +58,33 @@ type highlightBox struct {
 
 func (a *app) highlightsFile() string { return filepath.Join(a.dir, "highlights.txt") }
 
+func (a *app) highlightsAccepted() bool {
+	a.marks.mu.Lock()
+	defer a.marks.mu.Unlock()
+	return a.marks.on
+}
+
 func (a *app) highlightsOn(on bool) error {
 	b := &a.marks
+	if !on {
+		// Stop a pass over the folder before its next book, and wait for it.
+		b.mu.Lock()
+		b.on = false
+		b.mu.Unlock()
+		a.notesMu.Lock()
+		defer a.notesMu.Unlock()
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !on {
+		// A crash while the copy was being saved can have left a part of it.
+		// Another file may be on its way right now, so only old ones go.
+		parts, _ := filepath.Glob(filepath.Join(a.dir, ".new-*"))
+		for _, part := range parts {
+			if info, err := os.Lstat(part); err == nil && time.Since(info.ModTime()) > time.Minute {
+				os.Remove(part)
+			}
+		}
 		if err := os.Remove(a.highlightsFile()); err != nil && !os.IsNotExist(err) {
 			return errSave
 		}
@@ -109,10 +133,7 @@ func (a *app) takeHighlights(tag string, data []byte) error {
 	if !b.on {
 		return errMoved
 	}
-	text := strings.ToValidUTF8(string(data), "�")
-	if len(text) > maxClippings {
-		return errEdit
-	}
+	text := strings.ToValidUTF8(string(data), "?") // never longer than it was
 	if err := replaceFile(a.highlightsFile(), []byte(tag+"\n"+text)); err != nil {
 		return err
 	}
@@ -152,23 +173,29 @@ func (h *hub) serveHighlights(w http.ResponseWriter, r *http.Request) {
 func (c *twin) sendHighlights(ctx context.Context, file string) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
-	var last time.Time
+	var next time.Time
+	refused := ""
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
-		if c.shown() && !c.status.apart() && c.peer.usable() && time.Since(last) >= highlightsEvery {
-			last = time.Now()
-			_ = c.offerHighlights(ctx, file)
+		if time.Now().Before(next) || !c.shown() || c.status.apart() || !c.peer.usable() {
+			continue
+		}
+		next = time.Now().Add(highlightsEvery)
+		if c.offerHighlights(ctx, file, &refused) == errMoved {
+			next = time.Now().Add(highlightsOff)
 		}
 	}
 }
 
 // offerHighlights uses the pinned client beside the sync round, as a picture of
-// the screen does. It reads the file only if the Mac wants a newer copy.
-func (c *twin) offerHighlights(ctx context.Context, file string) error {
+// the screen does. It reads the file only if the Mac wants a newer copy, and
+// never sends a file twice that the Mac refused. An answer that the Mac does
+// not take highlights is errMoved.
+func (c *twin) offerHighlights(ctx context.Context, file string, refused *string) error {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	ask := func(method, tag string, body []byte) (string, int, error) {
@@ -188,21 +215,28 @@ func (c *twin) offerHighlights(ctx context.Context, file string) error {
 		return string(text), resp.StatusCode, err
 	}
 	have, code, err := ask("GET", "", nil)
+	if err == nil && code == 404 {
+		return errMoved
+	}
 	if err != nil || code != 200 {
 		return err
 	}
-	tag, data, err := clippings(file, have)
-	if err != nil || tag == have {
+	tag, data, err := clippings(file, have, *refused)
+	if err != nil || data == nil && tag != noClippings || tag == have {
 		return err
 	}
-	if _, code, err = ask("POST", tag, data); err == nil && code != 204 {
-		return errRefused
+	_, code, err = ask("POST", tag, data)
+	if err != nil || code == 204 {
+		return err
 	}
-	return err
+	if code == 413 || code == 422 {
+		*refused = tag
+	}
+	return errRefused
 }
 
-// clippings reads the newest part of the file, unless the Mac has it already.
-func clippings(file, have string) (string, []byte, error) {
+// clippings reads the newest part of the file, unless it has a known tag.
+func clippings(file string, known ...string) (string, []byte, error) {
 	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if os.IsNotExist(err) {
 		return noClippings, nil, nil
@@ -216,7 +250,7 @@ func clippings(file, have string) (string, []byte, error) {
 		return "", nil, errRead
 	}
 	tag := fmt.Sprintf("%d-%d", info.Size(), max(0, info.ModTime().Unix()))
-	if tag == have {
+	if slices.Contains(known, tag) {
 		return tag, nil, nil
 	}
 	start := max(0, info.Size()-maxClippings)
@@ -226,18 +260,30 @@ func clippings(file, have string) (string, []byte, error) {
 	}
 	if start > 0 {
 		// Begin after a whole entry, never inside one.
-		_, rest, found := bytes.Cut(data, []byte("\n"+clippingsEnd))
-		if _, rest, found = bytes.Cut(rest, []byte("\n")); !found {
-			return "", nil, errRead
-		}
-		data = rest
+		data = data[entryEnd(data, false):]
 	}
-	return tag, data, nil
+	// The last one may still be on its way into the file.
+	return tag, data[:entryEnd(data, true)], nil
+}
+
+// entryEnd is where the first or the last whole entry stops, or 0 without one.
+func entryEnd(data []byte, last bool) int {
+	end := 0
+	for _, line := range []string{"\n" + clippingsEnd + "\r\n", "\n" + clippingsEnd + "\n"} {
+		if last {
+			if at := bytes.LastIndex(data, []byte(line)); at >= 0 {
+				end = max(end, at+len(line))
+			}
+		} else if at := bytes.Index(data, []byte(line)); at >= 0 && (end == 0 || at < end) {
+			end = at + len(line)
+		}
+	}
+	return end
 }
 
 // The second line of an entry is in the Kindle's language. Only the kind of
 // mark and its place are taken from it.
-var noteWords = regexp.MustCompile(`(?i)\b(note|notiz|nota|notitie|anteckning)\b|メモ|笔记|筆記|заметка`)
+var noteWords = regexp.MustCompile(`(?i)\b(note|notiz|nota|notitie|anteckning|anotação|anotación|annotation|annotazione)\b|メモ|笔记|筆記|заметка`)
 var markWords = regexp.MustCompile(`(?i)highlight|markierung|surlignement|subrayado|resaltado|destaque|evidenziazione|markering|ハイライト|标注|標註|выделенный`)
 var pageWords = regexp.MustCompile(`(?i)page|seite|página|pagina|ページ|页|頁`)
 var placeWords = regexp.MustCompile(`(?i)loc|position|posi|位置|место`)
@@ -248,16 +294,16 @@ func readClippings(text string) []highlight {
 	var rows, notes []highlight
 	seen := map[string]bool{}
 	books := map[string][]int{}
-	entries := strings.Split(text, "\n"+clippingsEnd)
-	for _, entry := range entries[:len(entries)-1] { // The last one has no end yet.
+	entries := strings.Split(text, "\n"+clippingsEnd+"\n")
+	for order, entry := range entries[:len(entries)-1] { // The last one has no end yet.
 		lines := strings.SplitN(strings.TrimLeft(entry, "\n"), "\n", 3)
 		if len(lines) != 3 || !strings.HasPrefix(lines[1], "- ") {
 			continue
 		}
-		h := highlight{Title: strings.TrimSpace(lines[0]), Text: strings.TrimSpace(visibleText(lines[2]))}
+		h := highlight{Title: strings.TrimSpace(lines[0]), Text: strings.TrimSpace(visibleText(lines[2])), order: order}
 		// A bookmark has no words. In place of the words past a book's
 		// copying limit the Kindle writes one sentence in angle brackets.
-		if h.Title == "" || h.Text == "" || strings.HasPrefix(h.Text, "<") && strings.HasSuffix(h.Text, ">") {
+		if h.Title == "" || h.Text == "" || strings.HasPrefix(h.Text, "<") && strings.Index(h.Text, ">") == len(h.Text)-1 {
 			continue
 		}
 		h.place(lines[1])
@@ -273,7 +319,7 @@ func readClippings(text string) []highlight {
 		// Moving the end of a highlight leaves the earlier one in the file.
 		replaced := false
 		for _, i := range books[h.Title] {
-			if old := rows[i]; h.to > 0 && old.from <= h.to && h.from <= old.to &&
+			if old := rows[i]; h.to > 0 && old.page == h.page && old.from <= h.to && h.from <= old.to &&
 				(strings.Contains(h.Text, old.Text) || strings.Contains(old.Text, h.Text)) {
 				rows[i], replaced = h, true
 				break
@@ -287,7 +333,7 @@ func readClippings(text string) []highlight {
 	// A note is saved at the end of the words it belongs to.
 	for _, n := range notes {
 		at := slices.IndexFunc(books[n.Title], func(i int) bool {
-			return n.to > 0 && rows[i].from <= n.to && n.to <= rows[i].to && rows[i].Note == ""
+			return n.to > 0 && rows[i].page == n.page && rows[i].from <= n.to && n.to <= rows[i].to && rows[i].Note == ""
 		})
 		if at < 0 {
 			rows = append(rows, n)
@@ -296,6 +342,7 @@ func readClippings(text string) []highlight {
 		row := &rows[books[n.Title][at]]
 		row.Note, row.NoteID = n.Text, n.ID
 	}
+	slices.SortStableFunc(rows, func(a, b highlight) int { return a.order - b.order })
 	return rows
 }
 
@@ -325,14 +372,20 @@ func (h *highlight) place(line string) {
 	if last[2] != "" {
 		h.to, _ = strconv.Atoi(last[2])
 	}
-	// Old Kindles shorten the end of a range: 1024-31.
+	// Old Kindles shorten the end of a range: 1024-31, or 1098-02.
 	if h.to < h.from && len(last[2]) < len(last[1]) {
-		h.to, _ = strconv.Atoi(last[1][:len(last[1])-len(last[2])] + last[2])
+		step := 1
+		for range last[2] {
+			step *= 10
+		}
+		if h.to += h.from / step * step; h.to < h.from {
+			h.to += step
+		}
 	}
 	h.to = max(h.from, h.to)
 	name := "Location"
 	if pageWords.MatchString(part) && !placeWords.MatchString(part) {
-		name = "Page"
+		name, h.page = "Page", true
 	}
 	h.Place = fmt.Sprintf("%s %d", name, h.from)
 	if h.to != h.from {
@@ -350,6 +403,9 @@ func bookFile(title string) string {
 	}, title)
 	name = strings.Trim(strings.Join(strings.Fields(name), " "), ". ")
 	cut := name
+	if len(cut) > 1000 {
+		cut = strings.ToValidUTF8(cut[:1000], "")
+	}
 	for len(cut) > 160 {
 		cut = strings.TrimRight(shorten(cut, deskUTF16Len(cut)-1), "… .")
 	}
@@ -411,12 +467,9 @@ func (h highlight) unsent(sent func(id string) bool) (highlight, bool) {
 	return h, true
 }
 
-// sentHighlights remembers what was written to a folder, even after a person
-// deletes it from the note there.
-type sentHighlights struct {
-	Folder string
-	Sent   map[string]bool
-}
+// sentHighlights remembers by folder what was written there, even after a
+// person deletes it from the note.
+type sentHighlights map[string]map[string]bool
 
 // deliverHighlights adds new highlights to one note for each book. It only ever
 // adds, so everything a person writes there stays.
@@ -430,18 +483,22 @@ func (a *app) deliverHighlights(w ownNotes) error {
 		return nil
 	}
 	ledger := filepath.Join(a.dir, "highlights.json")
-	var sent sentHighlights
+	var folders sentHighlights
 	raw, err := readBounded(ledger, noteSize)
-	if !os.IsNotExist(err) && (err != nil || !deskDecode(raw, &sent)) {
+	if !os.IsNotExist(err) && (err != nil || !deskDecode(raw, &folders)) {
 		return errSave
 	}
-	if sent.Folder != folder || sent.Sent == nil {
-		sent = sentHighlights{folder, map[string]bool{}}
+	if folders == nil {
+		folders = sentHighlights{}
 	}
+	if folders[folder] == nil {
+		folders[folder] = map[string]bool{}
+	}
+	sent := folders[folder]
 	var names []string
 	books, files := map[string][]highlight{}, bookFiles(rows)
 	for _, h := range rows {
-		h, some := h.unsent(func(id string) bool { return sent.Sent[id] })
+		h, some := h.unsent(func(id string) bool { return sent[id] })
 		if !some {
 			continue
 		}
@@ -453,6 +510,9 @@ func (a *app) deliverHighlights(w ownNotes) error {
 	}
 	var problem error
 	for _, name := range names {
+		if !a.highlightsAccepted() {
+			return nil // Disconnected in the meantime.
+		}
 		err := w.write(name, func(text string) (string, error) {
 			var add strings.Builder
 			if text == "" {
@@ -478,12 +538,12 @@ func (a *app) deliverHighlights(w ownNotes) error {
 			continue
 		}
 		for _, h := range books[name] {
-			sent.Sent[h.ID] = true
+			sent[h.ID] = true
 			if h.NoteID != "" {
-				sent.Sent[h.NoteID] = true
+				sent[h.NoteID] = true
 			}
 		}
-		if err := replaceFile(ledger, encoded(sent)); err != nil {
+		if err := replaceFile(ledger, encoded(folders)); err != nil {
 			return err
 		}
 	}
@@ -569,8 +629,9 @@ func (c *connector) pickHighlight(id string) error {
 		return errChoice
 	}
 	rows, _, _, _ := c.app.highlights()
-	at := slices.IndexFunc(rows, func(h highlight) bool { return h.ID == id })
-	if at < 0 {
+	named := func(h highlight) bool { return len(id) >= 4 && strings.HasPrefix(h.ID, id) }
+	at := slices.IndexFunc(rows, named)
+	if at < 0 || slices.IndexFunc(rows[at+1:], named) >= 0 {
 		return errChoice
 	}
 	card, ok := rows[at].card()

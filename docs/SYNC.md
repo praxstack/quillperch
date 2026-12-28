@@ -49,7 +49,7 @@ The Mac app uses `POST /pair` on the private control socket with `{action, id, r
 
 ## Kindle highlights
 
-The Kindle asks `GET /v2/sync/highlights` over the same mutual TLS connection, once a minute while the desk is on its screen and connected. The Mac answers 404 while the connector is off, and an older Mac always does. Otherwise the body is the tag of the Mac's copy, empty before the first one. The tag is the size and time of `My Clippings.txt`, or `none` when the Kindle has no such file.
+The Kindle asks `GET /v2/sync/highlights` over the same mutual TLS connection, once a minute while the desk is on its screen and connected. The Mac answers 404 while the connector is off, and an older Mac always does. The Kindle then asks again after five minutes. Otherwise the body is the tag of the Mac's copy, empty before the first one. The tag is the size and time of `My Clippings.txt`, or `none` when the Kindle has no such file.
 
 If the tag differs, the Kindle sends the file with `POST /v2/sync/highlights` and the new tag in `X-Pixel-Highlights`. The Mac answers 204. The body holds whole entries from the newest 4 MiB. The Mac keeps it as `highlights.txt` in the private desk folder until the connector is disconnected. Highlights are not part of the desk itself, so sync and desk exports leave them out.
 

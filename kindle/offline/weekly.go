@@ -57,15 +57,63 @@ func (l *noteLink) noteLate(today string, ids []string) {
 	}
 }
 
+// startWeeks fills in what the folder already says when the weekly note is
+// switched on. Last week is only touched if the desk wrote a note for it.
+func (l *noteLink) startWeeks(v noteFiles, now time.Time) {
+	this := mondayOf(now)
+	last := this.AddDate(0, 0, -7)
+	l.WeeksFrom = this.Format(time.DateOnly)
+	if l.readWeek(v, last) {
+		l.WeeksFrom = last.Format(time.DateOnly)
+	}
+	l.readWeek(v, this)
+	l.startWeek(v, now)
+}
+
+// readWeek takes finished priorities back from a weekly note nobody changed.
+func (l *noteLink) readWeek(v noteFiles, monday time.Time) bool {
+	file, err := v.read(weekPath(monday), noteSize)
+	if err != nil || !file.exists {
+		return false
+	}
+	_, block, _, err := splitDaily(file.text)
+	text, _, sealed := strings.Cut(block, weekMark)
+	if err != nil || !sealed || block != sealWeek(text) {
+		return false
+	}
+	day := ""
+	for _, line := range strings.Split(text, "\n") {
+		for i := 0; i < 7; i++ {
+			at := monday.AddDate(0, 0, i)
+			if name := at.Format("Monday 2 January"); line == name || strings.HasPrefix(line, name+", ") {
+				day = at.Format(time.DateOnly)
+			}
+		}
+		if done, ok := strings.CutPrefix(line, "- "); ok && day != "" {
+			l.finished(day, done)
+		}
+	}
+	return true
+}
+
+func (l *noteLink) finished(day, text string) {
+	d := l.Days[day]
+	if strings.TrimSpace(text) == "" || slices.Contains(d.Done, text) {
+		return
+	}
+	d.Done = append(d.Done, text)
+	if l.Days == nil {
+		l.Days = map[string]weekDay{}
+	}
+	l.Days[day] = d
+}
+
 // startWeek takes the earlier days of this week from the daily notes, so the
 // first weekly note is not missing them. A note that cannot be read is left out.
 func (l *noteLink) startWeek(v noteFiles, now time.Time) {
 	today := now.Format(time.DateOnly)
 	for at := mondayOf(now); at.Format(time.DateOnly) < today; at = at.AddDate(0, 0, 1) {
 		day := at.Format(time.DateOnly)
-		if _, known := l.Days[day]; known {
-			continue
-		}
 		file, err := v.read(l.dailyPath(at), noteSize)
 		if err != nil || !file.exists {
 			continue
@@ -75,20 +123,15 @@ func (l *noteLink) startWeek(v noteFiles, now time.Time) {
 		if err != nil || len(lines) != 7 || lines[1] != day {
 			continue
 		}
-		var d weekDay
 		for _, line := range lines[2:6] {
 			text, ticked := strings.CutPrefix(line, "- [x] ")
 			if !ticked {
 				text, ticked = strings.CutPrefix(line, "- [X] ")
 			}
-			if ticked && strings.TrimSpace(text) != "" {
-				d.Done = append(d.Done, text)
+			if ticked {
+				l.finished(day, text)
 			}
 		}
-		if l.Days == nil {
-			l.Days = map[string]weekDay{}
-		}
-		l.Days[day] = d
 	}
 }
 
@@ -158,6 +201,9 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 	today, this := now.Format(time.DateOnly), mondayOf(now)
 	link.noteLate(today, append(a.savedTicks("ticks.json"), a.savedTicks("reader-ticks.json")...))
 	last := this.AddDate(0, 0, -7)
+	// Days before last week are forgotten below. If the clock's zone then moves
+	// back, their note must not be written again without them.
+	link.WeeksFrom = max(link.WeeksFrom, last.Format(time.DateOnly))
 	for day := range link.Days {
 		if day < last.Format(time.DateOnly) {
 			delete(link.Days, day)
@@ -171,11 +217,15 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 	history := map[string]int{}
 	deskDecode(s["history"], &history)
 	for _, monday := range []time.Time{last, this} {
-		if err := w.week(monday, weekText(monday, today, link.Days, history)); err != nil {
-			return err
+		if monday.Format(time.DateOnly) < link.WeeksFrom {
+			continue
+		}
+		// A note that cannot be written must not hold up the other week.
+		if e := w.week(monday, weekText(monday, today, link.Days, history)); e != nil {
+			err = e
 		}
 	}
-	return nil
+	return err
 }
 
 // A weekly block ends with a digest of its own words. If they no longer match,

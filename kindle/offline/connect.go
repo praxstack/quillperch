@@ -318,10 +318,7 @@ func (c *connector) connect(q connectRequest) error {
 		if !c.installed() {
 			return errors.New("Install KiteString first.")
 		}
-	case "highlights":
-		if c.app.highlightsOn(true) != nil {
-			return errConnect
-		}
+	case "highlights": // The app starts to accept them once this is saved.
 	case "ics":
 		return c.addLink(q)
 	case "reminders", "todoist", "notion":
@@ -442,7 +439,13 @@ func (c *connector) act(q connectRequest) error {
 		return err
 	}
 	if q.Action != "check" && c.save() != nil {
+		if c.view.ID == "highlights" && q.Action == "add" {
+			c.cfg.Enabled = c.app.highlightsAccepted()
+		}
 		return errConnect
+	}
+	if c.view.ID == "highlights" && q.Action == "add" {
+		c.app.highlightsOn(true)
 	}
 	if q.Action == "add" && c.cfg.Pending {
 		c.view.Notice = permissionNotice

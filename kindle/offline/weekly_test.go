@@ -115,9 +115,54 @@ func TestWeeklyNote(t *testing.T) {
 			t.Fatal(readMD(t, path), got)
 		}
 	}
+	// A week from before the switch is left alone, whatever is there.
+	now := deskNow()
+	last := filepath.Join(root, filepath.FromSlash(weekPath(mondayOf(now).AddDate(0, 0, -7))))
+	os.MkdirAll(last, 0700)
+	os.Remove(path)
+	notesCall(t, a, "weekly", "off", true)
+	notesCall(t, a, "weekly", "on", true)
+	if text = readMD(t, path); !strings.Contains(text, "- Later") {
+		t.Fatal(text)
+	}
+	os.Remove(last)
+	notesCall(t, a, "status", "", true)
+	if _, err := os.Stat(last); !os.IsNotExist(err) {
+		t.Fatal("wrote a week from before the switch")
+	}
+	// Another folder needs its own choice.
+	other := t.TempDir()
+	notesCall(t, a, "link", other, true)
+	if got := notesCall(t, a, "status", "", true); strings.Contains(got, `"weekly"`) {
+		t.Fatal(got)
+	}
+	if _, err := os.Stat(filepath.Join(other, "Pixel/Weekly")); !os.IsNotExist(err) {
+		t.Fatal("one folder's week reached another")
+	}
 	notesCall(t, a, "weekly", "off", true)
 	if got := notesCall(t, a, "status", "", true); strings.Contains(got, "weekly") {
 		t.Fatal(got)
+	}
+}
+
+func TestWeekSwitchedOffAndOnKeepsWhatItSaid(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	os.MkdirAll(filepath.Join(root, "Pixel/Weekly"), 0700)
+	last := mondayOf(noon("2026-12-27"))
+	days := map[string]weekDay{"2026-12-27": {Done: []string{"Read", "- odd one"}}}
+	text := weekText(last, "2026-12-28", days, map[string]int{"2026-12-27": 25})
+	file := filepath.Join(root, filepath.FromSlash(weekPath(last)))
+	writeMD(t, file, "Mine\n"+blockStart+sealWeek(text)+blockEnd)
+	l := noteLink{Folder: root, Daily: "YYYY-MM-DD"}
+	l.startWeeks(markdownFolder(root), noon("2026-12-28"))
+	if l.WeeksFrom != "2026-12-21" || weekText(last, "2026-12-28", l.Days, map[string]int{"2026-12-27": 25}) != text {
+		t.Fatal(l.WeeksFrom, l.Days)
+	}
+	writeMD(t, file, "Mine\n"+blockStart+strings.Replace(sealWeek(text), "Read", "Changed", 1)+blockEnd)
+	l = noteLink{Folder: root, Daily: "YYYY-MM-DD"}
+	l.startWeeks(markdownFolder(root), noon("2026-12-28"))
+	if l.WeeksFrom != "2026-12-28" || len(l.Days) != 0 {
+		t.Fatal(l.WeeksFrom, l.Days)
 	}
 }
 

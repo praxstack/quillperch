@@ -30,6 +30,7 @@ type noteLink struct {
 	Copies                       map[string]bool     `json:",omitempty"`
 	Writes                       map[string]string   `json:",omitempty"` // own notes being replaced, with their next digest
 	Weekly                       bool                `json:",omitempty"`
+	WeeksFrom                    string              `json:",omitempty"` // the Monday before which weekly notes are left alone
 	Days                         map[string]weekDay  `json:",omitempty"`
 	Weeks                        map[string]string   `json:",omitempty"`
 }
@@ -146,7 +147,7 @@ func noteWarning(intoDaily, swap bool) string {
 		warnings = append(warnings, "You could lose changes if another app saves your daily note at the same moment.")
 	}
 	if !swap {
-		warnings = append(warnings, "You could lose changes if another app saves your inbox at the same moment.")
+		warnings = append(warnings, "You could lose changes if another app saves your inbox or another note of the desk at the same moment.")
 	}
 	return strings.Join(warnings, " ")
 }
@@ -200,10 +201,11 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 		if q.Path != "on" && q.Path != "off" {
 			return nil, errors.New("Choose on or off.")
 		}
-		if link.Weekly = q.Path == "on"; link.Weekly {
-			link.startWeek(markdownFolder(link.Folder), deskNow())
-		} else {
-			link.Days = nil
+		if q.Path == "off" {
+			link.Weekly, link.WeeksFrom, link.Days, link.Weeks = false, "", nil, nil
+		} else if !link.Weekly {
+			link.Weekly = true
+			link.startWeeks(markdownFolder(link.Folder), deskNow())
 		}
 	case "pin", "unpin":
 		if link.Folder == "" {
@@ -436,10 +438,8 @@ func recordedDir(dir string) error {
 }
 
 func (l noteLink) changeFolder(folder string) noteLink {
+	// The weekly note is a choice for one folder, and so are the words in it.
 	next := noteLink{Folder: folder}
-	if folder != "" {
-		next.Weekly, next.Days = l.Weekly, l.Days
-	}
 	for name, dismissed := range l.Copies {
 		next.notice(l.copyPath(name), dismissed)
 	}
