@@ -82,11 +82,15 @@ def build(destination):
         newline="\n",
     )
     tile.chmod(0o700)
-    files = sorted(p for p in destination.rglob("*") if p.is_file())
-    with (destination / "SHA256SUMS").open("x") as output:
-        for path in files:
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            output.write(f"{digest}  {path.relative_to(destination)}\n")
+    names = sorted(
+        p.relative_to(destination).as_posix()
+        for p in destination.rglob("*")
+        if p.is_file()
+    )
+    with (destination / "SHA256SUMS").open("x", newline="\n") as output:
+        for name in names:
+            digest = hashlib.sha256((destination / name).read_bytes()).hexdigest()
+            output.write(f"{digest}  {name}\n")
 
 
 if __name__ == "__main__":

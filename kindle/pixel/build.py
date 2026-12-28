@@ -71,6 +71,8 @@ def build(output, library=None, target=None):
                 info = archive.gettarinfo(str(reader / name), name)
                 info.uid = info.gid = info.mtime = 0
                 info.uname = info.gname = ""
+                # Windows keeps no such mode, and the Kindle needs it to start them.
+                info.mode = entries[name][0] & 0o777 if name in entries else 0o644
                 with (reader / name).open("rb") as source_file:
                     archive.addfile(info, source_file)
         source = library.read_bytes() if library else export()
