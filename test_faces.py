@@ -25,7 +25,7 @@ def first_run(page):
         "document.activeElement === el('rows').querySelector('button')"
     )
     page.tap("#theme")
-    assert page.locator("#choices [aria-pressed=false]").count() == 6
+    assert page.locator("#choices [aria-pressed=false]").count() == 9
     page.tap("#panel > button")
     for index in (2, 3, 1):
         page.tap("#faces")
