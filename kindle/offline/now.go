@@ -219,6 +219,23 @@ func (l syncLink) rememberChoices(state json.RawMessage) fields {
 	return choices
 }
 
+// Older links kept only ordinary choices. Fill gaps from an agreed desk
+// without replacing a choice already remembered on a newer link.
+func (l *syncLink) recoverChoices(agreed json.RawMessage) bool {
+	if l.Last == nil {
+		l.Last = l.rememberChoices(agreed)
+		return true
+	}
+	changed := false
+	for key, value := range l.rememberChoices(agreed) {
+		if strings.HasSuffix(key, ".more") && l.Last[key] == nil {
+			l.Last[key] = value
+			changed = true
+		}
+	}
+	return changed
+}
+
 func hasExtensions(state json.RawMessage) bool {
 	var m fields
 	deskDecode(state, &m)

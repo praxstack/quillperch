@@ -6,11 +6,103 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestOldLinkLook(t *testing.T) {
+	const features = "captures,pins,cardSources,step0,step1,step2,step3,restartDay,nowIndex,keepGoing,view.now,theme.shelf,theme.type,slot,dial,digits,hide,pet.fox,pet.bear,pet.penguin,pet.frog,agendaMore"
+	for _, role := range []string{"hub", "reader"} {
+		for _, theme := range []string{"shelf", "type"} {
+			t.Run(role+"/"+theme, func(t *testing.T) {
+				p := &syncPair{t: t, macDir: filepath.Join(privateRoot(t), "mac"), rDir: filepath.Join(privateRoot(t), "reader")}
+				p.macPeer, p.readerPeer = pairFixture(t)
+				open := func(initial []byte, header string) {
+					p.mac, p.reader = openDesk(t, p.macDir, initial), openDesk(t, p.rDir, initial)
+					h := newHub(p.mac, p.macPeer, &syncStatus{a: p.mac, state: "away"})
+					p.hub = h
+					p.startTwin()
+					server := h.server()
+					if role == "hub" {
+						server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+							r.Header.Set(featuresHeader, header)
+							h.ServeHTTP(w, r)
+						})
+					}
+					tr := &http.Transport{DialContext: pipeDial(t, server), TLSClientConfig: p.readerPeer.config.Clone()}
+					t.Cleanup(tr.CloseIdleConnections)
+					p.twin.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+						resp, err := tr.RoundTrip(r)
+						if err == nil && role == "reader" {
+							resp.Header.Set(featuresHeader, header)
+						}
+						return resp, err
+					})
+				}
+				open(newDesk(mergeDay), announced)
+				edit(t, p.mac, set("theme", "quiet"))
+				p.meet()
+				edit(t, p.mac, set("theme", theme))
+				agreed := p.meet()
+				m := parts(t, agreed.State)
+				// 31da4dd kept only ordinary choices. Keep the actual save
+				// marks and IDs. Only the hub stored Sent and Seen.
+				for _, s := range []*syncState{p.hub.s, p.twin.s} {
+					s.remember()
+					link := s.file.Link
+					link.Last = fields{"theme": encoded("quiet"), "pet": m["pet"]}
+					if err := replaceFile(s.path("sync.json"), encoded(syncFile{Version: 1, Link: link})); err != nil {
+						t.Fatal(err)
+					}
+				}
+				open(nil, features)
+				holder, older := p.mac, p.reader
+				if role == "reader" {
+					holder, older = older, holder
+				}
+				edit(t, holder, set("theme", "blueprint"), setTask(0, "Shared", "2024-01-01"))
+				p.rounds(2)
+				expect(t, stateOf(t, holder), map[string]string{"theme": `"blueprint"`})
+				expect(t, stateOf(t, older), map[string]string{"theme": string(encoded(theme)), "tasks": `["Shared","","",""]`})
+			})
+		}
+	}
+}
+
+func TestOldLinkEvidence(t *testing.T) {
+	_, reader := pairFixture(t)
+	desk := func(theme string) deskCopy {
+		return shared(deskWith(t, newDesk(mergeDay), set("theme", theme)))
+	}
+	for _, tc := range []struct{ base, saved, logged, more, want string }{
+		{"shelf", "shelf", "type", "", "shelf"}, // only the saved desk agrees
+		{"type", "shelf", "type", "", "type"},   // only the log agrees
+		{"shelf", "type", "type", "", "quiet"},  // both are unsent
+		{"month", "month", "month", "", "quiet"},
+		{"shelf", "shelf", "shelf", "type", "type"},
+	} {
+		a := openDesk(t, filepath.Join(privateRoot(t), "desk"), newDesk(mergeDay))
+		edit(t, a, set("theme", tc.saved))
+		link := syncLink{Peer: fingerprint(reader.pinned), N: 1, Base: desk(tc.base).ID, Last: fields{"theme": encoded("quiet")}}
+		if tc.more != "" {
+			link.Last["theme.more"] = encoded(tc.more)
+		}
+		for name, data := range map[string]any{"sync.json": syncFile{Version: 1, Link: link}, "edited.json": editLog{Desk: desk(tc.logged)}} {
+			if err := replaceFile(filepath.Join(a.dir, name), encoded(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c := newTwin(a, reader, &syncStatus{a: a})
+		var h withheld
+		h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
+		if !deskEnum(parts(t, h.outgoing(desk("blueprint").State))["theme"], tc.want) {
+			t.Errorf("wrong fallback for %+v", tc)
+		}
+	}
+}
 
 func TestNowSteps(t *testing.T) {
 	base := deskWith(t, newDesk(mergeDay), set("view", "now"), set("nowIndex", 1))

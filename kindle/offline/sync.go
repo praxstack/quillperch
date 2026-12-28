@@ -787,6 +787,19 @@ type twin struct {
 
 func newTwin(a *app, p *peer, status *syncStatus) *twin {
 	c := &twin{capture: a.captureScreen, sync: asking{a: a}, a: a, peer: p, s: openSync(a, p), status: status, absent: map[string]time.Time{}, wake: make(chan struct{}, 1)}
+	// The reader kept only the agreed ID. Recover before the next edit
+	// can replace either copy, and never trust an unsent edit as the base.
+	if link := &c.s.file.Link; link.met() {
+		agreed := c.s.log.Desk
+		if agreed.ID != link.Base {
+			if r, err := a.current(); err == nil {
+				agreed = shared(r.State)
+			}
+		}
+		if agreed.ID == link.Base && link.recoverChoices(agreed.State) {
+			_ = c.s.save(c.s.file)
+		}
+	}
 	c.now = func() int64 { return time.Now().UnixMilli() }
 	c.shown = a.onScreen
 	started := time.Now()

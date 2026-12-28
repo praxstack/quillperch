@@ -231,6 +231,48 @@ test("10. manual sync supersedes panel status", () => {
   assert.match(c.el("peerTold").textContent,/^Synced/);
 });
 
+function refusedCopy() {
+  const c = desk();
+  c.readerDesk = {};
+  c.clearSources = () => {};
+  run(c, web+"delivery.js");
+  c.version = "2";
+  c.savedRevision = c.deskDelivery((route,token,action,done) => c.reply = done, "token", () => c.version);
+  c.summary = c.el("delivery").children[2];
+  c.refusal = {mode:"manual",backup:true,pending:"2",confirmed:"",refused:true};
+  c.reply(200,c.refusal);
+  assert.match(c.summary.textContent,/Saved here .*could not read this backup.*choose an older look here/);
+  return c;
+}
+
+test("a saved older look replaces the cached refusal with pending guidance", () => {
+  const c = refusedCopy();
+  c.version = "3";
+  c.savedRevision("3");
+  assert.match(c.summary.textContent,/Backup pending .*Revision 3.*Tap Sync now/);
+  c.el("connect").onclick();
+  c.reply(200,{mode:"manual",backup:true,pending:"",confirmed:"3"});
+  assert.equal(c.summary.textContent,"Mac copy verified · Revision 3");
+});
+
+test("a late status for an older backup cannot label the current edit", () => {
+  const c = refusedCopy();
+  c.el("connect").onclick();
+  c.version = "3";
+  c.savedRevision("3");
+  c.reply(200,c.refusal);
+  assert.match(c.summary.textContent,/Backup pending .*Revision 3/);
+});
+
+test("a rebase that needs no further save retires the refusal", () => {
+  const c = refusedCopy();
+  Object.assign(c,{sending:{before:"{}",ops:[]},queue:[],token:"token",say(){},pump(){},
+    rebaseEdits:()=>[],send:(route,token,body,done)=>done(200,{state:c.state,revision:"3",sequence:"2"})});
+  run(c,web+"offline.js","function rebase()", "function transmit()");
+  c.rebase();
+  assert.match(c.summary.textContent,/Backup pending .*Revision 3/);
+});
+
 function openPlan(c, requests) {
   Object.assign(c, {
     blockedSave: false, location: {hash:"#grant"}, history: {replaceState() {}},

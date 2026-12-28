@@ -165,6 +165,8 @@ func localEndpoint(address string) bool {
 	return err == nil && ep.Port() != 0 && ep.Addr().Is4() && (ep.Addr().IsPrivate() || ep.Addr().IsLoopback())
 }
 
+var dialReceiver = (&net.Dialer{}).DialContext
+
 func (p *peer) request(ctx context.Context, address, path string, body []byte) ([]byte, error) {
 	if !p.active() || !localEndpoint(address) {
 		return nil, errPeer
@@ -195,7 +197,7 @@ func (p *peer) request(ctx context.Context, address, path string, body []byte) (
 	}
 	t := &http.Transport{TLSClientConfig: p.config.Clone(), DisableCompression: true, DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, network, ignored string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "tcp4", address)
+			return dialReceiver(ctx, "tcp4", address)
 		}}
 	client := http.Client{Transport: t, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)

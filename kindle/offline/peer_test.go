@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -79,6 +80,47 @@ func serveFixture(t *testing.T, s *http.Server, address string) (string, func())
 	t.Cleanup(closeServer)
 	return ln.Addr().String(), closeServer
 }
+
+// Run the paired TLS server without binding a port.
+type peerPipe struct {
+	in   chan net.Conn
+	done chan struct{}
+}
+
+func (p *peerPipe) Addr() net.Addr { return &net.TCPAddr{} }
+func (p *peerPipe) Close() error   { close(p.done); return nil }
+func (p *peerPipe) Accept() (net.Conn, error) {
+	select {
+	case c := <-p.in:
+		return c, nil
+	case <-p.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func pipeDial(t *testing.T, server *http.Server) func(context.Context, string, string) (net.Conn, error) {
+	p := &peerPipe{make(chan net.Conn), make(chan struct{})}
+	done := make(chan error, 1)
+	go func() { done <- server.ServeTLS(p, "", "") }()
+	t.Cleanup(func() {
+		server.Close()
+		if err := <-done; err != http.ErrServerClosed {
+			t.Error(err)
+		}
+	})
+	return func(ctx context.Context, _, _ string) (net.Conn, error) {
+		client, server := net.Pipe()
+		select {
+		case p.in <- server:
+			return client, nil
+		case <-ctx.Done():
+			client.Close()
+			server.Close()
+			return nil, ctx.Err()
+		}
+	}
+}
+
 func freshRevision(t *testing.T) record {
 	db, err := store.Create(filepath.Join(privateRoot(t), "desk"), newDesk(time.Now()))
 	if err != nil {
@@ -299,51 +341,154 @@ func waitPass(t *testing.T, d *delivery) linkStatus {
 	return linkStatus{}
 }
 
-// An older Mac cannot read a desk with a newer look. Say so, and send the
-// next edit that it can read.
-func TestRefusedBackupIsNamed(t *testing.T) {
+// Use the normal receiver and the theme check from 31da4dd. A retry
+// can also meet an upgraded receiver or a temporary service failure.
+func oldBackup(t *testing.T, reply func() int) (*app, *delivery, string) {
+	t.Helper()
 	mac, client := pairFixture(t)
 	root := privateRoot(t)
 	dest := filepath.Join(root, "archive")
-	if os.Mkdir(dest, 0700) != nil {
-		t.Fatal("archive")
+	if err := os.Mkdir(dest, 0700); err != nil {
+		t.Fatal(err)
 	}
-	db, e := store.Create(filepath.Join(root, "desk"), newDesk(time.Now()))
-	if e != nil {
-		t.Fatal(e)
-	}
-	a := newApp(db)
-	if submit(a, example(1, 1, "owl")).Code != 200 {
-		t.Fatal("edit")
-	}
-	var old atomic.Bool
-	old.Store(true)
+	a := openDesk(t, filepath.Join(root, "desk"), newDesk(time.Now()))
+	edit(t, a, set("theme", "blueprint"), set("pet", "owl"))
 	s := &receiver{peer: mac, backups: dest}
 	server := s.server()
 	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if old.Load() && r.Method == "PUT" {
-			w.WriteHeader(422)
-			return
+		if r.Method == "PUT" {
+			data, err := io.ReadAll(r.Body)
+			p, raw, check := inspectBytes(data)
+			var m fields
+			if err != nil || check != nil || p.Legacy || !deskDecode(raw, &m) {
+				t.Error("invalid backup")
+				w.WriteHeader(400)
+				return
+			}
+			switch reply() {
+			case 503:
+				w.WriteHeader(503)
+				return
+			case 0:
+				if !deskEnum(m["theme"], "pixel", "quiet", "press", "clean", "auto", "shelf", "type") {
+					w.WriteHeader(422)
+					return
+				}
+			}
+			r.Body = io.NopCloser(bytes.NewReader(data))
 		}
 		s.ServeHTTP(w, r)
 	})
-	addr, _ := serveFixture(t, server, "127.0.0.1:0")
+	before := dialReceiver
+	dialReceiver = pipeDial(t, server)
+	t.Cleanup(func() { dialReceiver = before })
 	file := filepath.Join(root, "candidate")
-	if exclusive(file, []byte(addr)) != nil {
+	if exclusive(file, []byte("127.0.0.1:1")) != nil {
 		t.Fatal("candidate")
 	}
-	d := newDelivery(client, file, db)
-	defer d.stop()
-	for _, action := range []string{"enable-backups", "manual", "sync"} {
-		deliveryCall(t, d, action)
-	}
-	if got := waitPass(t, d); !got.Refused || got.Conflict || got.Confirmed != "" {
-		t.Fatalf("refusal hidden: %+v", got)
-	}
-	old.Store(false)
+	d := newDelivery(client, file, a.db)
+	t.Cleanup(d.stop)
+	deliveryCall(t, d, "enable-backups")
+	deliveryCall(t, d, "manual")
+	return a, d, dest
+}
+
+func backupPass(t *testing.T, d *delivery) linkStatus {
+	t.Helper()
 	deliveryCall(t, d, "sync")
-	if got := waitPass(t, d); got.Refused || got.Confirmed == "" {
-		t.Fatalf("still refused: %+v", got)
+	waitPass(t, d)
+	return deliveryCall(t, d, "status")
+}
+
+func TestRefusedBackupIsNamed(t *testing.T) {
+	a, d, dest := oldBackup(t, func() int { return 0 })
+	before := a.db.View()
+	if got := backupPass(t, d); !got.Refused || got.Pending != "2" || got.Conflict || got.Confirmed != "" {
+		t.Fatal("missing refusal for revision 2")
+	}
+	if files, err := os.ReadDir(dest); err != nil || len(files) != 0 || !bytes.Equal(a.db.View().Payload, before.Payload) {
+		t.Fatal("refused desk was changed or archived")
+	}
+	expect(t, stateOf(t, a), map[string]string{"theme": `"blueprint"`, "pet": `"owl"`})
+	edit(t, a, set("theme", "shelf"))
+	if got := deliveryCall(t, d, "status"); got.Refused || got.Pending != "3" {
+		t.Error("revision 3 still marked refused")
+	}
+	if got := backupPass(t, d); got.Refused || got.Confirmed != "3" || got.Pending != "" {
+		t.Fatal("older look did not get through")
+	}
+	r, _ := a.current()
+	_, raw, err := inspectDesk(filepath.Join(dest, r.LineageID+"-3.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, raw, map[string]string{"theme": `"shelf"`, "pet": `"owl"`})
+}
+
+func TestRefusedBackupRetry(t *testing.T) {
+	var status atomic.Int32
+	_, d, _ := oldBackup(t, func() int { return int(status.Load()) })
+	if !backupPass(t, d).Refused {
+		t.Fatal("missing refusal")
+	}
+	status.Store(503)
+	if !backupPass(t, d).Refused {
+		t.Error("transport failure erased the refusal")
+	}
+	status.Store(200)
+	if got := backupPass(t, d); got.Refused || got.Confirmed != "2" {
+		t.Fatal("successful retry still marked refused")
+	}
+}
+
+func TestRefusedBackupLate(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	a, d, _ := oldBackup(t, func() int {
+		close(started)
+		<-release
+		return 0
+	})
+	deliveryCall(t, d, "sync")
+	select {
+	case <-started:
+		edit(t, a, set("theme", "type"))
+		close(release)
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("backup never started")
+	}
+	waitPass(t, d)
+	if got := deliveryCall(t, d, "status"); got.Refused || got.Pending != "3" {
+		t.Fatal("late refusal for 2 marked 3")
+	}
+}
+
+func TestRefusedBackupRestart(t *testing.T) {
+	a, d, _ := oldBackup(t, func() int { return 0 })
+	if !backupPass(t, d).Refused {
+		t.Fatal("missing refusal")
+	}
+	d.stop()
+	reopened := openDesk(t, a.dir, nil)
+	next := newDelivery(d.client, d.endpointFile, reopened.db)
+	defer next.stop()
+	if got := deliveryCall(t, next, "enable-backups"); got.Refused || got.Pending != "2" {
+		t.Fatal("restart carried a refusal without a new attempt")
+	}
+}
+
+func TestRefusedBackupLineage(t *testing.T) {
+	_, d, _ := oldBackup(t, func() int { return 0 })
+	if !backupPass(t, d).Refused {
+		t.Fatal("missing refusal")
+	}
+	other := openDesk(t, filepath.Join(privateRoot(t), "other"), newDesk(time.Now()))
+	edit(t, other, set("theme", "shelf"))
+	d.mu.Lock()
+	d.db = other.db
+	d.mu.Unlock()
+	if got := deliveryCall(t, d, "status"); got.Refused || got.Pending != "2" {
+		t.Fatal("refusal followed a revision into another lineage")
 	}
 }
 

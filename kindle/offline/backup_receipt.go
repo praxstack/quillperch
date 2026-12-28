@@ -59,9 +59,16 @@ func (p *peer) stageReceipt(ack acknowledgement) string {
 	return f.Name()
 }
 
+func (d *delivery) pending(r record) {
+	d.state.Pending = decimal(r.Revision)
+	d.state.Refused = d.refusedLineage == r.LineageID && d.refusedRevision == r.Revision
+}
+
 func (d *delivery) refreshPending(loadReceipt bool) {
 	d.state.Pending = ""
+	d.state.Refused = false
 	if !d.state.Backup {
+		d.refusedLineage, d.refusedRevision = "", 0
 		d.state.Confirmed = ""
 		d.confirmation = acknowledgement{}
 		return
@@ -82,6 +89,8 @@ func (d *delivery) refreshPending(loadReceipt bool) {
 	}
 	d.state.Confirmed = d.confirmation.Revision
 	if revision != d.state.Confirmed {
-		d.state.Pending = revision
+		d.pending(current)
+	} else {
+		d.refusedLineage, d.refusedRevision = "", 0
 	}
 }

@@ -467,8 +467,8 @@ func (s *syncState) exchange(q syncRequest) (answer, error) {
 	}
 	hide, whole := withhold(q.reads, own.State, timerPart(base.State), timerPart(theirs.State)), own.ID
 	hide.hideAwake = !q.awakeOK
-	if link.Last == nil && base.State != nil {
-		link.Last = link.rememberChoices(base.State)
+	if base.State != nil && (link.Last == nil || q.knows != announced) {
+		link.recoverChoices(base.State)
 	}
 	hide.limit(q.knows, link.Last)
 	own = shared(hide.outgoing(own.State))

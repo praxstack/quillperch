@@ -468,6 +468,7 @@
     send("refresh", token, "", function (code, view) {
       if (code !== 200 || !view || !view.state) { unsent(code); return; }
       version = view.revision;
+      if (savedRevision) savedRevision(version);
       sequence = view.sequence;
       stale = true;
       sending.moved = (sending.moved || 0) + 1;
