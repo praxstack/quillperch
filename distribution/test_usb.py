@@ -31,7 +31,7 @@ class USB(unittest.TestCase):
         for source, line in (
             ("kindle/offline/main.go", 'const buildVersion = "0.28.2"'),
             ("kindle/pixel/main.go", 'const version = "0.28.2"'),
-            ("mac/build.py", '"CFBundleVersion": "36"'),
+            ("mac/build.py", '"CFBundleVersion": "37"'),
             ("mac/build.py", '"CFBundleShortVersionString": "0.28.2"'),
         ):
             with self.subTest(source=source):
