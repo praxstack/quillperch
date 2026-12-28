@@ -37,9 +37,12 @@ docs/BROWSER.md
 docs/DESIGN.md
 docs/gallery/README.md
 docs/gallery/auto.png
+docs/gallery/blueprint.png
+docs/gallery/botanical.png
 docs/gallery/clean.png
 docs/gallery/landscape.png
 docs/gallery/mac.png
+docs/gallery/month.png
 docs/gallery/now.png
 docs/gallery/pixel.png
 docs/gallery/press.png
