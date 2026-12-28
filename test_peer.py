@@ -201,6 +201,11 @@ def unsaved(page):
 
 def saves_while_syncing(page):
     """A save that starts or fails during the exchange is no success either."""
+    # Sync now is only offered once the panel knows about the other device.
+    page.route("**/v2/peer", lambda route: route.fulfill(json={"peer": "away"}))
+    page.evaluate("page('home');el('peerSync').click()")
+    expect(page.locator("#peerNow")).to_be_visible()
+    page.unroute("**/v2/peer")
     # Answer the earlier panel request last.
     late = []
     page.route("**/v2/peer", late.append)
