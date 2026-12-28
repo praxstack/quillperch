@@ -179,6 +179,8 @@ kindle/offline/peer.go
 kindle/offline/peer_test.go
 kindle/offline/pins.go
 kindle/offline/power_test.go
+kindle/offline/race_off_test.go
+kindle/offline/race_on_test.go
 kindle/offline/receiver.go
 kindle/offline/recovery.go
 kindle/offline/recovery_repair_test.go

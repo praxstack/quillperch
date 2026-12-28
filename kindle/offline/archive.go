@@ -32,8 +32,8 @@ const archiveFeature = "archived"
 
 // The desk is trimmed once it passes the first size, down to the second. This
 // year and the one before always stay.
-const archiveAbove = 3 << 20
-const archiveBelow = 2 << 20
+var archiveAbove = 3 << 20
+var archiveBelow = 2 << 20
 
 // A year of full notes in any script is under 5 MB.
 const maxYear = 16 << 20

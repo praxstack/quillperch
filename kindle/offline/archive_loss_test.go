@@ -147,7 +147,7 @@ func TestABackupHoldsADayOnce(t *testing.T) {
 
 // The trim can come between the two looks that a round takes at the desk.
 func TestATrimDuringARoundIsNotSentToAnOlderDevice(t *testing.T) {
-	raw := bigDesk(7)
+	raw := agedDesk(t)
 	p := newSyncPair(t, raw, raw)
 	defer func() { p.stopHub() }()
 	p.meet()
@@ -249,7 +249,7 @@ func TestMeetingTheOtherDeviceStartsAPass(t *testing.T) {
 // Two devices that were apart for years add their minutes up before a year
 // moves. In the year files only the larger number would stay.
 func TestMinutesEarnedApartAddUpBeforeTheyMove(t *testing.T) {
-	raw := bigDesk(7)
+	raw := agedDesk(t)
 	p := newSyncPair(t, raw, raw)
 	defer func() { p.stopHub() }()
 	p.linked()
@@ -359,7 +359,7 @@ func TestBothAddToAnOldNoteAndAnAnswerIsLost(t *testing.T) {
 
 // One side let a year go while the other edited it.
 func TestAnEditMeetsAYearThatMoved(t *testing.T) {
-	raw := bigDesk(7)
+	raw := agedDesk(t)
 	day := fmt.Sprint(time.Now().UTC().Year()-6, "-05-06")
 	for _, words := range []string{"No", ""} {
 		p := newSyncPair(t, raw, raw)

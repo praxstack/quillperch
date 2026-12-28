@@ -142,7 +142,7 @@ def main(work, package):
     for args in [
         ("mod", "verify"),
         ("vet", "./..."),
-        ("test", "-count=1", "-race", "-timeout=25m", "./..."),
+        ("test", "-count=1", "-race", "-timeout=40m", "./..."),
     ]:
         run("go", *args, cwd=suite / "kindle")
     run(sys.executable, "-m", "unittest", "discover")

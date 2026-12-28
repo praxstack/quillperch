@@ -12,7 +12,7 @@ import (
 
 // A device that joins later, or lost a file, gets the years the other one has.
 func TestOldYearsReachTheOtherDevice(t *testing.T) {
-	raw := bigDesk(7)
+	raw := agedDesk(t)
 	for name, first := range map[string]func(*syncPair) (*app, *app){
 		"from the computer": func(p *syncPair) (*app, *app) { return p.mac, p.reader },
 		"from the Kindle":   func(p *syncPair) (*app, *app) { return p.reader, p.mac },

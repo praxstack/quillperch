@@ -17,18 +17,39 @@ import (
 )
 
 // bigDesk is a desk of today with full notes for every day of some years.
-func bigDesk(years int) []byte {
+func bigDesk(years int) []byte { return deskOf(years, 210) }
+
+func deskOf(years, words int) []byte {
 	var s fields
 	deskDecode(newDesk(time.Now()), &s)
 	notes, minutes := map[string]string{}, map[string]int{}
 	end := time.Now().UTC()
 	for d := end.AddDate(-years, 0, 0); d.Before(end); d = d.AddDate(0, 0, 1) {
 		day := d.Format(time.DateOnly)
-		notes[day] = day + strings.Repeat(" review", 210)
+		notes[day] = day + strings.Repeat(" review", words)
 		minutes[day] = d.YearDay()
 	}
 	s["journal"], s["history"] = encoded(notes), encoded(minutes)
 	return encoded(s)
+}
+
+// agedDesk is large enough to be trimmed. Reading 4 MB is about twenty times
+// slower with the race detector, so a sync takes longer than a device waits for
+// its answer. With it the desk and both sizes are a sixteenth. Every other run
+// uses the real ones.
+func agedDesk(t *testing.T) []byte {
+	t.Helper()
+	if !raceDetector {
+		return bigDesk(7)
+	}
+	above, below := archiveAbove, archiveBelow
+	archiveAbove, archiveBelow = above/16, below/16
+	t.Cleanup(func() { archiveAbove, archiveBelow = above, below })
+	raw := deskOf(7, 7)
+	if len(raw) <= archiveAbove {
+		t.Fatal("this desk was meant to be trimmed", len(raw))
+	}
+	return raw
 }
 
 func pastDays(raw json.RawMessage) oldYears {
@@ -219,7 +240,7 @@ func (p *syncPair) linked() {
 }
 
 func TestOldYearsLeaveBothDesks(t *testing.T) {
-	raw := bigDesk(7)
+	raw := agedDesk(t)
 	p := newSyncPair(t, raw, newDesk(time.Now()))
 	defer func() { p.stopHub() }()
 	p.linked()
@@ -244,7 +265,7 @@ func TestOldYearsLeaveBothDesks(t *testing.T) {
 }
 
 func TestBothDesksArchiveApart(t *testing.T) {
-	raw := bigDesk(7)
+	raw := agedDesk(t)
 	p := newSyncPair(t, raw, raw)
 	defer func() { p.stopHub() }()
 	p.meet()
@@ -391,7 +412,7 @@ func (p *syncPair) olderHub() {
 
 // An older version would take the missing years for its own to put back.
 func TestAnOlderDeviceNeverSeesATrimmedDesk(t *testing.T) {
-	raw := bigDesk(7)
+	raw := agedDesk(t)
 	p := newSyncPair(t, raw, newDesk(time.Now()))
 	defer func() { p.stopHub() }()
 	p.linked()
