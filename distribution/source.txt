@@ -124,6 +124,11 @@ kindle/offline/note_replace_darwin_test.go
 kindle/offline/note_replace_other.go
 kindle/offline/note_review_test.go
 kindle/offline/note_state.go
+kindle/offline/own_notes.go
+kindle/offline/weekly.go
+kindle/offline/weekly_test.go
+kindle/offline/highlights.go
+kindle/offline/highlights_test.go
 kindle/offline/notes.go
 kindle/offline/notes_test.go
 kindle/offline/now.go

@@ -168,6 +168,9 @@ func (c *connector) inspectNotes() (map[string]any, error) {
 		return nil, nil
 	}
 	status := map[string]any{"linked": true, "folder": link.Folder}
+	if link.Weekly {
+		status["weekly"] = true
+	}
 	if _, _, err := link.checkPaths(markdownFolder(link.Folder), deskNow()); err != nil {
 		status["problem"] = true
 	}

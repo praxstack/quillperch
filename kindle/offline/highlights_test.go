@@ -1,0 +1,199 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func clip(title, line, text string) string {
+	return title + "\r\n- " + line + "\r\n\r\n" + text + "\r\n==========\r\n"
+}
+
+// Made-up books and words, in the shape the Kindle writes.
+var clips = "\ufeff" + clip("Made Up Optics (Writer, Ann)", "Your Highlight on page 5 | Location 100-101 | Added on Monday, December 21, 2026 9:00:00 AM", "Light bends when it") +
+	"\ufeff" + clip("Made Up Optics (Writer, Ann)", "Your Highlight on page 5 | Location 100-103 | Added on Monday, December 21, 2026 9:00:09 AM", "Light bends when it enters glass at an angle.") +
+	clip("Made Up Optics (Writer, Ann)", "Your Note on page 5 | Location 103 | Added on Monday, December 21, 2026 9:01:00 AM", "Why does light bend?") +
+	clip("Made Up Optics (Writer, Ann)", "Your Bookmark on page 9 | Location 180 | Added on Monday, December 21, 2026 9:02:00 AM", "") +
+	clip("Erfundenes Buch: Teil 1/2", "Ihre Markierung auf Seite 12-13 | Hinzugefügt am Montag, 21. Dezember 2026 09:03:00", "Ein Satz mit genug Wörtern zum Lernen.") +
+	clip("虚构的书", "您在位置 #1024-31的标注 | 添加于 2026年12月21日星期一 上午9:04:00", "一句话") +
+	clip("Made Up Optics (Writer, Ann)", "Your Highlight on page 40 | Location 900-901 | Added on Monday, December 21, 2026 9:05:00 AM", " <You have reached the clipping limit for this item>") +
+	"Unfinished (Entry)\r\n- Your Highlight on page 1 | Location 1-2 | Added on"
+
+func TestReadClippings(t *testing.T) {
+	rows := readClippings(clips)
+	if len(rows) != 3 {
+		t.Fatalf("%+v", rows)
+	}
+	for i, want := range []highlight{
+		{Title: "Made Up Optics (Writer, Ann)", Text: "Light bends when it enters glass at an angle.", Note: "Why does light bend?", Place: "Locations 100 to 103"},
+		{Title: "Erfundenes Buch: Teil 1/2", Text: "Ein Satz mit genug Wörtern zum Lernen.", Place: "Pages 12 to 13"},
+		{Title: "虚构的书", Text: "一句话", Place: "Locations 1024 to 1031"},
+	} {
+		got := rows[i]
+		if got.Title != want.Title || got.Text != want.Text || got.Note != want.Note || got.Place != want.Place || len(got.ID) != 32 {
+			t.Errorf("%+v", got)
+		}
+	}
+	whole := clips[:strings.Index(clips, "Unfinished")]
+	if again := readClippings(whole + whole); len(again) != 3 {
+		t.Fatal("the same marks twice", len(again))
+	}
+	for _, broken := range []string{"", "==========", "\n==========\n==========\n", "one line\n==========\n", strings.Repeat("- \n", 50)} {
+		if len(readClippings(broken)) != 0 {
+			t.Fatal(broken)
+		}
+	}
+}
+
+func TestBookFile(t *testing.T) {
+	for title, want := range map[string]string{
+		"Erfundenes Buch: Teil 1/2": "Erfundenes Buch Teil 1 2",
+		"../../.hidden":             "hidden",
+		"虚构的书":                      "虚构的书",
+	} {
+		if got := bookFile(title); got != "Pixel/Highlights/"+want+".md" || !markdownName(got) {
+			t.Error(title, got)
+		}
+	}
+	for _, title := range []string{"???", strings.Repeat("Long 书 ", 80), "Mine (other copy)"} {
+		if got := bookFile(title); !markdownName(got) || len(filepath.Base(got)) > 200 {
+			t.Error(title, got)
+		}
+	}
+	if bookFile(strings.Repeat("a", 300)) == bookFile(strings.Repeat("a", 301)) {
+		t.Error("two long titles share a note")
+	}
+}
+
+func TestHighlightsToNotesAndCards(t *testing.T) {
+	a, _ := fixtureConnect(t)
+	root := t.TempDir()
+	if a.takeHighlights("9-9", []byte(clips)) == nil {
+		t.Fatal("taken while off")
+	}
+	if v := connectCall(t, a, connectRequest{ID: "highlights", Action: "check"}); v.Status != "off" || v.Enabled {
+		t.Fatal(v)
+	}
+	connectCall(t, a, connectRequest{ID: "notes", Action: "add", Folder: root})
+	if v := connectCall(t, a, connectRequest{ID: "highlights", Action: "add"}); v.Status != "connected" || !strings.Contains(v.Notice, "Open the desk") {
+		t.Fatal(v)
+	}
+	if err := a.takeHighlights("9-9", []byte(clips)); err != nil {
+		t.Fatal(err)
+	}
+	v := connectCall(t, a, connectRequest{ID: "highlights", Action: "check"})
+	if len(v.Items) != 2 || v.Notice != "3 highlights from your Kindle." || v.Last == 0 {
+		t.Fatalf("%+v", v)
+	}
+	notesCall(t, a, "status", "", true)
+	path := filepath.Join(root, "Pixel/Highlights/Made Up Optics (Writer, Ann).md")
+	text := readMD(t, path)
+	if !strings.HasPrefix(text, "# Made Up Optics (Writer, Ann)\n\n> Light bends when it enters glass at an angle.\n\nNote: Why does light bend?\n\nLocations 100 to 103\n<!-- pixel:highlight:") {
+		t.Fatal(text)
+	}
+	// A deleted highlight stays deleted, a person's words stay, and a new one is added once.
+	writeMD(t, path, "My summary")
+	more := clips[:strings.Index(clips, "Unfinished")] + clip("Made Up Optics (Writer, Ann)", "Your Highlight on page 6 | Location 120-121 | Added on Tuesday", "A new line about lenses and light.")
+	for range 2 {
+		if err := a.takeHighlights("10-10", []byte(more)); err != nil {
+			t.Fatal(err)
+		}
+		a.marks.done = ""
+		notesCall(t, a, "status", "", true)
+	}
+	if text = readMD(t, path); !strings.HasPrefix(text, "My summary\n\n> A new line") || strings.Count(text, "> ") != 1 {
+		t.Fatal(text)
+	}
+	// The person's own note is the question.
+	id := readClippings(clips)[0].ID
+	v = connectCall(t, a, connectRequest{ID: "highlights", Action: "pick", Target: id})
+	want := `[["Made Up Optics (Writer, Ann)","Why does light bend?","Light bends when it enters glass at an angle."]]`
+	if s := noteState(t, a); string(s["extra"]) != want || len(v.Items) != 2 {
+		t.Fatal(string(s["extra"]), v.Items)
+	}
+	for _, target := range []string{id, "missing"} {
+		if w := call(a, "POST", "/v2/connect", a.write, encoded(connectRequest{ID: "highlights", Action: "pick", Target: target})); w.Code != 422 {
+			t.Fatal(w.Code)
+		}
+	}
+	// The copy survives a restart and goes with Disconnect.
+	b := newApp(a.db)
+	b.dir = a.dir
+	b.connectors = newConnectors(b)
+	if rows, tag, _, on := b.highlights(); !on || tag != "10-10" || len(rows) == 0 {
+		t.Fatal(on, tag, len(rows))
+	}
+	connectCall(t, a, connectRequest{ID: "highlights", Action: "remove"})
+	if _, err := os.Stat(a.highlightsFile()); !os.IsNotExist(err) {
+		t.Fatal("kept after disconnecting")
+	}
+	if v := connectCall(t, a, connectRequest{ID: "highlights", Action: "check"}); v.Status != "off" || len(v.Items) != 0 {
+		t.Fatal(v)
+	}
+}
+
+func TestHighlightCards(t *testing.T) {
+	long := highlight{Title: strings.Repeat("Title ", 30), Text: strings.Repeat("word 🐈 ", 200)}
+	card, ok := long.card()
+	if !ok || !validDesk([]byte(strings.Replace(string(newDesk(time.Now())), `"extra":[]`, `"extra":[`+string(encoded(card))+`]`, 1))) {
+		t.Fatal(card)
+	}
+	if card, _ := (highlight{Title: "Book", Text: "One two three four five six"}).card(); card[1] != "How does this go on? “One two three …”" {
+		t.Fatal(card)
+	}
+	for _, h := range []highlight{{Text: "Too short"}, {Text: "My own words, not the book's", noted: true}} {
+		if _, ok := h.card(); ok {
+			t.Fatal(h)
+		}
+	}
+}
+
+func TestHighlightsCross(t *testing.T) {
+	p := newSyncPair(t, newDesk(time.Now()), newDesk(time.Now()))
+	p.meet()
+	file := filepath.Join(t.TempDir(), "My Clippings.txt")
+	offer := func() {
+		t.Helper()
+		if err := p.twin.offerHighlights(context.Background(), file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.WriteFile(file, []byte(clips), 0600)
+	offer()
+	if _, err := os.Stat(p.mac.highlightsFile()); !os.IsNotExist(err) {
+		t.Fatal("sent while off")
+	}
+	p.mac.highlightsOn(true)
+	offer()
+	rows, tag, _, _ := p.mac.highlights()
+	if len(rows) != 3 {
+		t.Fatal(len(rows), tag)
+	}
+	before, _ := os.Stat(p.mac.highlightsFile())
+	offer()
+	if after, _ := os.Stat(p.mac.highlightsFile()); !os.SameFile(before, after) {
+		t.Fatal("sent again without news")
+	}
+	// A long file loses its oldest part, never half an entry.
+	var big strings.Builder
+	for i := 0; big.Len() < maxClippings+maxClippings/4; i++ {
+		big.WriteString(clip("Long Book", fmt.Sprintf("Your Highlight on page %d | Location %d-%d | Added on Monday", i, i*10, i*10+1), fmt.Sprintf("Entry %d ", i)+strings.Repeat("filler ", 300)))
+	}
+	os.WriteFile(file, []byte(big.String()), 0600)
+	offer()
+	rows, _, _, _ = p.mac.highlights()
+	if len(rows) < 1500 || !strings.HasPrefix(rows[0].Text, "Entry ") || rows[0].Title != "Long Book" || rows[0].from == 0 {
+		t.Fatal(len(rows))
+	}
+	os.Remove(file)
+	offer()
+	if rows, tag, _, _ = p.mac.highlights(); tag != noClippings || len(rows) != 0 {
+		t.Fatal(tag, len(rows))
+	}
+	p.meet()
+}

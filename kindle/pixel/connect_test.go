@@ -34,6 +34,17 @@ func TestConnectCommands(t *testing.T) {
 	}
 }
 
+func TestConnectHighlightsCommand(t *testing.T) {
+	f := open(t, nil)
+	f.ok("connect", "add", "highlights")
+	if got := fmt.Sprint(f.ok("connect", "show", "highlights")); !strings.Contains(got, "Open the desk on your Kindle") {
+		t.Fatal(got)
+	}
+	f.fails(exitUsage, "connect", "pick", "highlights")
+	f.fails(exitRefused, "connect", "pick", "highlights", "--target", "missing")
+	f.ok("connect", "remove", "highlights")
+}
+
 func TestConnectMCPMarksData(t *testing.T) {
 	f := open(t, map[string]any{"tasks": []string{"<Read>", "", "", ""}})
 	r := f.mcp(hello, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"desk_show","arguments":{}}}`)

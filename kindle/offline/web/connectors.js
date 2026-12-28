@@ -7,6 +7,7 @@ function setupConnectors(send) {
   var picker = handlers && handlers.notesFolder;
   var names = {
     calendars:"Calendars on this Mac", ics:"Calendar link", notes:"Obsidian or Markdown",
+    highlights:"Kindle highlights",
     kitestring:"KiteString", reminders:"Apple Reminders", todoist:"Todoist",
     notion:"Notion", claude:"Claude Code", codex:"Codex"
   };
@@ -19,6 +20,7 @@ function setupConnectors(send) {
     calendars: "M3 5h18v16H3zM3 10h18M8 3v5M16 3v5M7 14h3M14 14h3",
     ics: "M9 9l5-5a4 4 0 0 1 6 6l-5 5M15 15l-5 5a4 4 0 0 1-6-6l5-5M8 16l8-8",
     notes: "M4 3h16v13l-5 5H4zM14 21v-6h6M8 8h8M8 12h5",
+    highlights: "M5 3h14v18l-7-5-7 5zM9 7h6M9 11h6",
     kitestring: "M3 9l12-6 6 12-12 3zM3 9l18 6M15 3L9 18l-4 3",
     reminders: "M4 5h2v2H4zM4 11h2v2H4zM4 17h2v2H4zM10 6h10M10 12h10M10 18h10",
     todoist: "M3 5l4 3 5-4M3 12l4 3 5-4M3 19l4 3 5-4M14 7h7M14 14h7M14 21h7",
@@ -149,7 +151,7 @@ function setupConnectors(send) {
       q.target = target || "";
       request(q, function (reply) {
         if (action === "remove" && !target) list();
-        else detail(reply.connector, action === "pick" ? "Added to today’s priorities." : "");
+        else detail(reply.connector, action !== "pick" ? "" : v.id === "highlights" ? "Added to your revision cards." : "Added to today’s priorities.");
       }, msg);
     }
     var account, name, box, folder;
@@ -195,9 +197,10 @@ function setupConnectors(send) {
       }
     });
     if (v.items && v.items.length) {
-      add(panel, "h2", "Choose a priority");
+      add(panel, "h2", v.id === "highlights" ? "Make a revision card" : "Choose a priority");
       v.items.forEach(function (item) {
-        var label = item.name.length > 56 ? item.name.slice(0,55).replace(/[\uD800-\uDBFF]$/, "") + "…" : item.name;
+        var most = v.id === "highlights" ? 120 : 56;
+        var label = item.name.length > most ? item.name.slice(0,most - 1).replace(/[\uD800-\uDBFF]$/, "") + "…" : item.name;
         button(panel, label, function () { act("pick", item.id); });
       });
     }
@@ -238,6 +241,11 @@ function setupConnectors(send) {
         act("add", "", q);
       });
       if (v.id === "notes" && picker) connect.disabled = !selectedFolder;
+    }
+    if (v.id === "notes" && v.enabled) {
+      button(panel, (v.weekly ? "✓ " : "□ ") + "Weekly note of what you did", function () {
+        act("weekly", v.weekly ? "off" : "on");
+      }).setAttribute("aria-pressed", String(!!v.weekly));
     }
     button(panel, "Check now", function () { act("check"); });
     if ((v.enabled || v.canRemove) && !v.command) button(panel, "Disconnect", function () { act("remove"); });

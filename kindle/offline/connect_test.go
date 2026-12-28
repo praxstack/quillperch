@@ -46,7 +46,7 @@ func TestConnectPanelAndReader(t *testing.T) {
 		t.Fatal("write token")
 	}
 	w := call(a, "POST", "/v2/connect", a.write, list)
-	if w.Code != 200 || strings.Count(w.Body.String(), `"status":`) != 9 {
+	if w.Code != 200 || strings.Count(w.Body.String(), `"status":`) != 10 {
 		t.Fatal(w.Code, w.Body)
 	}
 	folder := t.TempDir()

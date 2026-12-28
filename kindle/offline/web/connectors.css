@@ -31,7 +31,7 @@ body[data-layout="wide"] #connectorPanel .connectorHead label {
 #connectorPanel .connectorHead input { margin: 0; min-height: 44px }
 #panel #connectorPanel h2 { margin: 8px 0 3px; font-size: 17px }
 body[data-layout="wide"] #connectorPanel .connectorRow {
-  display: flex; gap: 14px; align-items: center; padding: 3px 0; border-color: var(--line);
+  display: flex; gap: 14px; align-items: center; padding: 1px 0; border-color: var(--line);
 }
 body[data-layout="wide"] #connectorPanel .connectorRow > div { flex: 1; padding: 0; line-height: 1.25 }
 body[data-layout="wide"] #connectorPanel .connectorRow small { font-size: 14px }

@@ -48,6 +48,7 @@ type connectorView struct {
 	Last       int64           `json:"last"`
 	Enabled    bool            `json:"enabled,omitempty"`
 	Target     string          `json:"target,omitempty"`
+	Weekly     bool            `json:"weekly,omitempty"`
 	Choices    []connectChoice `json:"choices,omitempty"`
 	Items      []connectChoice `json:"items,omitempty"`
 	Command    string          `json:"command,omitempty"`
@@ -117,6 +118,10 @@ func newConnectors(a *app) *registry {
 	links := add("ics", "Calendar link", "Follow a calendar by its private link.", "Event titles and times", "Nothing", "Your Mac requests the link from its provider and shares events only with your paired Kindle.")
 	r.feeds = slices.Clone(links.cfg.Links)
 	add("notes", "Obsidian or Markdown", "Keep notes and priorities in a folder.", "Daily note, inbox and pinned notes", "Desk section and inbox", "Your paired Kindle receives desk content and your folder may also sync through its own service.")
+	add("highlights", "Kindle highlights", "Keep what you mark in books, and revise it.", "Highlights and notes in My Clippings on your Kindle", "Adds a note for each book, and the cards you choose", "Your Mac keeps a copy. Highlights go to your notes folder, which may also sync through its own service.")
+	if a != nil {
+		a.marks.on = r.byID("highlights").cfg.Enabled
+	}
 	add("kitestring", "KiteString", "Follow a timer from the Mac app.", "Focus and break times", "Nothing", local)
 	add("reminders", "Apple Reminders", "Pick priorities from one list.", "List names and open reminders", "Completes reminders you tick", "Apple Reminders syncs completed items through your account and priorities go to your paired Kindle.")
 	add("todoist", "Todoist", "Pick from today’s tasks.", "Today’s open tasks", "Completes tasks you tick", "Todoist receives your token and ticks and your paired Kindle receives chosen priorities.").base = "https://api.todoist.com/api/v1"
@@ -201,9 +206,15 @@ func (c *connector) refreshLinks(deliver bool, links []feedLink) {
 		if err == nil {
 			c.cfg.Enabled = result["linked"] == true
 			c.cfg.Target, _ = result["folder"].(string)
+			c.view.Weekly = result["weekly"] != nil
 			if result["problem"] != nil {
 				err = errConnect
 			}
+		}
+	case "highlights":
+		period = 10 * time.Second
+		if c.cfg.Enabled {
+			err = c.readHighlights()
 		}
 	case "kitestring":
 		if !c.installed() {
@@ -238,7 +249,7 @@ func (c *connector) refreshLinks(deliver bool, links []feedLink) {
 		}
 	} else {
 		c.failures = 0
-		if c.view.Status == "connected" && c.view.ID != "calendars" && c.view.ID != "ics" && (c.view.ID != "notes" || deliver) {
+		if c.view.Status == "connected" && c.view.ID != "calendars" && c.view.ID != "ics" && c.view.ID != "highlights" && (c.view.ID != "notes" || deliver) {
 			c.cfg.Last = time.Now().Unix()
 		}
 	}
@@ -307,6 +318,10 @@ func (c *connector) connect(q connectRequest) error {
 		if !c.installed() {
 			return errors.New("Install KiteString first.")
 		}
+	case "highlights":
+		if c.app.highlightsOn(true) != nil {
+			return errConnect
+		}
 	case "ics":
 		return c.addLink(q)
 	case "reminders", "todoist", "notion":
@@ -365,6 +380,10 @@ func (c *connector) disconnect(target string) error {
 		}
 		c.view.Enabled = false
 		c.view.Last = 0
+	case "highlights":
+		if c.app.highlightsOn(false) != nil {
+			return errConnect
+		}
 	case "ics":
 		return c.removeLink(target)
 	case "todoist", "notion":
@@ -397,7 +416,20 @@ func (c *connector) act(q connectRequest) error {
 		err = c.disconnect(q.Target)
 	case "check":
 	case "pick":
+		if c.view.ID == "highlights" {
+			if err = c.pickHighlight(q.Target); err == nil {
+				c.refresh(false)
+			}
+			return err
+		}
 		return c.pick(q.Target)
+	case "weekly":
+		if c.view.ID != "notes" {
+			return errChoice
+		}
+		if _, err := c.app.notes(noteRequest{Action: "weekly", Path: q.Target}); err != nil {
+			return err
+		}
 	case "share", "unshare", "account":
 		if c.view.ID != "calendars" || q.Action != "account" && !hasChoice(c.view.Choices, q.Target) {
 			return errChoice
@@ -437,7 +469,7 @@ func (c *connector) act(q connectRequest) error {
 // A task notice lasts until the next list or detail, even across refreshes.
 func (c *connector) shown() connectorView {
 	v := *c.snapshot.Load()
-	if v.Notice == "" || v.Notice == permissionNotice || v.ID == "ics" {
+	if v.Notice == "" || v.Notice == permissionNotice || v.ID == "ics" || v.ID == "highlights" {
 		return v
 	}
 	if !c.mu.TryLock() {

@@ -26,6 +26,9 @@ func connectCommand(action string) func(*tool, []string, map[string]string) (*an
 			if x.agent && (action == "add" || action == "remove") {
 				return nil, usage("Ask the person first. They can make this change on their Mac.")
 			}
+			if action == "pick" && opt["target"] == "" {
+				return nil, usage("Choose an item with --target. See them with: pixel connect show " + id)
+			}
 			for _, key := range []string{"folder", "name", "target"} {
 				q[key] = opt[key]
 			}
@@ -53,6 +56,9 @@ func connectCommand(action string) func(*tool, []string, map[string]string) (*an
 				if s, ok := v[k].(string); ok {
 					fmt.Fprintln(&out, s)
 				}
+			}
+			if notice, _ := v["notice"].(string); notice != "" {
+				fmt.Fprintln(&out, notice)
 			}
 			fmt.Fprintln(&out, "Reads", v["read"])
 			fmt.Fprintln(&out, "Writes", v["write"])
