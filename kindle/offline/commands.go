@@ -176,12 +176,14 @@ func (a *app) command(w http.ResponseWriter, body []byte) {
 		w.WriteHeader(503)
 		return
 	}
+	before := r.State
 	result, data, err := r.advance(state, id, seq, digest, v.Generation)
 	if err != nil {
 		w.WriteHeader(422)
 		return
 	}
 	acknowledge := func() {
+		a.replaced.note(before, state)
 		a.announce()
 		if confirmsClock(ops) {
 			a.anchorClock(now)

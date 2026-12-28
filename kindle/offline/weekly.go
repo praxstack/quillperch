@@ -1,15 +1,55 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
 // The desk clears its ticks at midnight. While the weekly note is on, keep the
 // words of this week's and last week's priorities beside the notes settings.
 type weekDay struct{ Tasks, Done []string }
+
+// replacedPriorities holds finished priorities that left the desk since the
+// last pass over the notes, which only sees the desk every ten seconds.
+type replacedPriorities struct {
+	mu   sync.Mutex
+	on   bool
+	list [][2]string // day and words
+}
+
+func (p *replacedPriorities) note(before, after json.RawMessage) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.on || len(p.list) >= 256 {
+		return
+	}
+	var old, now fields
+	if !deskDecode(before, &old) || !deskDecode(after, &now) {
+		return
+	}
+	day, _ := deskString(old["day"])
+	today, _ := deskString(now["day"])
+	oldTasks, oldDone := tasksOf(old)
+	tasks, done := tasksOf(now)
+	for i, text := range oldTasks {
+		// Still ticked in its place means that only its words were corrected.
+		if oldDone[i] && (day != today || !done[i] && !slices.Contains(tasks, text)) {
+			p.list = append(p.list, [2]string{day, text})
+		}
+	}
+}
+
+func (p *replacedPriorities) take(on bool) [][2]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	list := p.list
+	p.on, p.list = on, nil
+	return list
+}
 
 func mondayOf(now time.Time) time.Time {
 	// Noon stays on the same date when the clocks change.
@@ -30,7 +70,10 @@ func (l *noteLink) noteDone(s fields) {
 	day, _ := deskString(s["day"])
 	tasks, done := tasksOf(s)
 	d := l.Days[day]
-	finished := slices.DeleteFunc(slices.Clone(d.Done), func(text string) bool { return slices.Contains(tasks, text) })
+	finished := slices.DeleteFunc(slices.Clone(d.Done), func(text string) bool {
+		at := slices.Index(d.Tasks, text)
+		return slices.Contains(tasks, text) || at >= 0 && at < len(done) && done[at] // corrected words
+	})
 	for i, text := range tasks {
 		if done[i] && strings.TrimSpace(text) != "" && !slices.Contains(finished, text) {
 			finished = append(finished, text)
@@ -123,6 +166,17 @@ func (l *noteLink) startWeek(v noteFiles, now time.Time) {
 		if err != nil || len(lines) != 7 || lines[1] != day {
 			continue
 		}
+		d := l.Days[day]
+		if len(d.Tasks) == 0 { // A late tick is matched by place and words.
+			for _, line := range lines[2:6] {
+				_, text, _ := strings.Cut(line, "] ")
+				d.Tasks = append(d.Tasks, text)
+			}
+			if l.Days == nil {
+				l.Days = map[string]weekDay{}
+			}
+			l.Days[day] = d
+		}
 		for _, line := range lines[2:6] {
 			text, ticked := strings.CutPrefix(line, "- [x] ")
 			if !ticked {
@@ -185,6 +239,7 @@ func spent(minutes int) string {
 // weekly writes this week's note and finishes last week's.
 func (a *app) weekly(w ownNotes, now time.Time) error {
 	link := w.link
+	gone := a.replaced.take(link.Weekly)
 	if !link.Weekly {
 		return nil
 	}
@@ -198,6 +253,9 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 		return nil // The daily note already asks for the date check.
 	}
 	link.noteDone(s)
+	for _, p := range gone {
+		link.finished(p[0], p[1])
+	}
 	today, this := now.Format(time.DateOnly), mondayOf(now)
 	link.noteLate(today, append(a.savedTicks("ticks.json"), a.savedTicks("reader-ticks.json")...))
 	last := this.AddDate(0, 0, -7)
@@ -269,6 +327,7 @@ func (w ownNotes) week(monday time.Time, text string) error {
 			w.link.Weeks = map[string]string{}
 		}
 		w.link.Weeks[name] = digest
+		return w.save() // A crash must not forget that this week has a note.
 	}
 	return err
 }

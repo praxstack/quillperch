@@ -416,9 +416,15 @@ func bookFile(title string) string {
 }
 
 // bookFiles names one note for each book. Two titles that end up with the same
-// name, or differ only in case, stay apart.
-func bookFiles(rows []highlight) map[string]string {
+// name, or differ only in case, stay apart, also when the first of them has
+// left the part of the file that is sent.
+func bookFiles(rows []highlight, known map[string]string) map[string]string {
 	files, taken := map[string]string{}, map[string]bool{}
+	for title, name := range known {
+		if markdownName(name) {
+			files[title], taken[strings.ToLower(name)] = name, true
+		}
+	}
 	for _, h := range rows {
 		if files[h.Title] != "" {
 			continue
@@ -468,8 +474,13 @@ func (h highlight) unsent(sent func(id string) bool) (highlight, bool) {
 }
 
 // sentHighlights remembers by folder what was written there, even after a
-// person deletes it from the note.
-type sentHighlights map[string]map[string]bool
+// person deletes it from the note, and which note belongs to which book.
+type sentHighlights map[string]*sentFolder
+
+type sentFolder struct {
+	Sent  map[string]bool
+	Files map[string]string
+}
 
 // deliverHighlights adds new highlights to one note for each book. It only ever
 // adds, so everything a person writes there stays.
@@ -492,11 +503,16 @@ func (a *app) deliverHighlights(w ownNotes) error {
 		folders = sentHighlights{}
 	}
 	if folders[folder] == nil {
-		folders[folder] = map[string]bool{}
+		folders[folder] = &sentFolder{}
 	}
-	sent := folders[folder]
+	sent := folders[folder].Sent
+	if sent == nil {
+		sent = map[string]bool{}
+		folders[folder].Sent = sent
+	}
 	var names []string
-	books, files := map[string][]highlight{}, bookFiles(rows)
+	books, files := map[string][]highlight{}, bookFiles(rows, folders[folder].Files)
+	folders[folder].Files = files
 	for _, h := range rows {
 		h, some := h.unsent(func(id string) bool { return sent[id] })
 		if !some {

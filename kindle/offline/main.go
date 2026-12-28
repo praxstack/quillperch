@@ -54,6 +54,7 @@ type app struct {
 	dailyWait, inboxWait noteWait
 	ownWaits             map[string]*noteWait // notesMu guards all three waits
 	marks                highlightBox
+	replaced             replacedPriorities
 	notesProblem         atomic.Pointer[string]
 	usb                  string
 	restart              bool

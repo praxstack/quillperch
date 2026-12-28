@@ -91,7 +91,10 @@ func TestWeeklyNote(t *testing.T) {
 	}
 	// Words around the block stay, and unticking takes the line away again.
 	writeMD(t, path, "Mine\n"+text+"\nAlso mine")
-	edit(t, a, priority("Write"), fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(true), "day": encoded(deskToday())})
+	tick(false)
+	tick(true)
+	edit(t, a, priority("Write"), fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(false), "day": encoded(deskToday())})
+	tick(true)
 	notesCall(t, a, "status", "", true)
 	text = readMD(t, path)
 	if !strings.HasPrefix(text, "Mine\n") || !strings.HasSuffix(text, "\nAlso mine") || strings.Count(text, "pixel:start") != 1 ||
@@ -114,6 +117,29 @@ func TestWeeklyNote(t *testing.T) {
 		if got := notesCall(t, a, "status", "", true); readMD(t, path) != theirs || strings.Contains(got, "problem") {
 			t.Fatal(readMD(t, path), got)
 		}
+	}
+	// Finished and replaced between two passes still counts. Corrected words
+	// count once.
+	done := func(on bool) fields {
+		return fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(on), "day": encoded(deskToday())}
+	}
+	b := liveApp(t)
+	quick := t.TempDir()
+	notesCall(t, b, "link", quick, true)
+	notesCall(t, b, "weekly", "on", true)
+	edit(t, b, priority("Quick"), done(true))
+	edit(t, b, priority("Slow"), done(false))
+	notesCall(t, b, "status", "", true)
+	quickNote := filepath.Join(quick, filepath.FromSlash(weekPath(mondayOf(deskNow()))))
+	if text = readMD(t, quickNote); !strings.Contains(text, "- Quick\n") || strings.Contains(text, "Slow") {
+		t.Fatal(text)
+	}
+	edit(t, b, priority("Tpyo"), done(true))
+	notesCall(t, b, "status", "", true)
+	edit(t, b, priority("Typo"), done(true))
+	notesCall(t, b, "status", "", true)
+	if text = readMD(t, quickNote); !strings.Contains(text, "- Quick\n- Typo\n") || strings.Contains(text, "Tpyo") {
+		t.Fatal(text)
 	}
 	// A week from before the switch is left alone, whatever is there.
 	now := deskNow()
@@ -175,5 +201,9 @@ func TestWeekStartsFromTheDailyNotes(t *testing.T) {
 	l.startWeek(markdownFolder(root), noon("2026-12-30"))
 	if got := strings.Join(l.Days["2026-12-28"].Done, ","); got != "Read,Write" || len(l.Days) != 1 {
 		t.Fatal(got, l.Days)
+	}
+	l.noteLate("2026-12-30", []string{tickID("2026-12-28", 1, "Missed")})
+	if got := strings.Join(l.Days["2026-12-28"].Done, ","); got != "Read,Write,Missed" {
+		t.Fatal("a late tick was not matched", got)
 	}
 }

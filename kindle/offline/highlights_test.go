@@ -105,9 +105,12 @@ func TestBookFile(t *testing.T) {
 	if bookFile(strings.Repeat("a", 300)) == bookFile(strings.Repeat("a", 301)) {
 		t.Error("two long titles share a note")
 	}
-	files := bookFiles([]highlight{{Title: "A: B"}, {Title: "A B"}, {Title: "a b"}, {Title: "A: B"}})
+	files := bookFiles([]highlight{{Title: "A: B"}, {Title: "A B"}, {Title: "a b"}, {Title: "A: B"}}, nil)
 	if len(files) != 3 || files["A: B"] != "Pixel/Highlights/A B.md" || files["A B"] == files["a b"] || files["A B"] == files["A: B"] {
 		t.Error("titles that look alike share a note", files)
+	}
+	if later := bookFiles([]highlight{{Title: "A B"}}, files); later["A B"] != files["A B"] {
+		t.Error("a book changed its note", later)
 	}
 }
 

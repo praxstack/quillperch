@@ -153,6 +153,7 @@ with nothing done gets no note.
 Write around the two Pixel comments as you like. If you change or delete the
 part between them, the desk leaves that week alone from then on. Weeks before the
 one you switch it on in are not written. Linking another folder switches it off.
+Switching it on again brings back a part you deleted this week, but not one you changed.
 
 ### Kindle highlights
 
