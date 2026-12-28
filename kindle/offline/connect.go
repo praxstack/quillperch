@@ -117,7 +117,7 @@ func newConnectors(a *app) *registry {
 	links := add("ics", "Calendar link", "Follow a calendar by its private link.", "Event titles and times", "Nothing", "Your Mac requests the link from its provider and shares events only with your paired Kindle.")
 	r.feeds = slices.Clone(links.cfg.Links)
 	add("notes", "Obsidian or Markdown", "Keep notes and priorities in a folder.", "Daily note, inbox and pinned notes", "Desk section and inbox", "Your paired Kindle receives desk content and your folder may also sync through its own service.")
-	add("kitestring", "KiteString", "Follow a timer from the Mac app.", "Focus and break times", "Nothing", local)
+	add("kitestring", "KiteString", "Keep one timer in both apps.", "Focus and break times", "Starts, pauses, resets and counts the desk timer", local)
 	add("reminders", "Apple Reminders", "Pick priorities from one list.", "List names and open reminders", "Completes reminders you tick", "Apple Reminders syncs completed items through your account and priorities go to your paired Kindle.")
 	add("todoist", "Todoist", "Pick from today’s tasks.", "Today’s open tasks", "Completes tasks you tick", "Todoist receives your token and ticks and your paired Kindle receives chosen priorities.").base = "https://api.todoist.com/api/v1"
 	add("notion", "Notion", "Pick today’s tasks from one database.", "Database names and today’s open tasks", "Ticks the Done box", "Notion receives your token and ticks and your paired Kindle receives chosen priorities.").base = "https://api.notion.com/v1"
