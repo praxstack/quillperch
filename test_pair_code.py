@@ -54,7 +54,9 @@ class Helper:
     def news(self, page, state):
         """The program on the Kindle says that sync has another state."""
         self.peer["peer"] = state
-        while not self.listening:
+        for _ in range(500):
+            if self.listening:
+                break
             page.wait_for_timeout(20)
         self.listening.pop().fulfill(json={"revision": "0", "peer": state})
 
@@ -79,8 +81,11 @@ class Helper:
 
 def started(page):
     # The page's own rules can refuse wait_for_function.
-    while not page.evaluate("!!(window.state&&window.el&&el('peerNow'))"):
+    for _ in range(500):
+        if page.evaluate("!!(window.state&&window.el&&el('peerNow'))"):
+            return
         page.wait_for_timeout(10)
+    raise AssertionError("the page did not start")
 
 
 def press(page, digits):
@@ -90,6 +95,9 @@ def press(page, digits):
 
 def pad(page, name):
     helper = Helper(page)
+    # The first page already waits for the real program's news.
+    page.reload()
+    started(page)
     code, go = page.locator("#joinCode"), page.locator("#joinGo")
     words, told = page.locator("#joinWords"), page.locator("#peerTold")
 
@@ -181,20 +189,37 @@ def pad(page, name):
     expect(told).to_be_hidden()
     helper.news(page, "")
     expect(page.locator("#peerPair")).to_be_visible()
-    # Cancel never overtakes the code. It would find nothing to stop.
+    # Cancel can overtake the code and find nothing to stop, so it asks again.
     helper.stopped, helper.slow = None, []
     page.locator("#peerPair").click()
     press(page, "007123456")
     go.click()
     page.locator("#joinCancel").click()
-    page.wait_for_timeout(100)
-    assert helper.sent[-1].startswith("code "), helper.sent
+    expect(page.locator("#peerPair")).to_be_visible()
+    assert helper.sent[-1] == "stop", helper.sent
+    stops = helper.sent.count("stop")
     route, answer = helper.slow.pop()
     helper.slow = None
     route.fulfill(json=answer)
+    page.wait_for_timeout(200)
+    assert helper.sent.count("stop") == stops + 1, helper.sent
+    # A new attempt is not stopped by an old cancel.
+    helper.slow = []
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    page.locator("#joinCancel").click()
     expect(page.locator("#peerPair")).to_be_visible()
-    page.wait_for_timeout(100)
-    assert helper.sent[-1] == "stop", helper.sent
+    route, answer = helper.slow.pop()
+    helper.slow, stops = None, helper.sent.count("stop")
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    route.fulfill(json=answer)
+    page.wait_for_timeout(200)
+    assert helper.sent.count("stop") == stops, helper.sent
+    page.locator("#joinCancel").click()
+    expect(page.locator("#peerPair")).to_be_visible()
     helper.pair.update(reason="", paired=False)
     page.evaluate("page('home');el('peerSync').click()")
 
