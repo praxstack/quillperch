@@ -95,7 +95,7 @@ def mac_addresses(mac, extra):
             timeout=5,
             check=False,
         ).stdout.strip()
-    except subprocess.TimeoutExpired:
+    except (OSError, subprocess.TimeoutExpired):  # not a Mac, or too slow
         name = ""  # the numbers alone are enough
     keep = 7 if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", name) else 8
     found = list(dict.fromkeys(found))[:keep]

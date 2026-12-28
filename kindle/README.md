@@ -24,7 +24,7 @@ Copy the executable as `/mnt/us/pixel-desk/panel` and the launcher as `/mnt/us/d
 
 ## Operational limits
 
-The launcher checks the foreground app, battery and a short-lived session heartbeat. A heartbeat only controls display lifetime. It cannot read calendar or timer data. Only one native panel is supported at a time. The launcher expands the browser from 600 × 680 to 600 × 800 and places it immediately above the search bar so the keyboard remains usable.
+The launcher checks the foreground app, battery and a short-lived session heartbeat. A heartbeat only controls display lifetime. It cannot read calendar or timer data. Only one native panel is supported at a time. The launcher checks the [screen size](../docs/KINDLES.md), saves the top edge of the browser window and expands it above the search bar. Exit puts the window back.
 
 The session temporarily requests sleep prevention. Normal exit restores the browser and releases a sleep override acquired by the launcher. Leaving the browser, a low battery (15% or less), loss of the heartbeat or prolonged Mac unavailability also ends the session. Wi-Fi and an active browser consume battery. The launcher does not start on boot. A forced process kill can skip cleanup. If the launcher owned the override and it remains set after a crash, run `lipc-set-prop com.lab126.powerd preventScreenSaver 0` and `/mnt/us/pixel-desk/panel leave` on the reader. To uninstall, exit first, then remove the two installed files and the server address file.
 

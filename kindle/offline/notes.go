@@ -28,6 +28,11 @@ type noteLink struct {
 	DailyWrite, InboxWrite       string
 	Held                         map[string]heldNote `json:",omitempty"`
 	Copies                       map[string]bool     `json:",omitempty"`
+	Writes                       map[string]string   `json:",omitempty"` // own notes being replaced, with their next digest
+	Weekly                       bool                `json:",omitempty"`
+	WeeksFrom                    string              `json:",omitempty"` // the Monday before which weekly notes are left alone
+	Days                         map[string]weekDay  `json:",omitempty"`
+	Weeks                        map[string]string   `json:",omitempty"`
 }
 
 type noteRequest struct {
@@ -142,7 +147,7 @@ func noteWarning(intoDaily, swap bool) string {
 		warnings = append(warnings, "You could lose changes if another app saves your daily note at the same moment.")
 	}
 	if !swap {
-		warnings = append(warnings, "You could lose changes if another app saves your inbox at the same moment.")
+		warnings = append(warnings, "You could lose changes if another app saves your inbox or another note of the desk at the same moment.")
 	}
 	return strings.Join(warnings, " ")
 }
@@ -150,6 +155,9 @@ func noteWarning(intoDaily, swap bool) string {
 func (a *app) notes(q noteRequest) (map[string]any, error) {
 	a.notesMu.Lock()
 	defer a.notesMu.Unlock()
+	if err := connectorAccess("notes"); err != nil {
+		return nil, err
+	}
 	config := filepath.Join(a.dir, "notes.json")
 	raw, err := readBounded(config, noteSettingsSize)
 	var link noteLink
@@ -189,6 +197,21 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 		}
 	case "unlink":
 		link = link.changeFolder("")
+	case "weekly":
+		if link.Folder == "" {
+			return nil, errors.New("Link a notes folder first.")
+		}
+		if q.Path != "on" && q.Path != "off" {
+			return nil, errors.New("Choose on or off.")
+		}
+		if q.Path == "off" {
+			link.Weekly, link.WeeksFrom, link.Days, link.Weeks = false, "", nil, nil
+		} else if !link.Weekly {
+			link.Weekly = true
+			if err := link.startWeeks(markdownFolder(link.Folder), deskNow()); err != nil {
+				return nil, err
+			}
+		}
 	case "pin", "unpin":
 		if link.Folder == "" {
 			return nil, errors.New("Link a notes folder first.")
@@ -258,6 +281,11 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if link.Weekly {
+		a.replaced.follow(link.Folder)
+	} else {
+		a.replaced.follow("")
+	}
 	var problems []string
 	check := func(err error) {
 		if err != nil {
@@ -289,6 +317,9 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 			status["template"] = "![[Pixel/{{date:" + link.Format + "}}]]"
 		}
 		status["folder"], status["daily"], status["inbox"], status["pins"] = link.Folder, path, link.Inbox, link.Pins
+		if link.Weekly {
+			status["weekly"] = weekPath(mondayOf(now))
+		}
 		if err := writableFolder(link.Folder); err != nil {
 			check(err)
 		} else if daily, inbox, err := link.checkPaths(v, now); err != nil {
@@ -302,15 +333,27 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 				link.hold(path, h)
 				return save()
 			}
-			dailyErr := a.daily(noteWriter{v, &link.DailyWrite, &a.dailyWait, remember}, path, now.Format(time.DateOnly), &link, save)
+			dailyErr := a.daily(noteWriter{v, &link.DailyWrite, &a.dailyWait, remember, nil}, path, now.Format(time.DateOnly), &link, save)
 			check(dailyErr)
-			inboxErr := a.deliverCaptures(noteWriter{v, &link.InboxWrite, &a.inboxWait, remember}, link.Inbox)
+			inboxErr := a.deliverCaptures(noteWriter{v, &link.InboxWrite, &a.inboxWait, remember, nil}, link.Inbox)
 			if inboxErr == errNoteOpen {
 				check(inboxErr)
 			} else if inboxErr != nil {
 				problems = append(problems, "The inbox could not be updated. "+noteProblem(inboxErr))
 			}
-			if dailyErr == errRestore || inboxErr == errRestore {
+			if a.ownWaits == nil {
+				a.ownWaits = map[string]*noteWait{}
+			}
+			own := ownNotes{v, &link, daily, inbox, a.ownWaits, remember, save, nil}
+			weekErr := a.weekly(own, now)
+			if weekErr != nil {
+				problems = append(problems, "The weekly note could not be updated. "+noteProblem(weekErr))
+			}
+			markErr := a.deliverHighlights(own)
+			if markErr != nil {
+				problems = append(problems, "Some highlights could not be saved. "+noteProblem(markErr))
+			}
+			if dailyErr == errRestore || inboxErr == errRestore || weekErr == errRestore || markErr == errRestore {
 				check(link.checkCopies(v, daily, inbox))
 			}
 		}
@@ -348,7 +391,10 @@ type noteWriter struct {
 	last     *string
 	wait     *noteWait
 	remember func(string, heldNote) error
+	still    func() bool // asked last, just before the note is put in place
 }
+
+func (w noteWriter) unwanted() bool { return w.still != nil && !w.still() }
 
 func (w noteWriter) replace(old noteFile, text string) error {
 	if err := w.writeNote(old, text); err != nil {
@@ -405,6 +451,7 @@ func recordedDir(dir string) error {
 }
 
 func (l noteLink) changeFolder(folder string) noteLink {
+	// The weekly note is a choice for one folder, and so are the words in it.
 	next := noteLink{Folder: folder}
 	for name, dismissed := range l.Copies {
 		next.notice(l.copyPath(name), dismissed)
@@ -571,6 +618,11 @@ func (l *noteLink) checkCopies(v markdownFolder, daily, inbox string) error {
 		if previous, err := v.resolve(l.dailyPath(last), false); err == nil && previous != daily {
 			notes[1].last = ""
 			notes = append(notes, noteTarget{previous, l.DailyWrite})
+		}
+	}
+	for name, digest := range l.Writes {
+		if path, err := v.resolve(name, false); err == nil {
+			notes = append(notes, noteTarget{path, digest})
 		}
 	}
 	targets := map[string][]noteTarget{}

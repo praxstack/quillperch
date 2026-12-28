@@ -1,8 +1,9 @@
-// panel temporarily expands the visible desk window on a portrait Basic.
+// panel temporarily expands the visible desk window on an upright Kindle.
 package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"github.com/jezek/xgb"
 	x "github.com/jezek/xgb/xproto"
@@ -32,8 +33,8 @@ func run(action string, app bool) error {
 	}
 	defer c.Close()
 	screen := x.Setup(c).DefaultScreen(c)
-	if screen.WidthInPixels != 600 || screen.HeightInPixels != 800 {
-		return fmt.Errorf("expected portrait 600x800")
+	if err := checkPanel(screen); err != nil || action == "check" {
+		return err
 	}
 	tree, err := x.QueryTree(c, screen.Root).Reply()
 	if err != nil {
@@ -49,6 +50,7 @@ func run(action string, app bool) error {
 			break
 		}
 	}
+	missing := errors.New("no matching desk window")
 	for idx, w := range tree.Children {
 		prop, err := x.GetProperty(c, false, w, x.AtomWmClass, x.AtomString, 0, 64).Reply()
 		if err != nil {
@@ -68,12 +70,13 @@ func run(action string, app bool) error {
 			continue
 		}
 		g, err := x.GetGeometry(c, x.Drawable(w)).Reply()
-		if err != nil || g.X != 0 || g.Width != 600 || !(g.Y == 120 && g.Height == 680 || g.Y == 0 && g.Height == 800) {
+		if err != nil {
 			continue
 		}
-		y, h := uint32(120), uint32(680)
-		if action == "enter" {
-			y, h = 0, 800
+		y, h, err := windowSize(c, w, screen, g, action)
+		if err != nil {
+			missing = err // Another window of the desk may still fit.
+			continue
 		}
 		mask := uint16(x.ConfigWindowY | x.ConfigWindowHeight)
 		values := []uint32{y, h}
@@ -84,7 +87,7 @@ func run(action string, app bool) error {
 			}
 			mask |= x.ConfigWindowSibling | x.ConfigWindowStackMode
 			values = append(values, uint32(bar), mode)
-		} else if uint32(g.Y) == y {
+		} else if uint32(g.Y) == y && uint32(g.Height) == h {
 			return nil
 		}
 		// Bypass layout only for this resize, then return control to the window manager.
@@ -108,7 +111,7 @@ func run(action string, app bool) error {
 	if app && action == "leave" {
 		return nil // The window closed and took its size with it.
 	}
-	return fmt.Errorf("no matching desk window")
+	return missing
 }
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "observe" {
@@ -129,7 +132,7 @@ func main() {
 		return
 	}
 	app := len(os.Args) == 3 && os.Args[2] == "app"
-	if len(os.Args) != 2 && !app || (os.Args[1] != "enter" && os.Args[1] != "leave") {
+	if len(os.Args) != 2 && !app || (os.Args[1] != "enter" && os.Args[1] != "leave" && os.Args[1] != "check") {
 		os.Exit(2)
 	}
 	if err := run(os.Args[1], app); err != nil {

@@ -1,0 +1,13 @@
+/* These lengths grow with the reader sheet. Keep the whole tap area clear
+   when the timer and its controls use separate rows. */
+[data-large-panel] #frame #home button,
+[data-large-panel] #frame header button { min-height: 44px; min-width: 44px }
+[data-large-panel] body:not([data-rotation="portrait"]) #frame #home #controls { clear: both }
+[data-large-panel] body:not([data-rotation="portrait"]) #frame #home #counter #focusAction { margin-bottom: 0 }
+[data-large-panel] #dial svg, [data-large-panel] #pet svg { display: block }
+
+/* The turned timer has a two pixel overlap between its clear button edges.
+   Move the hit box up while keeping its label at the same height. */
+[data-legacy] .pixel:not([data-rotation="portrait"]) #frame #home #counter #focusAction {
+  position: relative; top: -3px; padding-top: 11px
+}

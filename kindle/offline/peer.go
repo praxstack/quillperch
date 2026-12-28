@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -33,13 +32,6 @@ const extVolume = 0xEF53 // ext2, ext3 and ext4 share this number
 func readerKeyPlace(dir string, volume func(string) int64) bool {
 	return dir == readerHome && os.Geteuid() == 0 && volume(filepath.Dir(dir)) == extVolume
 }
-func volumeType(dir string) int64 {
-	var info syscall.Statfs_t
-	if syscall.Statfs(dir, &info) != nil {
-		return 0
-	}
-	return int64(info.Type)
-}
 func keyPlace(dir string) bool {
 	return filepath.IsAbs(dir) && dir == filepath.Clean(dir) && (!readerTarget() || readerKeyPlace(dir, volumeType))
 }
@@ -55,8 +47,7 @@ func privateHome(dir string) bool {
 		return false
 	}
 	info, err := os.Lstat(dir)
-	return err == nil && info.IsDir() && info.Mode().Perm() == 0700 &&
-		info.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid())
+	return err == nil && info.IsDir() && onlyMine(info)
 }
 
 // Each time the Kindle's own software starts it hands everything in /var/local
@@ -83,14 +74,14 @@ func reclaimHome(dir string) {
 	// Everything below acts on what was opened and looked at, never on
 	// whatever a path names a moment later. The folder is still writable by
 	// the group while this runs.
-	const open = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
-	folder, err := os.OpenFile(dir, open|syscall.O_DIRECTORY, 0)
+	const open = os.O_RDONLY | noFollow | noWait
+	folder, err := os.OpenFile(dir, open|folderOnly, 0)
 	if err != nil {
 		return
 	}
 	defer folder.Close()
 	owner, group := uint32(os.Geteuid()), os.Getegid()
-	if info, err = folder.Stat(); err != nil || !info.IsDir() || info.Sys().(*syscall.Stat_t).Uid != owner {
+	if info, err = folder.Stat(); err != nil || !info.IsDir() || !ownedBy(info, owner) {
 		return
 	}
 	names, err := folder.Readdirnames(-1)
@@ -101,14 +92,14 @@ func reclaimHome(dir string) {
 		// By path: if the folder's name is pointed elsewhere mid-way, a file of
 		// root's with the same name there could be tightened. Never loosened.
 		f, err := os.OpenFile(filepath.Join(dir, name), open, 0)
-		if errors.Is(err, syscall.ELOOP) || errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENXIO) {
+		if notHere(err) {
 			continue // A link, a socket, or a file that has gone, is left alone.
 		}
 		if err != nil {
 			return // Try again at the next look. The folder stays marked as loose.
 		}
 		info, err := f.Stat()
-		mine := err == nil && info.Mode().IsRegular() && info.Sys().(*syscall.Stat_t).Uid == owner
+		mine := err == nil && info.Mode().IsRegular() && ownedBy(info, owner)
 		done := !mine || f.Chown(-1, group) == nil && f.Chmod(0600) == nil
 		f.Close()
 		if !done {
@@ -123,14 +114,14 @@ func reclaimHome(dir string) {
 }
 
 func smallFile(path string, private bool) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow|noWait, 0)
 	if err != nil {
 		return nil, errPeer
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 8192 ||
-		(private && (info.Mode().Perm() != 0600 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()))) {
+		(private && !onlyMine(info)) {
 		return nil, errPeer
 	}
 	data, err := io.ReadAll(io.LimitReader(f, 8193))
@@ -154,7 +145,7 @@ func exclusive(path string, data []byte) error {
 	if err != nil {
 		return errPeer
 	}
-	return errors.Join(dir.Sync(), dir.Close())
+	return errors.Join(syncFolder(dir), dir.Close())
 }
 
 func createIdentity(dir, role string) (string, error) {
@@ -320,7 +311,9 @@ type peer struct {
 
 // usable also fails once a certificate has run out. Then only pairing again
 // helps, which "away" would not tell.
-func (p *peer) usable() bool { return time.Now().Before(p.expires) && p.active() }
+func (p *peer) usable() bool {
+	return currentPolicy().Pairing && time.Now().Before(p.expires) && p.active()
+}
 
 func (p *peer) active() bool {
 	if !privateHome(p.home) {

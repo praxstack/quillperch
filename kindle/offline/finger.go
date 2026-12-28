@@ -12,9 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
-	"unsafe"
 )
 
 // The Kindle's browser reports a slide as one event and never says where the
@@ -131,16 +129,8 @@ func hasTouch(words string, bits int) bool {
 }
 
 func axisSize(file *os.File, axis uintptr) int {
-	var info [6]int32 // value, minimum, maximum, fuzz, flat, resolution
-	raw, err := file.SyscallConn()
-	if err != nil {
-		return 0
-	}
-	var failed syscall.Errno
-	err = raw.Control(func(fd uintptr) {
-		_, _, failed = syscall.Syscall(syscall.SYS_IOCTL, fd, 0x80184540+axis, uintptr(unsafe.Pointer(&info)))
-	})
-	if err != nil || failed != 0 || info[1] != 0 {
+	info, ok := axisLimit(file, axis) // value, minimum, maximum, fuzz, flat, resolution
+	if !ok || info[1] != 0 {
 		return 0
 	}
 	return int(info[2]) + 1

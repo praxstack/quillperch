@@ -74,13 +74,13 @@ func receive(dir string, ack acknowledgement, data []byte) error {
 	if err != nil {
 		return errPeer
 	}
-	return errors.Join(d.Sync(), d.Close())
+	return errors.Join(syncFolder(d), d.Close())
 }
 
 func (s *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.peer.active() || r.Host != macName || r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" {
+	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.peer.usable() || r.Host != macName || r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" {
 		w.WriteHeader(403)
 		return
 	}
@@ -96,7 +96,7 @@ func (s *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(reply)
 			return
 		case "/v2/timer", "/v2/busy":
-			if s.feed == nil || (r.URL.Path == "/v2/timer" && !s.timer) || (r.URL.Path == "/v2/busy" && !s.busy) {
+			if !feedAllowed(r.URL.Path) || s.feed == nil || (r.URL.Path == "/v2/timer" && !s.timer) || (r.URL.Path == "/v2/busy" && !s.busy) {
 				w.WriteHeader(403)
 				return
 			}
@@ -168,7 +168,7 @@ func localEndpoint(address string) bool {
 var dialReceiver = (&net.Dialer{}).DialContext
 
 func (p *peer) request(ctx context.Context, address, path string, body []byte) ([]byte, error) {
-	if !p.active() || !localEndpoint(address) {
+	if !p.usable() || !feedAllowed(path) || !localEndpoint(address) {
 		return nil, errPeer
 	}
 	method := "GET"

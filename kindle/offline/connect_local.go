@@ -101,11 +101,12 @@ func (c *connector) installed() bool {
 }
 
 func (a *app) timerAllowed() bool {
-	return a.connectors == nil || !a.connectors.desktop || a.connectors.byID("kitestring").snapshot.Load().Status == "connected"
+	return currentPolicy().Allows("kitestring") && (a.connectors == nil || !a.connectors.desktop || a.connectors.byID("kitestring").snapshot.Load().Status == "connected")
 }
 
 var codexSection = regexp.MustCompile(`(?m)^\s*\[mcp_servers\.(?:"pixel-desk"|'pixel-desk'|pixel-desk)\]\s*(?:#.*)?$`)
-var codexPixel = regexp.MustCompile(`(?m)^\s*command\s*=\s*["'](?:[^"'\n]*/)?pixel["']\s*(?:#.*)?$`)
+var pixelProgram = regexp.MustCompile(`^(?:.*[/\\])?pixel(?:\.exe)?$`)
+var codexPixel = regexp.MustCompile(`(?m)^\s*command\s*=\s*["'](?:[^"'\n]*[/\\])?pixel(?:\.exe)?["']\s*(?:#.*)?$`)
 var codexArgs = regexp.MustCompile(`(?m)^\s*args\s*=\s*\[\s*["']mcp["']\s*,?\s*\]\s*(?:#.*)?$`)
 var codexDisabled = regexp.MustCompile(`(?m)^\s*enabled\s*=\s*false\b`)
 
@@ -138,7 +139,7 @@ func (c *connector) agentSetup() error {
 		if !ok {
 			return nil
 		}
-		c.cfg.Enabled = filepath.Base(server.Command) == "pixel" && slices.Equal(server.Args, []string{"mcp"})
+		c.cfg.Enabled = pixelProgram.MatchString(server.Command) && slices.Equal(server.Args, []string{"mcp"})
 	} else {
 		pos := codexSection.FindIndex(data)
 		if pos == nil {
@@ -168,6 +169,9 @@ func (c *connector) inspectNotes() (map[string]any, error) {
 		return nil, nil
 	}
 	status := map[string]any{"linked": true, "folder": link.Folder}
+	if link.Weekly {
+		status["weekly"] = true
+	}
 	if _, _, err := link.checkPaths(markdownFolder(link.Folder), deskNow()); err != nil {
 		status["problem"] = true
 	}

@@ -12,7 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"syscall"
+	"strings"
 	"time"
 )
 
@@ -57,14 +57,13 @@ func defaultSocket() string {
 	if path := os.Getenv("PIXEL_SOCKET"); path != "" {
 		return path
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Library", "Application Support", "Pixel Companion Pilot", "control.sock")
+	return filepath.Join(dataFolder(), "control.sock")
 }
 
 func newClient(path string) *client {
 	dialer := net.Dialer{Timeout: 3 * time.Second}
 	return &client{path, &http.Client{Transport: &http.Transport{
-		DialContext:     func(ctx context.Context, _, _ string) (net.Conn, error) { return dialer.DialContext(ctx, "unix", path) },
+		DialContext:     func(ctx context.Context, _, _ string) (net.Conn, error) { return dialDesk(ctx, dialer, path) },
 		MaxIdleConns:    2,
 		IdleConnTimeout: 10 * time.Second,
 	}}}
@@ -74,7 +73,7 @@ func newClient(path string) *client {
 // follow a saved edit.
 func (c *client) send(method, path string, body []byte, limit time.Duration) ([]byte, int, error) {
 	if len(c.path) > maxSocketPath {
-		return nil, 0, usage("The socket path is longer than the 103 bytes macOS allows.")
+		return nil, 0, usage("The socket path is longer than the 103 bytes that every system allows.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
@@ -82,9 +81,10 @@ func (c *client) send(method, path string, body []byte, limit time.Duration) ([]
 	if err != nil {
 		return nil, 0, internal("Could not build the request.")
 	}
+	bringKey(r, c.path)
 	reply, err := c.http.Do(r)
 	if err != nil {
-		if errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOTDIR) {
+		if notRunning(err) {
 			return nil, 0, &problem{exitDown, "not_running", "Quillperch is not running on this Mac.", "Start it with: pixel open"}
 		}
 		if method == "GET" {
@@ -102,8 +102,10 @@ func (c *client) send(method, path string, body []byte, limit time.Duration) ([]
 		return data, reply.StatusCode, nil
 	case 409:
 		return nil, 409, errMoved
+	case 501:
+		return nil, 501, refused("Only Quillperch on a Mac can do that.", "The helper on this computer keeps the desk and syncs it with your Kindle.")
 	case 422:
-		if path == "/notes" || path == "/connect" || path == "/pair" {
+		if path == "/notes" || path == "/connect" || path == "/pair" || path == "/backup" {
 			var why struct{ Error string }
 			if json.Unmarshal(data, &why) == nil && why.Error != "" {
 				return nil, 422, refused(why.Error, "")
@@ -116,6 +118,9 @@ func (c *client) send(method, path string, body []byte, limit time.Duration) ([]
 	case 413:
 		return nil, 413, usage("That is too large for the desk.")
 	case 503:
+		if strings.HasPrefix(path, "/archive/") {
+			return nil, 503, refused("That year could not be read.", "Its file is in the archive folder beside your desk. Keep it, and restore a backup to read the year.")
+		}
 		var why struct{ Error string }
 		json.Unmarshal(data, &why)
 		switch why.Error {
@@ -183,43 +188,49 @@ type plan struct {
 
 type desk struct {
 	Step0, Step1, Step2, Step3 nextStep
-	Captures                   []struct{ Done bool } `json:"captures"`
+	Captures                   []parkedThought `json:"captures"`
 
-	Revision   revision                       `json:"-"`
-	Raw        json.RawMessage                `json:"-"`
-	Offset     *int                           `json:"-"` // the app's seconds east of UTC
-	Day        string                         `json:"day"`
-	Tasks      []string                       `json:"tasks"`
-	Done       []bool                         `json:"done"` // null reads as not done
-	Duration   int64                          `json:"duration"`
-	Left       int64                          `json:"left"`
-	End        int64                          `json:"end"`
-	Rest       bool                           `json:"rest"`
-	Follow     json.RawMessage                `json:"follow"` // mirrored from another app
-	Count      int64                          `json:"count"`
-	History    map[string]int64               `json:"history"`
-	Journal    map[string]string              `json:"journal"`
-	Events     []event                        `json:"events"`
-	Extra      [][]string                     `json:"extra"`
-	Reviews    map[string]struct{ Due int64 } `json:"reviews"`
-	Tomorrow   *plan                          `json:"tomorrow"`
-	ClockHold  bool                           `json:"clockHold"`
-	Trusted    int64                          `json:"lastTrustedMs"`
-	Theme      string                         `json:"theme"`
-	Pet        string                         `json:"pet"`
-	Face       string                         `json:"face"`
-	Format     string                         `json:"format"`
-	Slot       string                         `json:"slot"`
-	Dial       string                         `json:"dial"`
-	Digits     string                         `json:"digits"`
-	Hide       string                         `json:"hide"`
-	Rotation   string                         `json:"rotation"`
-	View       string                         `json:"view"`
-	Quote      string                         `json:"quote"`
-	QuotePick  string                         `json:"quotePick"`
-	MyQuotes   []quote                        `json:"myQuotes"`
-	Wallpaper  string                         `json:"wallpaper"`
-	Wallpapers []wallpaper                    `json:"wallpapers"`
+	Revision    revision                   `json:"-"`
+	Raw         json.RawMessage            `json:"-"`
+	Offset      *int                       `json:"-"` // the app's seconds east of UTC
+	Day         string                     `json:"day"`
+	Tasks       []string                   `json:"tasks"`
+	Done        []bool                     `json:"done"` // null reads as not done
+	Duration    int64                      `json:"duration"`
+	Left        int64                      `json:"left"`
+	End         int64                      `json:"end"`
+	Rest        bool                       `json:"rest"`
+	Follow      json.RawMessage            `json:"follow"` // mirrored from another app
+	Count       int64                      `json:"count"`
+	History     map[string]int64           `json:"history"`
+	Journal     map[string]string          `json:"journal"`
+	Archived    string                     `json:"archived"` // the last day that moved to the archive
+	Events      []event                    `json:"events"`
+	Extra       [][]string                 `json:"extra"`
+	Reviews     map[string]cardReview      `json:"reviews"`
+	CardSources map[string]int             `json:"cardSources"`
+	Awake       string                     `json:"awake"`
+	Drafts      map[string]json.RawMessage `json:"drafts"`
+	NowIndex    int                        `json:"nowIndex"`
+	QuoteStep   int                        `json:"quoteStep"`
+	Tomorrow    *plan                      `json:"tomorrow"`
+	ClockHold   bool                       `json:"clockHold"`
+	Trusted     int64                      `json:"lastTrustedMs"`
+	Theme       string                     `json:"theme"`
+	Pet         string                     `json:"pet"`
+	Face        string                     `json:"face"`
+	Format      string                     `json:"format"`
+	Slot        string                     `json:"slot"`
+	Dial        string                     `json:"dial"`
+	Digits      string                     `json:"digits"`
+	Hide        string                     `json:"hide"`
+	Rotation    string                     `json:"rotation"`
+	View        string                     `json:"view"`
+	Quote       string                     `json:"quote"`
+	QuotePick   string                     `json:"quotePick"`
+	MyQuotes    []quote                    `json:"myQuotes"`
+	Wallpaper   string                     `json:"wallpaper"`
+	Wallpapers  []wallpaper                `json:"wallpapers"`
 }
 
 // at reads the time on the app's clock face. The app decides which day it is,

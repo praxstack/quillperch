@@ -217,6 +217,9 @@ func settlePairing(home string) bool {
 // storePairing keeps exactly what pairing over SSH keeps, marked as unproven.
 // If any step fails, nothing stays.
 func storePairing(home, role string, own identity, card, expected string, addresses []string) (err error) {
+	if err := pairingAccess(); err != nil {
+		return err
+	}
 	if occupied(home) {
 		return errPaired
 	}

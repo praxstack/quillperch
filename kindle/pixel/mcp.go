@@ -303,14 +303,18 @@ func init() {
 		}, []string{"tasks"}, false, func(a map[string]any) ([]string, error) {
 			return line([]string{"plan", "set"}, nil, a["tasks"].([]string)...), nil
 		}},
-		"desk_card": {"List the person's revision cards or add one.", map[string]param{
-			"action":   action("list", "add"),
+		"desk_card": {"List revision cards, add one or remove one by ID. Ask the person before removing a card.", map[string]param{
+			"action":   action("list", "add", "remove"),
+			"id":       text("Card ID from list, for remove", 32),
 			"subject":  text("Subject, for add", 60),
 			"question": text("Question, for add", 180),
 			"answer":   text("Answer, for add", 500),
 		}, []string{"action"}, false, func(a map[string]any) ([]string, error) {
-			if word(a, "action") == "list" {
+			switch word(a, "action") {
+			case "list":
 				return []string{"card", "list"}, need(a, nil)
+			case "remove":
+				return line([]string{"card", "remove"}, nil, word(a, "id")), need(a, []string{"id"})
 			}
 			return line([]string{"card", "add"}, nil, word(a, "subject"), word(a, "question"), word(a, "answer")), need(a, []string{"subject", "question", "answer"})
 		}},

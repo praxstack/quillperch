@@ -149,6 +149,9 @@ func launch(ctx context.Context, dir, lockPath, lua string) error {
 			return missingFiles
 		}
 	}
+	if exec.CommandContext(ctx, filepath.Join(dir, "panel"), "check").Run() != nil {
+		return errors.New("Cannot confirm a supported grey screen and window size.")
+	}
 	desk := filepath.Join(dir, "desk")
 	if root := os.Getenv("PIXEL_USB"); root != "" {
 		desk = filepath.Join(root, "pixel-data", "desk")
@@ -224,6 +227,7 @@ func launch(ctx context.Context, dir, lockPath, lua string) error {
 		return err
 	}
 	keys := exec.Command(filepath.Join(dir, "panel"), "keyboard")
+	keys.Stderr = os.Stderr
 	if keys.Start() == nil {
 		defer func() { keys.Process.Kill(); keys.Wait() }()
 	}

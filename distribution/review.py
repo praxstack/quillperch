@@ -19,6 +19,7 @@ BROWSER = [
     "pixel",
     "faces",
     "views",
+    "screens",
     "clocks",
     "pull",
     "ink",
@@ -44,6 +45,8 @@ BROWSER = [
     "calendar_page",
     "notes",
     "connectors",
+    "archive",
+    "headless",
 ]
 
 

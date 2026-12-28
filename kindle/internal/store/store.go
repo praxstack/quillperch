@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -189,8 +188,9 @@ func locked(dir string, fn func(*os.File) error) error {
 	if err != nil {
 		return err
 	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err == nil {
-		err = fn(f)
+	unlock, err := lockFolder(f)
+	if err == nil {
+		err = errors.Join(fn(f), unlock())
 	}
 	return errors.Join(err, f.Close())
 }
@@ -239,11 +239,11 @@ func create(dir string, initial []byte, hook func(string) error) (*Store, error)
 		if err != nil {
 			return err
 		}
-		if err = os.Rename(temp, dir); err != nil {
+		if err = Rename(temp, dir); err != nil {
 			return errors.Join(ErrRecovery, err)
 		}
 		if err = s.stage("published"); err == nil {
-			err = d.Sync()
+			err = syncFolder(d)
 		}
 		if err != nil {
 			return errors.Join(ErrRecovery, err)
@@ -265,7 +265,7 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = errors.Join(parent.Sync(), parent.Close()); err != nil {
+	if err = errors.Join(syncFolder(parent), parent.Close()); err != nil {
 		return nil, errors.Join(ErrRecovery, err)
 	}
 	s := &Store{dir: dir}
@@ -273,7 +273,7 @@ func Open(dir string) (*Store, error) {
 		var err error
 		s.current, err = scan(dir)
 		if err == nil {
-			err = d.Sync()
+			err = syncFolder(d)
 		}
 		return err
 	})
@@ -325,7 +325,7 @@ func Repair(dir string, next func(Snapshot) ([]byte, error)) (*Store, error) {
 		}
 		file := filepath.Join(dir, slot)
 		if _, err = os.Lstat(file); err == nil {
-			err = os.Rename(file, filepath.Join(dir, "damaged-"+slot+"-"+strconv.FormatInt(time.Now().UnixNano(), 10)))
+			err = Rename(file, filepath.Join(dir, "damaged-"+slot+"-"+strconv.FormatInt(time.Now().UnixNano(), 10)))
 		} else if os.IsNotExist(err) {
 			err = nil
 		}
@@ -386,11 +386,11 @@ func (s *Store) install(dir *os.File, slot string, raw []byte) error {
 		return err
 	}
 	s.frozen = true
-	if err = os.Rename(tmp, filepath.Join(s.dir, slot)); err != nil {
+	if err = Rename(tmp, filepath.Join(s.dir, slot)); err != nil {
 		return errors.Join(ErrRecovery, err)
 	}
 	if err = s.stage("directory"); err == nil {
-		err = dir.Sync()
+		err = syncFolder(dir)
 	}
 	if err == nil {
 		err = s.stage("reply")
@@ -475,7 +475,7 @@ func (s *Store) Reconcile(base uint64, proposed []byte) (bool, error) {
 		if e = s.stage("reconcile"); e != nil {
 			return e
 		}
-		if e = d.Sync(); e != nil {
+		if e = syncFolder(d); e != nil {
 			return e
 		}
 		verified = disk

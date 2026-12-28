@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -36,9 +35,7 @@ func TestADeadSocketDoesNotStopPairing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lock.Close()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		t.Fatal(err)
-	}
+	holdLock(t, lock)
 	if err = (&tool{client: newClient(f.socket)}).closeMac(); err == nil {
 		t.Fatal("took a running app for a closed one")
 	}
@@ -49,9 +46,12 @@ func TestADeadSocketDoesNotStopPairing(t *testing.T) {
 func TestASlowPairingCanCleanUp(t *testing.T) {
 	f := fakeKindle(t)
 	f.ok("kindle", "connect", "root@reader")
-	helper := filepath.Join(f.dir, "Applications/Quillperch.app/Contents/MacOS/desk-server")
-	os.MkdirAll(filepath.Dir(helper), 0700)
-	os.WriteFile(helper, []byte("x"), 0700)
+	helper := macHelper()
+	if mac {
+		helper = filepath.Join(f.dir, "Applications/Quillperch.app/Contents/MacOS/desk-server")
+		os.MkdirAll(filepath.Dir(helper), 0700)
+		os.WriteFile(helper, []byte("x"), 0700)
+	}
 	script, limit := pairScript, pairLimit
 	t.Cleanup(func() { pairScript, pairLimit = script, limit })
 	pairLimit = 2 * time.Second

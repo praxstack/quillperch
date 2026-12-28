@@ -303,6 +303,9 @@ func (a *app) servePair(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(413)
 		return
 	}
+	if denyManaged(w, pairingAccess()) {
+		return
+	}
 	if a.dialing == nil {
 		w.WriteHeader(403)
 		return

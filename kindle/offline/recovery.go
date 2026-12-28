@@ -32,6 +32,10 @@ func candidate(db *store.Store, err error) (store.Snapshot, bool) {
 	return snap, true
 }
 
+// rebuiltMark stays beside the desk until the person has closed the note that a
+// copy was rebuilt.
+const rebuiltMark = "rebuilt"
+
 // openStore opens the desk. One of its two copies being unreadable used to
 // close the desk until someone copied the folder to a Mac, though the other
 // copy was whole. The whole one is now saved again and the desk opens. The
@@ -47,7 +51,7 @@ func openStore(dir string) (*store.Store, bool, error) {
 			return nil, store.ErrInvalid
 		}
 		seq := r.Sequence + 1
-		_, data, err := r.advance(r.State, secret()[:32]+":"+decimal(seq), seq, fingerprint(r.State), v.Generation)
+		_, data, err := r.advance(r.State, secret()[:32]+":"+decimal(seq), seq, fingerprint(r.State), v.Generation, false)
 		return data, err
 	})
 	if e != nil {
@@ -56,6 +60,9 @@ func openStore(dir string) (*store.Store, bool, error) {
 	if _, ok := readRecord(fixed.View()); !ok {
 		return db, false, err
 	}
+	// A launch can end before anyone reads it, such as at the sleep check. If
+	// this cannot be saved, this launch still says it.
+	_ = replaceFile(filepath.Join(dir, rebuiltMark), nil)
 	return fixed, true, nil
 }
 
@@ -115,5 +122,13 @@ func salvage(dir, file string, at time.Time) error {
 	if !ok {
 		return store.ErrInvalid
 	}
-	return exportRecord(dir, snap.Payload, file, at)
+	// Save what can be read. The damaged originals stay where they are.
+	old := oldYears{}
+	years, _ := archivedYears(dir)
+	for _, year := range years {
+		if days, err := loadYear(dir, year); err == nil {
+			old[year] = days
+		}
+	}
+	return exportRecord(dir, snap.Payload, old, file, at)
 }

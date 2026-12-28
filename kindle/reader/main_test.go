@@ -74,7 +74,8 @@ func TestLauncherCannotExecute(t *testing.T) {
 		"/sys/class/graphics/fb0", dir).Replace(string(source))
 	_, files, _ := strings.Cut(tile, "files=\"")
 	files, _, _ = strings.Cut(files, "\"")
-	setup := "echo 8 >bits_per_pixel; echo 600,800 >virtual_size; mkdir -p documents pixel-offline/app\n" +
+	setup := "echo 8 >bits_per_pixel; echo 600,800 >virtual_size; " +
+		"echo 608 >stride; echo 0,0 >pan; echo U:600x800p-0 >mode; mkdir -p documents pixel-offline/app\n" +
 		"files=\"" + files + "\"\ntouch $files; sha256sum $files >SHA256SUMS || exit 1\n"
 	cmd := exec.Command("/bin/sh", "-c", setup+tile+"\nwait\n", "tile", "--tap")
 	cmd.Dir = dir
@@ -219,25 +220,37 @@ func TestTheWindowStartsBesideTheHelper(t *testing.T) {
 	}
 }
 
-// The tile's lock is file 9. The helper shares it. The window and the keyboard
-// can outlive the launcher, so they must not hold it.
-func TestOnlyTheHelperHoldsTheTileLock(t *testing.T) {
+func withTileLock(t *testing.T) string {
+	t.Helper()
 	if os.Getenv("LOCK_CHILD") == "" {
 		dir := t.TempDir()
 		lock, err := os.Create(filepath.Join(dir, "tile"))
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer lock.Close()
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
 		// A file handed over as the seventh extra one becomes number 9.
-		cmd := exec.Command(os.Args[0], "-test.run=^TestOnlyTheHelperHoldsTheTileLock$")
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
 		cmd.Env = append(os.Environ(), "LOCK_CHILD="+dir)
 		cmd.ExtraFiles = []*os.File{lock, lock, lock, lock, lock, lock, lock}
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatal(string(out))
 		}
+		return ""
+	}
+	return os.Getenv("LOCK_CHILD")
+}
+
+// The tile's lock is file 9. The helper shares it. The window and the keyboard
+// can outlive the launcher, so they must not hold it.
+func TestOnlyTheHelperHoldsTheTileLock(t *testing.T) {
+	dir := withTileLock(t)
+	if dir == "" {
 		return
 	}
-	dir := os.Getenv("LOCK_CHILD")
 	fakeHome(t, dir)
 	t.Setenv("PATH", dir+":/usr/bin:/bin")
 	t.Setenv("D", dir)
@@ -245,7 +258,7 @@ func TestOnlyTheHelperHoldsTheTileLock(t *testing.T) {
 	held := "if ( : >&9 ) 2>/dev/null; then echo held >$D/%s; else echo free >$D/%s; fi; "
 	for name, body := range map[string]string{
 		"pilot": strings.ReplaceAll(held, "%s", "helper") + "while [ ! -e $D/window ]; do sleep 0.05; done; echo http://127.0.0.1:8788/#" + strings.Repeat("a", 48) + "; while [ ! -s $D/panel-said ]; do sleep 0.05; done; exit 0",
-		"panel": strings.ReplaceAll(held, "%s", "panel-said"), "lipc-set-prop": strings.ReplaceAll(held, "%s", "keys"), "lua": "read url",
+		"panel": "[ \"$1\" = check ] && exit 0; " + strings.ReplaceAll(held, "%s", "panel-said"), "lipc-set-prop": strings.ReplaceAll(held, "%s", "keys"), "lua": "read url",
 		"runner-program": strings.ReplaceAll(held, "%s", "window") + "exec sleep 5",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
@@ -265,7 +278,10 @@ func TestOnlyTheHelperHoldsTheTileLock(t *testing.T) {
 }
 
 func TestReaderRelaunch(t *testing.T) {
-	dir := t.TempDir()
+	dir := withTileLock(t)
+	if dir == "" {
+		return
+	}
 	script := func(name, body string) string {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
@@ -283,6 +299,7 @@ func TestReaderRelaunch(t *testing.T) {
 	lua := script("lua", "cat >>opened")
 	script("pilot", `echo "http://127.0.0.1:8788/#`+strings.Repeat("a", 48)+`"
 if [ ! -e first ]; then touch first; exit 20; fi
+echo second >&9
 exit 0`)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -292,6 +309,9 @@ exit 0`)
 	data, err := os.ReadFile(filepath.Join(dir, "opened"))
 	if err != nil || strings.Count(string(data), "http://") != 2 {
 		t.Fatalf("launches %q: %v", data, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "tile")); string(got) != "second\n" {
+		t.Fatal("second pilot did not inherit the tile lock on fd 9")
 	}
 	for _, folder := range []string{"pixel-data", "pixel-offline"} {
 		if err := os.MkdirAll(filepath.Join(dir, folder, "desk"), 0700); err != nil {

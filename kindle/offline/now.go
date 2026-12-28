@@ -11,7 +11,7 @@ const featuresHeader = "X-Pixel-Features"
 
 // A bare name is an optional field. A dotted name extends an existing
 // choice. The timer header predates this list and remains independent.
-var deskFeatures = []string{"captures", "pins", "cardSources", "step0", "step1", "step2", "step3", "restartDay", "nowIndex", "keepGoing", "view.now", "theme.shelf", "theme.type", "theme.blueprint", "theme.botanical", "theme.month", "slot", "dial", "digits", "hide", "pet.fox", "pet.bear", "pet.penguin", "pet.frog"}
+var deskFeatures = []string{"captures", "pins", "cardSources", "step0", "step1", "step2", "step3", "restartDay", "nowIndex", "keepGoing", "view.now", "theme.shelf", "theme.type", "theme.blueprint", "theme.botanical", "theme.month", "slot", "dial", "digits", "hide", "pet.fox", "pet.bear", "pet.penguin", "pet.frog", archiveFeature}
 
 // announced is what this build tells the other device it understands.
 var announced = strings.Join(append(slices.Clone(deskFeatures), agendaMore), ",")

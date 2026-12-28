@@ -333,7 +333,7 @@ func (d *delivery) launch(manual bool, addr string) {
 					d.backupRetry = retryDelay{}
 					d.confirmation = ack
 					if staged != "" {
-						published = os.Rename(staged, d.client.receiptPath(ack.Lineage)) == nil
+						published = store.Rename(staged, d.client.receiptPath(ack.Lineage)) == nil
 					}
 				}
 				d.refreshPending(false)

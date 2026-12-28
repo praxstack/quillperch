@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/jezek/xgb"
 	x "github.com/jezek/xgb/xproto"
+	"kindle-desk/panel/internal/panel"
 )
 
 // The window manager raises the keyboard above its own bars, which leaves it
@@ -15,14 +19,19 @@ import (
 // It also raises its top bar after sleep and after quick settings, over a desk
 // that is already open. Put a full screen desk back above that bar.
 
-const fullHeight = 800
-
-// fit returns the desk height for the current keyboard state.
-func fit(keyboard []byte, top int16) uint32 {
-	if bytes.Contains(keyboard, []byte("_KBS:S_")) && top > 0 && top < fullHeight {
+// fit returns zero when the keyboard state or position is unclear.
+func fit(keyboard []byte, top int16, fullHeight uint16) uint32 {
+	shown := bytes.Contains(keyboard, []byte("_KBS:S_"))
+	if shown == bytes.Contains(keyboard, []byte("_KBS:H_")) {
+		return 0
+	}
+	if shown {
+		if top < 44 || uint16(top) >= fullHeight {
+			return 0
+		}
 		return uint32(top)
 	}
-	return fullHeight
+	return uint32(fullHeight)
 }
 
 // covered reports whether the reader's own bars, and nothing else, hide part of
@@ -64,11 +73,18 @@ func followKeyboard() error {
 		return err
 	}
 	defer c.Close()
+	if err := checkPanel(x.Setup(c).DefaultScreen(c)); err != nil {
+		return err
+	}
 	return follow(c)
 }
 
 func follow(c *xgb.Conn) error {
-	root := x.Setup(c).DefaultScreen(c).Root
+	screen := x.Setup(c).DefaultScreen(c)
+	if !panel.Supported(int(screen.WidthInPixels), int(screen.HeightInPixels)) {
+		return errors.New("Unsupported screen size.")
+	}
+	root := screen.Root
 	watch := func(w x.Window, mask uint32) error {
 		return x.ChangeWindowAttributesChecked(c, w, x.CwEventMask, []uint32{mask}).Check()
 	}
@@ -128,7 +144,7 @@ func follow(c *xgb.Conn) error {
 		}
 		if desk != 0 && bar != 0 {
 			g, err := x.GetGeometry(c, x.Drawable(desk)).Reply()
-			if err == nil && g.Width == 600 && covered(names, deskPlace, g.Y) && moves.allow(time.Now()) {
+			if err == nil && windowFits(screen, g) && covered(names, deskPlace, g.Y) && moves.allow(time.Now()) {
 				restack(c, desk, x.ConfigWindowSibling|x.ConfigWindowStackMode, []uint32{uint32(bar), x.StackModeAbove})
 			}
 		}
@@ -145,15 +161,20 @@ func follow(c *xgb.Conn) error {
 
 func place(c *xgb.Conn, desk, keyboard x.Window, name []byte, above bool) {
 	g, err := x.GetGeometry(c, x.Drawable(desk)).Reply()
-	if err != nil || g.Y != 0 || g.Width != 600 {
+	screen := x.Setup(c).DefaultScreen(c)
+	if err != nil || g.X != 0 || g.Y != 0 || g.Width != screen.WidthInPixels || g.Height > screen.HeightInPixels {
 		return // Not full screen yet, or already leaving.
 	}
 	k, err := x.GetGeometry(c, x.Drawable(keyboard)).Reply()
 	if err != nil {
 		return
 	}
-	height := fit(name, k.Y)
-	open := height != fullHeight
+	height := fit(name, k.Y, screen.HeightInPixels)
+	open := height != uint32(screen.HeightInPixels)
+	if height == 0 || open && (k.X != 0 || k.Width != screen.WidthInPixels || int(k.Y)+int(k.Height) != int(screen.HeightInPixels)) {
+		fmt.Fprintln(os.Stderr, "Cannot confirm the keyboard state or size. Leaving the desk size alone.")
+		return
+	}
 	if uint32(g.Height) == height && !(open && above) {
 		return
 	}

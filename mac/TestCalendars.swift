@@ -17,14 +17,16 @@ struct TestCalendars {
       Calendars.Row(id: $0, name: $0.capitalized, source: "1", account: "iCloud", color: .systemBlue)
     }
     var access = Calendars.Access.allowed, known = rows, accepts = true
+    var mayRead = true
     var copies: [(calendars: [String], titles: [String])] = []
     var off: [Bool] = []
     func calendars(_ saved: UserDefaults) -> Calendars {
       Calendars(socket: { "synthetic" }, access: { access }, choices: saved, reader: { ticked, now in
+        precondition(mayRead)
         // Offer every event, so the choice is also checked on the way out.
-        (known, known.map { AgendaEvent(id: $0.id, calendar: $0.id, title: "Secret " + $0.id,
+        return (known, known.map { AgendaEvent(id: $0.id, calendar: $0.id, title: "Secret " + $0.id,
                                         start: now.addingTimeInterval(60), end: now.addingTimeInterval(120)) })
-      }, put: { path, data, socket in
+      }, mayRead: { _ in mayRead }, put: { path, data, socket in
         precondition(path == "/agenda" && socket == "synthetic")
         let copy = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
         DispatchQueue.main.sync {
@@ -39,6 +41,12 @@ struct TestCalendars {
     func buttons(_ calendars: Calendars) -> [NSButton] { Calendars.buttons(calendars.window!.contentView!) }
     func box(_ calendars: Calendars, _ id: String) -> NSButton { buttons(calendars).first { $0.identifier?.rawValue == id }! }
 
+    func waitForChoices(_ calendars: Calendars) {
+      let ready = Date().addingTimeInterval(5)
+      while buttons(calendars).count != 3 && Date() < ready { wait(0.02) }
+      precondition(buttons(calendars).count == 3)
+    }
+
     // Only full access can read.
     precondition(Calendars.access(.notDetermined) == .ask && Calendars.access(.denied) == .refused)
     precondition(Calendars.access(.restricted) == .refused)
@@ -51,8 +59,8 @@ struct TestCalendars {
     let first = calendars(saved)
     first.prepare()
     first.send()
-    wait()
-    precondition(copies.isEmpty && buttons(first).count == 3)
+    waitForChoices(first)
+    precondition(copies.isEmpty)
 
     // A tick saves the choice and sends that calendar alone.
     let home = box(first, "home")
@@ -78,6 +86,17 @@ struct TestCalendars {
     first.send()
     wait()
     precondition(buttons(first).last! !== add && first.window!.firstResponder === buttons(first).last!)
+
+    // A system rule pauses the read without withdrawing the last copy.
+    let sent = copies.count
+    mayRead = false
+    first.send()
+    wait()
+    precondition(copies.count == sent && saved.stringArray(forKey: Calendars.choice) == ["home"])
+    mayRead = true
+    first.send()
+    waitForChoices(first)
+    precondition(copies.count == sent + 1 && copies.last?.titles == ["Secret home"])
 
     // Unticking the last calendar withdraws the copy once.
     copies = []
@@ -200,7 +219,7 @@ struct TestCalendars {
     let switched = calendars(choices())
     switched.prepare()
     switched.send()
-    wait()
+    waitForChoices(switched)
     box(switched, "2").performClick(nil)
     var enabled: Bool?
     switched.command("status") { enabled = $0["enabled"] as? Bool }

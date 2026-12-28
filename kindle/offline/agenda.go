@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -155,7 +154,7 @@ func acceptAgenda(dir string, data []byte) error {
 	}
 	defer os.Remove(f.Name())
 	_, err = f.Write(data)
-	if errors.Join(err, f.Sync(), f.Close()) != nil || os.Rename(f.Name(), agendaPath(dir)) != nil {
+	if errors.Join(err, f.Sync(), f.Close()) != nil || store.Rename(f.Name(), agendaPath(dir)) != nil {
 		return errAgenda
 	}
 	return nil
@@ -167,7 +166,7 @@ func loadAgenda(dir string) ([]byte, error) {
 	if dir == "" {
 		return nil, errAgenda
 	}
-	f, err := os.OpenFile(agendaPath(dir), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(agendaPath(dir), os.O_RDONLY|noFollow|noWait, 0)
 	if err != nil {
 		return nil, errAgenda
 	}

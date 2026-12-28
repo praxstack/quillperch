@@ -6,7 +6,6 @@ import json
 import os
 import platform
 import plistlib
-import pwd
 import re
 import shutil
 import subprocess
@@ -71,6 +70,8 @@ def usb_name(name):
 
 def builder_names():
     """Names and addresses of the person building, for a search of the source."""
+    import pwd  # only on the Mac that publishes. Windows has no such module
+
     home = pwd.getpwuid(os.getuid()).pw_dir
     names = [pwd.getpwuid(os.getuid()).pw_name, Path(home).name]
     names += [

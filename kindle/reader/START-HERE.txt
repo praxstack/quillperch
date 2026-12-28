@@ -1,7 +1,9 @@
 Quillperch
 
-You need a Kindle with a 600 by 800 screen and a launcher that
-already opens scripts from Documents. The desk works offline.
+You need a Kindle with a supported grey screen and a launcher
+that already opens scripts from Documents. The desk works offline.
+Only the 2019 basic Kindle has been tried on a real device.
+See the screen list in docs/KINDLES.md in the source files.
 
 1. Unzip Pixel-Reader. Connect the Kindle by USB.
 2. Open "Copy into documents" and copy OfflineDesk.sh into the

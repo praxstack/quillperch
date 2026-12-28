@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"syscall"
 	"time"
 
 	"kindle-desk/panel/internal/store"
@@ -207,9 +206,8 @@ func (a *app) report() readerReport {
 			r.Error = code
 		}
 	}
-	var stat syscall.Statfs_t
-	if syscall.Statfs(a.usb, &stat) == nil {
-		r.Free = int64(stat.Bavail) * int64(stat.Bsize)
+	if free, ok := freeBytes(a.usb); ok {
+		r.Free = int64(free)
 	}
 	if level, err := (reader{}).read(context.Background(), "battLevel"); err == nil {
 		if n, err := strconv.Atoi(level); err == nil && n >= 0 && n <= 100 {

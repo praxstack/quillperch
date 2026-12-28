@@ -272,8 +272,8 @@ func TestIdleLowBatteryNeverToggles(t *testing.T) {
 	defer w.Close()
 	go w.Write([]byte{2})
 	started := time.Now()
-	err := supervise(r, f, filepath.Join(t.TempDir(), "pending"), 100*time.Millisecond, 5*time.Millisecond, time.Millisecond)
-	if err != nil || time.Since(started) < 100*time.Millisecond || strings.Join(f.log, " ") != "enter leave" {
+	err := supervise(r, f, filepath.Join(t.TempDir(), "pending"), slowStart, 5*time.Millisecond, time.Millisecond)
+	if err != nil || time.Since(started) < slowStart || strings.Join(f.log, " ") != "enter leave" {
 		t.Fatal("closed early or forced sleep", err, f.log)
 	}
 }

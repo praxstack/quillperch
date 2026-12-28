@@ -9,6 +9,7 @@ fi
 exec 9>/tmp/pixel-desk.lock
 flock -n 9 || exit 1
 cd "$dir" || exit 1
+./panel check || exit 1
 base=$(cat server)
 case "$base" in http://*) ;; *) exit 1 ;; esac
 key=$(tr -d '-' </proc/sys/kernel/random/uuid)

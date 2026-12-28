@@ -571,6 +571,11 @@ func parseFeed(data, id string, now time.Time, skipped *int) ([]feedEvent, error
 			original, err := parseDate(key, value)
 			ranged := strings.Contains(key, "RANGE=")
 			single = single && !ranged
+			if err != nil {
+				// As written, to tell whether it could still show at that time.
+				was, bad := parseDate("RECURRENCE-ID;TZID=UTC", value)
+				single = single && bad == nil && was.Before(now.Add(-48*time.Hour))
+			}
 			if err != nil || ranged {
 				event.unsupported = true
 				event.rule = "unsupported"

@@ -30,15 +30,19 @@ import (
 var server string
 
 func TestMain(m *testing.M) {
-	if runtime.GOOS != "darwin" {
-		fmt.Println("pixel controls the Mac app, so its tests need a Mac")
-		os.Exit(0)
-	}
+	skipHere()
 	dir, err := os.MkdirTemp("", "px-build")
 	if err != nil {
 		panic(err)
 	}
 	server = filepath.Join(dir, "desk-server")
+	if ready := os.Getenv("PIXEL_TEST_SERVER"); ready != "" { // built elsewhere for this system
+		server = ready
+		os.Exit(m.Run())
+	}
+	if runtime.GOOS == "windows" {
+		server += ".exe"
+	}
 	build := exec.Command("python3", "-B", "../offline/build.py", server)
 	build.Stderr = os.Stderr
 	code := 1
@@ -550,7 +554,7 @@ func TestClockNeedsAPerson(t *testing.T) {
 	} {
 		f := open(t, changes)
 		for _, args := range [][]string{{"timer", "start"}, {"task", "set", "1", "x"}, {"plan", "set", "x"}} {
-			if r := f.fails(exitClock, args...); !strings.Contains(fmt.Sprint(r), "Mac app") {
+			if r := f.fails(exitClock, args...); !strings.Contains(fmt.Sprint(r), here("A person needs to open the Mac app and answer Check clock.")) {
 				t.Fatal(name, r)
 			}
 		}
@@ -586,6 +590,9 @@ func TestAppNotRunning(t *testing.T) {
 }
 
 func TestOpenWaitsForTheApp(t *testing.T) {
+	if !mac {
+		t.Skip("headless_test.go opens the desk where there is no app")
+	}
 	f := open(t, nil)
 	if f.ok("open")["revision"].(float64) != 1 || f.ok("status")["version"] == "" {
 		t.Fatal("status")
@@ -701,7 +708,15 @@ func TestTextOutputIsSafe(t *testing.T) {
 	if x.main([]string{"--socket", f.socket, "show"}, &bad) != 0 || strings.ContainsAny(out.String(), "\x1b\x07\u202e") || !strings.Contains(out.String(), "evil") {
 		t.Fatalf("%q", out.String())
 	}
+	out.Reset()
+	if x.main([]string{"help"}, &bad) != 0 {
+		t.Fatal(bad.String())
+	}
+	all := out.String()
 	for name := range commands {
+		if !strings.Contains(all, "  pixel "+name+" ") {
+			t.Errorf("missing from pixel help: %s", name)
+		}
 		out.Reset()
 		if x.main(append([]string{"help"}, strings.Fields(name)...), &bad) != 0 || !strings.Contains(out.String(), name) {
 			t.Fatal(name)
@@ -767,7 +782,7 @@ func TestMCPTools(t *testing.T) {
 		v := r[1]["result"].(map[string]any)
 		return v["isError"] != true, v["content"].([]any)[0].(map[string]any)["text"].(string)
 	}
-	path := filepath.Join(f.dir, "a.png")
+	path := filepath.ToSlash(filepath.Join(f.dir, "a.png"))
 	var b bytes.Buffer
 	png.Encode(&b, photo(300, 400))
 	os.WriteFile(path, b.Bytes(), 0600)

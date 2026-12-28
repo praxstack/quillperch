@@ -11,20 +11,31 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64")
 
 
-def build(output, arm, desktop=False):
+def build(output, arm, desktop=False, target=None):
     with tempfile.TemporaryDirectory() as temp:
         module = Path(temp)
+        shutil.copytree(HERE.parent / "internal/panel", module / "internal/panel")
         web = module / "offline/web"
         web.mkdir(parents=True)
-        (module / "go.mod").write_text("module kindle-desk/panel\n\ngo 1.23\n")
+        (module / "go.mod").write_text(
+            "module kindle-desk/panel\n\ngo 1.23\n", "utf-8", newline="\n"
+        )
         (module / "internal/store").mkdir(parents=True)
-        shutil.copyfile(
-            HERE.parent / "internal/store/store.go", module / "internal/store/store.go"
+        for name in ("store.go", "lock_unix.go", "lock_windows.go"):
+            shutil.copyfile(
+                HERE.parent / "internal/store" / name, module / "internal/store" / name
+            )
+        shutil.copytree(
+            HERE.parent / "internal/managed",
+            module / "internal/managed",
+            ignore=shutil.ignore_patterns("*_test.go"),
         )
         for name in (
             "main.go",
+            "managed.go",
             "usb.go",
             "zone.go",
             "link_cli.go",
@@ -54,6 +65,9 @@ def build(output, arm, desktop=False):
             "note_replace_other.go",
             "daily.go",
             "notes.go",
+            "own_notes.go",
+            "weekly.go",
+            "highlights.go",
             "pins.go",
             "dataless_darwin.go",
             "dataless_other.go",
@@ -68,14 +82,23 @@ def build(output, arm, desktop=False):
             "recovery.go",
             "looks.go",
             "apply.go",
+            "archive.go",
+            "adopt.go",
             "assets.go",
             "merge.go",
             "sync.go",
             "screen.go",
             "sync_link.go",
+            "sync_archive.go",
             "sync_find.go",
             "sync_kept.go",
             "control.go",
+            "control_peer_darwin.go",
+            "control_peer_linux.go",
+            "headless.go",
+            "system_unix.go",
+            "system_windows.go",
+            "control_page.go",
             "connect.go",
             "connect_key_darwin.go",
             "connect_key_other.go",
@@ -87,6 +110,7 @@ def build(output, arm, desktop=False):
         ):
             shutil.copyfile(HERE / name, module / "offline" / name)
         for name in (
+            "screens.js",
             "desk.css",
             "desk.js",
             "pets.js",
@@ -100,6 +124,8 @@ def build(output, arm, desktop=False):
             "display.js",
         ):
             shutil.copyfile(ROOT / name, web / name)
+        with (web / "views.css").open("ab") as css:
+            css.write((ROOT / "screens.css").read_bytes())
         if desktop:
             if arm:
                 raise ValueError("Desktop layout requires a Mac build")
@@ -139,13 +165,13 @@ def build(output, arm, desktop=False):
             css.write((HERE / "web/compat.css").read_bytes())
         # The Kindle app runner predates trailing commas in function calls.
         for script in web.glob("*.js"):
-            text = script.read_text()
-            script.write_text(re.sub(r",(\s*\))", r"\1", text))
-        html = (ROOT / "index.html").read_text()
+            text = script.read_text("utf-8")
+            script.write_text(re.sub(r",(\s*\))", r"\1", text), "utf-8", newline="\n")
+        html = (ROOT / "index.html").read_text("utf-8")
         if desktop:
             # Both layouts ship in one page. desktop.js turns one sheet on.
             wide = "".join(
-                path.read_text()
+                path.read_text("utf-8")
                 for path in (
                     ROOT / "mac/desktop.css",
                     HERE / "web/guard.css",
@@ -170,9 +196,10 @@ def build(output, arm, desktop=False):
                 'id="minutes">My week</button><button id="capture">Capture</button>'
             ),
             '      <section id="plan">': (
-                (HERE / "web/notes.html").read_text() + '      <section id="plan">'
+                (HERE / "web/notes.html").read_text("utf-8")
+                + '      <section id="plan">'
             ),
-            done: (HERE / "web/solar.html").read_text() + done,
+            done: (HERE / "web/solar.html").read_text("utf-8") + done,
             '    <script src="/recover.js"></script>\n': "",
             '<script src="/desk.js"></script>': '<script src="/offline.js"></script>',
             '<div id="frame">': '<div id="frame" hidden>',
@@ -182,12 +209,15 @@ def build(output, arm, desktop=False):
             if html.count(old) != 1:
                 raise ValueError(old)
             html = html.replace(old, new)
-        (web / "index.html").write_text(html)
+        (web / "index.html").write_text(html, "utf-8", newline="\n")
         env = dict(os.environ, CGO_ENABLED="0", GOPROXY="off", GOWORK="off")
         if sys.platform == "darwin" and not arm:
             env.update(CGO_ENABLED="1")
         if arm:
             env.update(GOOS="linux", GOARCH="arm", GOARM="7,softfloat")
+        elif target:
+            goos, goarch = target.split("/")
+            env.update(GOOS=goos, GOARCH=goarch, CGO_ENABLED="0")
         subprocess.run(
             ["go", "build", "-trimpath", "-ldflags=-s -w", "-o", "pilot", "./offline"],
             cwd=module,
@@ -204,5 +234,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--arm", action="store_true")
     parser.add_argument("--desktop", action="store_true")
+    parser.add_argument("--target", choices=TARGETS, help="build for another computer")
     args = parser.parse_args()
-    build(args.output, args.arm, args.desktop)
+    if args.target and (args.arm or args.desktop):
+        parser.error("--target builds the plain helper")
+    build(args.output, args.arm, args.desktop, args.target)

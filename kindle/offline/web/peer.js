@@ -2,7 +2,9 @@
 // receives an address or a key.
 function deskPeer(ask, left, unsaved, view, pairAsk) {
   // The Mac's Kindle layout drops this mark later, so read it once, now.
-  var onMac = document.body.hasAttribute("data-native-mac");
+  // The helper on another computer pairs with a Kindle just as a Mac does.
+  var helper = document.body.hasAttribute("data-helper");
+  var onMac = helper || document.body.hasAttribute("data-native-mac");
   var other = onMac ? "Kindle" : "Mac", state = "", last = 0, busy = false, result = "", synced = "";
   var button = document.createElement("button"), feed = document.getElementById("feed");
   var panel = document.getElementById("peerPanel");
@@ -14,7 +16,10 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     panel.appendChild(item);
     return item;
   }
-  function text(item, value) { if (item.textContent !== value) item.textContent = value; }
+  function text(item, value) {
+    if (helper) value = value.replace(/\bMac\b/g, "computer");
+    if (item.textContent !== value) item.textContent = value;
+  }
   // The reader's old engine never looks again at :empty, so hide lines here.
   function line(item, value) { text(item, value); item.style.display = value ? "" : "none"; }
   make("h1").textContent = other + " sync";
@@ -40,7 +45,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     if (view.previous) deviceButton("peerBack", "Go back", "back", "Exit and open the desk again to use the previous version. Your work stays here.");
   }
   // Only a helper that can pair says so, and only on the reader.
-  var canPair = false, pad, join, part;
+  var canPair = false, pad, join, part, doubt = ""; // a pairing only the Mac can confirm
   // Unpairing waits for a second tap, for as long as this is on the page.
   var warning = "This ends the link with your Mac. Your work stays on both. Tap again to unpair.";
   if (pairAsk && !onMac) {
@@ -48,10 +53,14 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     part = make("button", "peerUnpair");
     join.textContent = "Pair a Mac";
     join.style.display = part.style.display = "none";
-    pad = deskPair(panel, pairAsk, function (words) {
+    pad = deskPair(panel, pairAsk, function (words, unsure) {
       if (words) result = words;
-      panel.parentNode.scrollTop = 0;
-      window.scrollTo(0, 0);
+      doubt = unsure ? words : "";
+      // Someone may be reading another page by now.
+      if (panel.style.display === "block") {
+        panel.parentNode.scrollTop = 0;
+        window.scrollTo(0, 0);
+      }
       draw();
       status();
     });
@@ -65,13 +74,15 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       pad.unpair(function (words) { finish(words); status(); });
     };
   }
-  var generation = 0;
+  var generation = 0, wished = false; // Sync now, before the first news of the other device
   function status() {
     var request = ++generation;
     ask("", function (code, news) {
       if (request !== generation) return;
       take(code, news);
       draw();
+      if (wished && canSync()) now.onclick();
+      wished = false;
     });
   }
   function clearDesk() {
@@ -132,6 +143,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     var iso = new Date(last * 1000 + utcShift).toISOString();
     return "Last synced " + (iso.slice(0, 10) === day() ? "today" : iso.slice(0, 10)) + " at " + timeText(iso.slice(11, 16)) + ".";
   }
+  function canSync() { return !!state && state !== "pair" && state !== "managed"; }
   function draw() {
     text(button, busy && !sendingPicture ? "Syncing" : notesProblem ? "Check notes" : {
       connected: other + " connected",
@@ -142,6 +154,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       copy: "Not synced",
       update: "Not synced",
       deaf: "Not synced",
+      managed: "Sync off",
       pair: "Pair again"
     }[state] || other + " sync: off");
     button.setAttribute("data-state", busy && !sendingPicture ? "busy" : state || "off");
@@ -158,9 +171,9 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       copy: "Nothing is shared now. Your Mac or Kindle could not save the shared desk. Free some space on your Mac and Kindle, then sync again.",
       update: "Nothing is shared now. Your Mac and Kindle cannot read each other's desk. Update Quillperch on both, then sync again. Everything is saved here.",
       deaf: "Your Mac cannot listen for your Kindle, so nothing is shared. Another copy of Quillperch may be open, perhaps in another account on this Mac. Quit it, or restart your Mac. Everything is saved here.",
+      managed: "Turned off by your organisation. Your work is saved here.",
       pair: "The link between your Mac and Kindle has ended. Check that the date is right on both. If it is, unpair and pair them again. Everything is saved here."
-    }[state] || "Sync is off. Your work is saved here. To turn it on, " + (onMac ? "choose Pair a Kindle in the Quillperch menu." : canPair ? "pair this Kindle with your Mac." : "pair your Kindle and Mac."));
-    var paired = !!state && state !== "pair";
+    }[state] || "Sync is off. Your work is saved here. To turn it on, " + (helper ? "run pixel pair --code in a terminal." : onMac ? "choose Pair a Kindle in the Quillperch menu." : canPair ? "pair this Kindle with your Mac." : "pair your Kindle and Mac."));
     line(when, state ? lastTime() : "");
     text(now, busy ? "Syncing" : "Sync now");
     now.disabled = busy;
@@ -168,12 +181,12 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       picture.style.display = connected() ? "" : "none";
       picture.disabled = busy;
     }
-    now.style.display = paired ? "" : "none";
+    now.style.display = canSync() ? "" : "none";
     line(told, result);
     more.style.display = left() ? "" : "none";
     if (!pad) return;
     join.style.display = canPair && !state ? "" : "none";
-    part.style.display = canPair && state ? "" : "none";
+    part.style.display = canPair && state && state !== "managed" ? "" : "none";
     text(part, result === warning ? "Unpair now" : "Unpair this Kindle");
     part.disabled = busy;
   }
@@ -193,6 +206,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
   }
   button.onclick = function () {
     result = "";
+    wished = false;
     if (pad) pad.leave();
     page("peerPanel");
     draw();
@@ -225,6 +239,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
   }
   now.onclick = function () {
     if (busy) return;
+    if (!canSync()) { wished = true; return; }
     generation++;
     busy = true;
     result = "";
@@ -239,7 +254,8 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       var changed = value !== state;
       if (changed) generation++;
       change(value);
-      if (changed && !busy) result = "";
+      // Only news of the Mac itself answers that doubt.
+      if (changed && !busy && (!doubt || result !== doubt || connected())) result = "";
       draw();
       if (changed && panel.style.display === "block" && !busy) status();
     },

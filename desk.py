@@ -28,6 +28,7 @@ static = {
     "/recover.js": "recover.js",
     "/desk.js": "desk.js",
     "/desk.css": "desk.css",
+    "/screens.js": "screens.js",
     "/display.js": "display.js",
     "/views.css": "views.css",
     "/quotes.js": "quotes.js",
@@ -254,6 +255,8 @@ class Desk(BaseHTTPRequestHandler):
             if path in static:
                 name = static[path]
                 body = Path(__file__).with_name(name).read_bytes()
+                if path == "/views.css":
+                    body += Path(__file__).with_name("screens.css").read_bytes()
                 if path == "/":
                     stamp = clock()
                     body = body.replace(

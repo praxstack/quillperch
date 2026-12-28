@@ -17,13 +17,16 @@ It works offline and needs no account. A Mac app is optional. It keeps the same 
 | **Hard days** | Park a stray thought without leaving the timer. There is no streak to break |
 | **Remember** | Revision cards that come back in ten minutes, a day, then up to 90 days |
 | **Look** | Ten looks, digital or analogue clock, quotes, wallpapers and your own pictures. Turn it any way up |
-| **Connect** | With a Mac: calendars, Obsidian or any Markdown folder, Apple Reminders, Todoist, Notion and an optional [focus timer](docs/ADD-ONS.md). All are off until you choose them |
+| **Connect** | With a Mac: calendars, Obsidian or any Markdown folder, Apple Reminders, Todoist, Notion, your Kindle highlights and an optional [focus timer](docs/ADD-ONS.md). All are off until you choose them |
 
 ## What you need
 
 - A Kindle that is **already jailbroken** and has a launcher that opens scripts from the Documents folder. Quillperch does not jailbreak anything. The [Kindle Modding Wiki](https://kindlemodding.org/) explains how, and the risks.
-- A 600 by 800 screen. It is tested on one model, the basic Kindle from 2019 (10th generation) with firmware 5.18.1.1.1. Other models are untested.
+- One of [five grey screen sizes](docs/KINDLES.md). Only the 2019 basic Kindle (10th generation, firmware 5.18.1.1.1) has been tried on the real device. All other models were simulated only.
 - For the optional Mac app: an Apple silicon Mac with macOS 13 or later. Sharing Apple Calendar needs macOS 14.
+- On Linux or Windows, a small helper can sync the desk and show it in your browser. It is new, and you [build it yourself](docs/LINUX.md).
+
+For a school or company, see [Install without internet](docs/OFFLINE-INSTALL.md) and [Managed settings](docs/MANAGED.md).
 
 ## Install on the Kindle
 

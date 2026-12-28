@@ -77,7 +77,7 @@
   // only beside an emoji, because Hindi and Malayalam spelling needs it.
   var absent = "(?:\\ud83c[\\udc00-\\udfff]|\\ud83d[\\udc00-\\udfff]|\\ud83e[\\udc00-\\udfff]|[\\u23e9-\\u23f3\\u23f8-\\u23fa\\u2618\\u2692\\u2694-\\u2696\\u2699\\u26bd\\u26be\\u26c4\\u26c5\\u26c8\\u26ce\\u26cf\\u26d1\\u26d3\\u26d4\\u26e9\\u26ea\\u26f0-\\u26f5\\u26f7-\\u26fa\\u26fd\\u270a\\u270b\\u2728\\u27b0\\u27bf])";
   // Some people and jobs are an emoji, a joiner and a plain symbol.
-  var unit = absent + "(?:\\u200d[\\u2300-\\u27bf])*";
+  var unit = absent + "(?:\\u200d[\\u2194\\u2195\\u2300-\\u27bf\\u2b1b])*";
   var gone = new RegExp("( ?)\\u200d?" + unit + "(?:[ \\u200d]*" + unit + ")*\\u200d?( ?)", "g");
   var swaps = {"\u2705": "\u2714", "\u274c": "\u2716", "\u274e": "\u2716", "\u2753": "?", "\u2754": "?",
     "\u2755": "!", "\u2757": "!", "\u2796": "-", "\u2797": "\u00f7"};
@@ -87,10 +87,18 @@
     var plain = text.replace(/[\ufe0e\ufe0f\u20e3]|\udb40[\udc20-\udc7f]/g, "")
       .replace(/[\u2705\u274c\u274e\u2753-\u2755\u2757\u2796\u2797]/g, function (sign) { return swaps[sign]; })
       .replace(gone, function (all, before, after, at, whole) {
-        var end = at + all.length, last = whole.charAt(at - 1), next = whole.charAt(end);
-        if (!at || last === "\n" || end >= whole.length || next === "\n") return "";
-        // Keep the words apart, but never put a space before punctuation.
-        return /[\s(\[]/.test(last) || /[\s.,!?;:)\]'\u2019\u2026]/.test(next) ? "" : " ";
+        var end = at + all.length, last = whole.charAt(at - 1), next = whole.charAt(end),
+          // A joiner right after an Indian letter is part of that word.
+          kept = all.charAt(0) === "\u200d" && /[\u0900-\u0dff]/.test(last) ? "\u200d" : "";
+        if (!at || last === "\n" || end >= whole.length || next === "\n") return kept;
+        // Keep the words apart, but never put a space before a closing mark or
+        // after an opening one. A straight quote is either, so look beyond it.
+        if (/[\s(\[]/.test(last) || !before && (/[\u2018\u201c\u00ab]/.test(last) || !after && last === "'" ||
+          /(^|[\s(\[\u2014-])["']+$/.test(whole.slice(0, at))) || /\s/.test(next)) return kept;
+        // An apostrophe is not a quote.
+        if ((before || next === '"') && /^["']+[^"'\s.,!?;:)\]}\u2026\/%\u0964\u0965\u2013\u2014-]/.test(whole.slice(end)) &&
+          !/^'(s|t|d|m|re|ve|ll)\b/i.test(whole.slice(end))) return kept + " ";
+        return kept + (/[.,!?;:)\]}"'\u2019\u201d\u00bb\u2026\/%\u0964\u0965\u3001\u3002\u300d\uff01\uff09\uff0c\uff1f]/.test(next) ? after : " ");
       });
     return plain || !text ? plain : "(emoji)";
   };
@@ -116,7 +124,7 @@
   function restyle() {
     // This engine also rings what a script focuses. Nobody has a keyboard here,
     // so leave the ring out. The Mac's Kindle layout does not pass this way.
-    sheet.textContent = window.deskLegacyCss(source, innerWidth, innerHeight) +
+    sheet.textContent = (window.deskPanelCss || window.deskLegacyCss)(source, innerWidth, innerHeight) +
       "\nbutton:focus, input:focus, textarea:focus, div:focus { outline: none }";
   }
   var request = new XMLHttpRequest();

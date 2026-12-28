@@ -6,14 +6,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -38,7 +36,7 @@ func startWatch(dir string, display *displayLease) (io.WriteCloser, *watchResult
 	cmd := exec.Command(exe, "-display-child", dir)
 	// Survive termination of the launcher's process group. The parent's only
 	// write handle is close-on-exec. A killed server therefore delivers EOF.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	ownGroup(cmd)
 	cmd.Stderr = os.Stderr
 	cmd.Stdout = display
 	in, err := cmd.StdinPipe()
@@ -110,7 +108,7 @@ func readerWatch(dir string) error {
 	}
 	// A dying parent closes both pipes. Losing a report on stdout must
 	// never kill this process before stdin EOF restores the override.
-	signal.Ignore(syscall.SIGPIPE)
+	ignoreBrokenPipe()
 	return supervise(os.Stdin, reader{panel}, filepath.Join(dir, "display.pending"), lifetime, 10*time.Second, time.Second)
 }
 

@@ -89,7 +89,10 @@ function deskAgenda(send, token) {
   // The Mac shares calendars and may not read them now.
   // It says so once, so the age of that word does not matter.
   function off() { return !!copy && copy.off === true; }
+  // A computer without the Mac app has only calendar links.
+  var helper = document.body.hasAttribute("data-helper");
   function message(list) {
+    if (helper && !chosen()) return "To see events here, open Connectors and add a calendar link.";
     if (off()) return "Calendar access is off, so your calendar events are not shown. " +
       (onMac ? "Open the Quillperch menu and choose Calendars…" : "On your Mac, open the Quillperch menu and choose Calendars…");
     if (!chosen()) return onMac ?
@@ -98,7 +101,7 @@ function deskAgenda(send, token) {
     if (stale()) {
       var at = local(copy.asof);
       return "Last updated " + pretty(at.slice(0, 10)) + ", " + timeText(at.slice(11)) + ". " +
-        (onMac ? "Check Calendars… in the Quillperch menu." : "Open Quillperch on your Mac to update.");
+        (helper ? "Check Connectors." : onMac ? "Check Calendars… in the Quillperch menu." : "Open Quillperch on your Mac to update.");
     }
     var quiet = lapsedNow();
     if (quiet.length)

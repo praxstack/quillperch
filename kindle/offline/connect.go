@@ -6,12 +6,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 const connectorHeader = "X-Pixel-Connectors"
@@ -48,6 +51,7 @@ type connectorView struct {
 	Last       int64           `json:"last"`
 	Enabled    bool            `json:"enabled,omitempty"`
 	Target     string          `json:"target,omitempty"`
+	Weekly     bool            `json:"weekly,omitempty"`
 	Choices    []connectChoice `json:"choices,omitempty"`
 	Items      []connectChoice `json:"items,omitempty"`
 	Command    string          `json:"command,omitempty"`
@@ -95,13 +99,16 @@ func newConnectors(a *app) *registry {
 	r.home, _ = os.UserHomeDir()
 	local := "Only your paired Kindle receives the selected desk content."
 	add := func(id, name, about, read, write, share string) *connector {
+		if a != nil && a.headless && slices.Contains([]string{"calendars", "kitestring", "reminders"}, id) || id == "notes" && !notesHere {
+			return nil // only the Mac app can ask for the first three
+		}
 		c := &connector{registry: r, view: connectorView{ID: id, Name: name, About: about, Read: read, Write: write, Share: share, Status: "off"}}
 		if a != nil && id != "calendars" {
 			c.file = filepath.Join(a.dir, "connector-"+id+".json")
 			data, err := readBounded(c.file, 8<<20)
 			if !os.IsNotExist(err) && (err != nil || !deskDecode(data, &c.cfg)) {
 				c.cfg = connectorSettings{}
-				if info, statErr := os.Lstat(c.file); statErr == nil && info.Mode().IsRegular() && os.Rename(c.file, c.file+".damaged-"+secret()[:12]) == nil {
+				if info, statErr := os.Lstat(c.file); statErr == nil && info.Mode().IsRegular() && store.Rename(c.file, c.file+".damaged-"+secret()[:12]) == nil {
 					c.recovered.Store(true)
 				} else {
 					c.damaged = true
@@ -114,10 +121,14 @@ func newConnectors(a *app) *registry {
 		return c
 	}
 	add("calendars", "Calendars on this Mac", "Choose iCloud, Google, Outlook or Exchange calendars.", "Calendar names and selected event titles and times", "Nothing", local)
-	links := add("ics", "Calendar link", "Follow a calendar by its private link.", "Event titles and times", "Nothing", "Your Mac requests the link from its provider and shares events only with your paired Kindle.")
+	links := add("ics", "Calendar link", "Follow a calendar by its private link.", "Event titles and times", "Nothing", here("This Mac requests the link from its provider and shares events only with your paired Kindle."))
 	r.feeds = slices.Clone(links.cfg.Links)
 	add("notes", "Obsidian or Markdown", "Keep notes and priorities in a folder.", "Daily note, inbox and pinned notes", "Desk section and inbox", "Your paired Kindle receives desk content and your folder may also sync through its own service.")
-	add("kitestring", "KiteString", "Follow a timer from the Mac app.", "Focus and break times", "Nothing", local)
+	add("highlights", "Kindle highlights", "Keep what you mark in books, and revise it.", "Highlights and notes in My Clippings on your Kindle", "Adds a note for each book, and the cards you choose", here("This Mac keeps a copy. Highlights go to your notes folder, which may also sync through its own service. AI tools you connect can read the newest 30."))
+	if a != nil {
+		a.marks.on = r.byID("highlights").cfg.Enabled
+	}
+	add("kitestring", "KiteString", "Keep one timer in both apps.", "Focus and break times", "Starts, pauses, resets and counts the desk timer", local)
 	add("reminders", "Apple Reminders", "Pick priorities from one list.", "List names and open reminders", "Completes reminders you tick", "Apple Reminders syncs completed items through your account and priorities go to your paired Kindle.")
 	add("todoist", "Todoist", "Pick from today’s tasks.", "Today’s open tasks", "Completes tasks you tick", "Todoist receives your token and ticks and your paired Kindle receives chosen priorities.").base = "https://api.todoist.com/api/v1"
 	add("notion", "Notion", "Pick today’s tasks from one database.", "Database names and today’s open tasks", "Ticks the Done box", "Notion receives your token and ticks and your paired Kindle receives chosen priorities.").base = "https://api.notion.com/v1"
@@ -127,7 +138,11 @@ func newConnectors(a *app) *registry {
 			name, flags, remove = "Claude Code", "--scope user --transport stdio ", "claude mcp remove --scope user pixel-desk"
 		}
 		c := add(id, name, "Use desk tools in "+name+".", "Local tool setup", "Nothing during setup", "Desk content you request through tools may go to "+name+".")
-		c.view.Command = id + " mcp add " + flags + `pixel-desk -- "$HOME/.local/bin/pixel" mcp`
+		pixel := `"$HOME/.local/bin/pixel"`
+		if runtime.GOOS == "windows" {
+			pixel = `"$env:LOCALAPPDATA\Programs\Quillperch\pixel.exe"`
+		}
+		c.view.Command = id + " mcp add " + flags + "pixel-desk -- " + pixel + " mcp"
 		c.view.Remove = remove
 		c.publish()
 	}
@@ -178,7 +193,7 @@ func (c *connector) refresh(deliver bool) {
 }
 
 func (c *connector) refreshLinks(deliver bool, links []feedLink) {
-	if c.damaged {
+	if c.damaged || !c.permitted() {
 		return
 	}
 	c.view.Status = "off"
@@ -201,9 +216,15 @@ func (c *connector) refreshLinks(deliver bool, links []feedLink) {
 		if err == nil {
 			c.cfg.Enabled = result["linked"] == true
 			c.cfg.Target, _ = result["folder"].(string)
+			c.view.Weekly = result["weekly"] != nil
 			if result["problem"] != nil {
 				err = errConnect
 			}
+		}
+	case "highlights":
+		period = 10 * time.Second
+		if c.cfg.Enabled {
+			err = c.readHighlights()
 		}
 	case "kitestring":
 		if !c.installed() {
@@ -238,7 +259,7 @@ func (c *connector) refreshLinks(deliver bool, links []feedLink) {
 		}
 	} else {
 		c.failures = 0
-		if c.view.Status == "connected" && c.view.ID != "calendars" && c.view.ID != "ics" && (c.view.ID != "notes" || deliver) {
+		if c.view.Status == "connected" && c.view.ID != "calendars" && c.view.ID != "ics" && c.view.ID != "highlights" && (c.view.ID != "notes" || deliver) {
 			c.cfg.Last = time.Now().Unix()
 		}
 	}
@@ -307,6 +328,7 @@ func (c *connector) connect(q connectRequest) error {
 		if !c.installed() {
 			return errors.New("Install KiteString first.")
 		}
+	case "highlights": // The app starts to accept them once this is saved.
 	case "ics":
 		return c.addLink(q)
 	case "reminders", "todoist", "notion":
@@ -365,6 +387,10 @@ func (c *connector) disconnect(target string) error {
 		}
 		c.view.Enabled = false
 		c.view.Last = 0
+	case "highlights":
+		if c.app.highlightsOn(false) != nil {
+			return errConnect
+		}
 	case "ics":
 		return c.removeLink(target)
 	case "todoist", "notion":
@@ -397,7 +423,20 @@ func (c *connector) act(q connectRequest) error {
 		err = c.disconnect(q.Target)
 	case "check":
 	case "pick":
+		if c.view.ID == "highlights" {
+			if err = c.pickHighlight(q.Target); err == nil {
+				c.refresh(false)
+			}
+			return err
+		}
 		return c.pick(q.Target)
+	case "weekly":
+		if c.view.ID != "notes" {
+			return errChoice
+		}
+		if _, err := c.app.notes(noteRequest{Action: "weekly", Path: q.Target}); err != nil {
+			return err
+		}
 	case "share", "unshare", "account":
 		if c.view.ID != "calendars" || q.Action != "account" && !hasChoice(c.view.Choices, q.Target) {
 			return errChoice
@@ -410,7 +449,13 @@ func (c *connector) act(q connectRequest) error {
 		return err
 	}
 	if q.Action != "check" && c.save() != nil {
+		if c.view.ID == "highlights" && q.Action == "add" {
+			c.cfg.Enabled = c.app.highlightsAccepted()
+		}
 		return errConnect
+	}
+	if c.view.ID == "highlights" && q.Action == "add" {
+		c.app.highlightsOn(true)
 	}
 	if q.Action == "add" && c.cfg.Pending {
 		c.view.Notice = permissionNotice
@@ -437,7 +482,7 @@ func (c *connector) act(q connectRequest) error {
 // A task notice lasts until the next list or detail, even across refreshes.
 func (c *connector) shown() connectorView {
 	v := *c.snapshot.Load()
-	if v.Notice == "" || v.Notice == permissionNotice || v.ID == "ics" {
+	if v.Notice == "" || v.Notice == permissionNotice || v.ID == "ics" || v.ID == "highlights" {
 		return v
 	}
 	if !c.mu.TryLock() {
@@ -487,11 +532,14 @@ func (a *app) serveConnect(w http.ResponseWriter, r *http.Request) {
 				rows = append(rows, v)
 			}
 		}
-		controlReply(w, map[string]any{"mac": a.connectors != nil, "connectors": rows})
+		controlReply(w, managedList(a.connectors != nil, rows))
 		return
 	}
 	if a.connectors == nil {
 		controlFail(w, 403, "Connect on your Mac")
+		return
+	}
+	if denyManaged(w, connectorAccess(q.ID)) {
 		return
 	}
 	c := a.connectors.byID(q.ID)
@@ -551,7 +599,7 @@ func (a *app) connectorStatus() string {
 	}
 	var fields []string
 	for _, c := range a.connectors.rows {
-		v := c.snapshot.Load()
+		v := managedStatus(c.snapshot.Load())
 		fields = append(fields, v.ID+"="+v.Status)
 		if v.Skipped > 0 {
 			fields = append(fields, "skipped="+strconv.Itoa(v.Skipped))
@@ -573,7 +621,7 @@ func (a *app) takeConnectorStatus(value string) {
 			continue
 		}
 		switch status {
-		case "off", "connected", attention, "not installed":
+		case "off", "connected", attention, "not installed", managedOff:
 			rows[id] = status
 		}
 	}

@@ -20,6 +20,7 @@ final class Calendars: NSObject, NSWindowDelegate {
   private let access: () -> Access
   private let choices: UserDefaults
   private let reader: ((Set<String>, Date) -> Reading)?
+  private let mayRead: (String) -> Bool
   private let put: (String, Data, String) -> Bool
   private let queue = DispatchQueue(label: "desk.agenda")
   private var readingChoices = false
@@ -42,11 +43,13 @@ final class Calendars: NSObject, NSWindowDelegate {
 
   init(socket: @escaping () -> String?, access: @escaping () -> Access = { Calendars.access() },
        choices: UserDefaults = .standard, reader: ((Set<String>, Date) -> Reading)? = nil,
+       mayRead: @escaping (String) -> Bool = { DeskSocket.post("/calendar-access", Data(), socket: $0)?.status == 204 },
        put: @escaping (String, Data, String) -> Bool = { DeskSocket.put($0, $1, socket: $2) }) {
     self.socket = socket
     self.access = access
     self.choices = choices
     self.reader = reader
+    self.mayRead = mayRead
     self.put = put
   }
 
@@ -131,12 +134,29 @@ final class Calendars: NSObject, NSWindowDelegate {
     return true
   }
 
+  // Ask before reading EventKit, even when the window is closed.
   func send() {
+    guard let file = socket() else { return }
+    queue.async { [weak self] in
+      guard let self else { return }
+      let allowed = self.mayRead(file)
+      DispatchQueue.main.async {
+        if allowed { self.sendAllowed(file) }
+        else {
+          self.rows = []
+          self.status = "Calendar sharing is off. Check Connectors."
+          self.draw()
+        }
+      }
+    }
+  }
+
+  private func sendAllowed(_ file: String) {
+    if self.ticked == nil { status = "" }
     let access = self.access()
     let ticked = self.ticked
     let paused = choices.bool(forKey: "agendaDisconnected") && window?.isVisible != true
     let read = paused ? nil : source(access)
-    let file = socket()
     queue.async { [weak self] in
       guard let self else { return }
       let now = Date()
@@ -159,7 +179,7 @@ final class Calendars: NSObject, NSWindowDelegate {
           let data = Agenda.document(now: now, zone: .current,
                                      calendars: rows.map { AgendaCalendar(id: $0.id, name: $0.name, account: $0.account) },
                                      ticked: ticked, events: events, after: self.lastStamp, off: off)
-          let done = data.flatMap { data in file.map { self.put("/agenda", data, $0) } } ?? false
+          let done = data.map { self.put("/agenda", $0, file) } ?? false
           if done { self.lastStamp = Agenda.stamp(now: now, after: self.lastStamp) }
           self.cleared = done && empty ? off : nil
           sent = done
@@ -357,7 +377,7 @@ final class Calendars: NSObject, NSWindowDelegate {
 
   @objc private func toggle(_ box: NSButton) {
     guard let id = box.identifier?.rawValue else { return }
-    guard access() == .allowed else { draw(); return }
+    guard socket().map(mayRead) == true, access() == .allowed else { drawn = nil; draw(); return }
     choose(id, box.state == .on, fromBox: true)
   }
 
@@ -443,7 +463,7 @@ final class Calendars: NSObject, NSWindowDelegate {
   }
 
   @objc private func allow() {
-    guard access() == .ask else { draw(); return }
+    guard socket().map(mayRead) == true, access() == .ask else { draw(); return }
     let asking = EKEventStore()
     let done: (Bool, Error?) -> Void = { [weak self] _, _ in
       _ = asking

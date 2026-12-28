@@ -107,6 +107,10 @@ class USB(unittest.TestCase):
         self.fb.mkdir()
         (self.fb / "virtual_size").write_text("600,800")
         (self.fb / "bits_per_pixel").write_text("8")
+        (self.fb / "stride").write_text("608")
+        (self.fb / "pan").write_text("0,0")
+        (self.fb / "mode").touch()
+        (self.fb / "modes").write_text("U:600x800p-0")
         for name, body in {
             "uname": "echo armv7l",
             "mesquite": ":",
@@ -381,20 +385,42 @@ class USB(unittest.TestCase):
         for path in (
             self.root / "mesquite",
             self.root / "lua",
-            self.fb / "virtual_size",
             self.root / "uname",
         ):
             old = path.read_bytes()
-            path.write_text(
-                "#!/bin/sh\nexit 1" if path.name in ("uname", "lua") else "800,600"
-            )
+            path.write_text("#!/bin/sh\nexit 1")
             if path.name == "mesquite":
                 path.chmod(0o600)
             self.tile(False)
             path.write_bytes(old)
             path.chmod(0o755)
+        (self.fb / "virtual_size").write_text("800,600")
+        (self.fb / "modes").write_text("U:800x600p-0")
+        self.tile(False)
         self.assertFalse((self.root / "opened").exists())
         self.assertEqual((self.root / "messages").read_text().count("This Kindle"), 4)
+
+    # Every screen that 0.28.2 opened on must still open, or an update could
+    # lock someone out of the desk with no way back to the version before.
+    def test_proven_screen_is_never_refused(self):
+        odd = {
+            "stride": "600 bytes",
+            "modes": "U:600x800p-0\nunknown",
+            "mode": "D:600x800p-60.1",
+            "virtual_size": "4096,800",
+        }
+        for name, words in odd.items():
+            old = (self.fb / name).read_text()
+            (self.fb / name).write_text(words)
+            with self.subTest(name=name):
+                self.tile()
+                self.assertTrue((self.root / "opened").exists())
+                (self.root / "opened").unlink()
+            (self.fb / name).write_text(old)
+        (self.fb / "pan").unlink()
+        (self.fb / "stride").unlink()
+        self.tile()
+        self.assertTrue((self.root / "opened").exists())
 
     def test_copy_while_running(self):
         reader = self.us / "pixel-offline/reader"
@@ -626,7 +652,7 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
             'sleep 0.2\n./panel leave && rm "$marker"\n'
         )
         (programs / "panel").write_text(
-            '#!/bin/sh\n[ "$1" = leave ] && exit 0\nexec sleep 15\n'
+            '#!/bin/sh\ncase "$1" in check|leave) exit 0;; esac\nexec sleep 15\n'
         )
         (self.root / "mesquite").write_text(
             '#!/bin/sh\nmkdir -p "$HOME/proc/$$"\n'
@@ -693,7 +719,7 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         # Simulate both legacy marker policies with a private, native pilot.
         src = self.root / "src"
         shutil.copytree(ROOT / "kindle/offline", src / "offline")
-        shutil.copytree(ROOT / "kindle/internal/store", src / "internal/store")
+        shutil.copytree(ROOT / "kindle/internal", src / "internal")
         shutil.copy(ROOT / "kindle/go.mod", src)
         boot = self.root / "boot_id"
         for name in ("main.go", "watch.go"):
@@ -776,6 +802,41 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         self.assertEqual((self.root / "runs").read_text(), ran + "current\n")
         self.assertEqual(state.read_text(), "saved words")
 
+    def test_go_back_without_room_for_the_new_version(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        old = (versions / "current").read_text()
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        new = hashlib.sha256((self.us / "SHA256SUMS").read_bytes()).hexdigest()
+        sync = self.root / "sync"
+        sync.write_text("#!/bin/sh\nexit 1\n")
+        sync.chmod(0o755)
+        back = versions / "back"
+        offered = self.root / "previous"
+        for choose, program, other in (
+            (False, "two", old),
+            (False, "two", old),
+            (True, "one", new),
+            (False, "one", new),
+            (True, "two", old),
+        ):
+            if choose:
+                back.write_text(offered.read_text().splitlines()[-1])
+            self.tile()
+            self.assertEqual((self.root / "opened").read_text()[-3:], program)
+            self.assertEqual(offered.read_text().splitlines()[-1], other)
+            self.assertEqual((versions / "current").read_text(), old)
+            self.assertFalse((versions / new).exists())
+        self.assertFalse(back.exists())
+        # If room returns on the next tap, keep the choice through the save.
+        back.write_text(old)
+        sync.unlink()
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwotwooneonetwoone")
+        self.assertEqual((versions / "current").read_text(), new)
+        self.assertEqual(offered.read_text().splitlines()[-1], new)
+
     def test_full_version_storage(self):
         self.tile()
         versions = self.us / "pixel-versions"
@@ -793,6 +854,10 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
                 self.tile()
                 blocked.rmdir()
                 self.assertTrue((oldest / "SHA256SUMS").is_file())
+                self.assertEqual(
+                    (self.root / "previous").read_text().splitlines()[-1],
+                    (versions / "current").read_text(),
+                )
         self.assertEqual((self.root / "opened").read_text(), "onetwothreethree")
         self.assertNotIn(BAD, (self.root / "messages").read_text())
 
@@ -813,10 +878,22 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         self.assertEqual((self.root / "opened").read_text(), "one")
         self.assertNotIn(BAD, (self.root / "messages").read_text())
 
+    def snapshot(self, text):
+        (self.us / "pixel-offline/pilot").write_text(text)
+        self.sign()
+        name = hashlib.sha256((self.us / "SHA256SUMS").read_bytes()).hexdigest()
+        return shutil.copytree(
+            self.us,
+            self.us / "pixel-versions" / name,
+            ignore=shutil.ignore_patterns("pixel-versions"),
+        )
+
     def test_a_tap_reads_each_program_once_before_opening(self):
         """Reading them all takes a Kindle 0.8 seconds. The copy that is kept
         is read once the desk is open."""
         self.tile()
+        damaged = self.snapshot("old")
+        (damaged / "pixel-offline/pilot").write_text("odd")
         (self.us / "pixel-offline/pilot").write_text("two")
         self.sign()
         self.tile()
@@ -835,6 +912,7 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         count.chmod(0o755)
         self.tile()
         self.assertEqual((self.root / "opened").read_text(), "one" + "two" * 2)
+        self.assertEqual((damaged / "pixel-offline/pilot").read_text(), "odd")
         self.assertEqual(len((self.root / "read").read_text().splitlines()), 1)
         versions = self.us / "pixel-versions"
         previous = (versions / "previous").read_text()
@@ -897,6 +975,219 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         (self.us / "SHA256SUMS").unlink()
         self.tile(False)
         self.assertEqual((self.root / "opened").read_text(), "one" * 2)
+
+    def test_interrupted_version_cleanup(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        oldest = versions / (versions / "current").read_text()
+        pilot = self.us / "pixel-offline/pilot"
+        pilot.write_text("two")
+        self.sign()
+        self.tile()
+        second = (versions / "current").read_text()
+        pilot.write_text("three")
+        self.sign()
+        # Stopped after saving previous, before saving current.
+        (versions / "previous").write_text(second)
+        self.tile()
+        self.assertFalse(oldest.exists())
+        self.assertEqual((versions / "previous").read_text(), second)
+        self.assertEqual((versions / second / "pixel-offline/pilot").read_text(), "two")
+        self.assertEqual((self.root / "opened").read_text(), "onetwothree")
+
+    def test_stop_during_version_removal(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        oldest = (versions / "current").read_text()
+        pilot = self.us / "pixel-offline/pilot"
+        pilot.write_text("two")
+        self.sign()
+        self.tile()
+        # Stop after removing just the first member of the oldest copy.
+        real = shutil.which("rm")
+        rm = self.root / "rm"
+        rm.write_text(
+            '#!/bin/sh\ncase "$2" in\n'
+            "  START-HERE.txt) file=$2;;\n"
+            f'  */new.??????) file="$2/{oldest}/START-HERE.txt";;\n'
+            f'  *) exec {real} "$@";;\nesac\n'
+            f'{real} "$file" && touch "$HOME/stopped"\nexit 1\n'
+        )
+        rm.chmod(0o755)
+        pilot.write_text("three")
+        self.sign()
+        self.tile()
+        self.assertTrue((self.root / "stopped").exists())
+        rm.unlink()
+        self.tile()
+        self.assertEqual(
+            {p.name for p in versions.iterdir() if p.is_dir()},
+            {(versions / name).read_text() for name in ("current", "previous")},
+        )
+
+    def allow_tidy(self):
+        reader = self.us / "pixel-offline/reader"
+        reader.write_text(
+            reader.read_text() + f'\n[ ! -f "$HOME/wait" ] || {REAL_SLEEP} 2\n'
+        )
+        self.sign()
+        quick = self.root / "sleep"
+        quick.write_text(f'#!/bin/sh\n[ "$1" = 30 ] || exec {REAL_SLEEP} "$@"\n')
+        quick.chmod(0o755)
+
+    def test_cleanup_waits_for_a_kept_previous_version(self):
+        self.allow_tidy()
+        self.tile()
+        versions = self.us / "pixel-versions"
+        oldest = versions / (versions / "current").read_text()
+        pilot = self.us / "pixel-offline/pilot"
+        pilot.write_text("two")
+        self.sign()
+        self.tile()
+        second = (versions / "current").read_text()
+        wait = self.root / "wait"
+        wait.touch()
+        for missing in ("", "0" * 64):
+            with self.subTest(previous=missing):
+                (versions / "previous").write_text(missing)
+                self.tile()
+                self.assertTrue((oldest / "SHA256SUMS").is_file())
+        # A successful update supplies a known previous version again.
+        wait.unlink()
+        pilot.write_text("three")
+        self.sign()
+        self.tile()
+        self.assertEqual((versions / "previous").read_text(), second)
+        self.assertFalse(oldest.exists())
+
+    def test_cleanup_needs_another_sound_version(self):
+        for fault in ("same", "damaged", "current", "previous"):
+            with self.subTest(fault=fault):
+                self.tearDown()
+                self.setUp()
+                self.allow_tidy()
+                self.tile()
+                versions = self.us / "pixel-versions"
+                pilot = self.us / "pixel-offline/pilot"
+                pilot.write_text("two")
+                self.sign()
+                self.tile()
+                current = (versions / "current").read_text()
+                previous = versions / (versions / "previous").read_text()
+                good = self.snapshot("good")
+                pilot.write_text("two")
+                self.sign()
+                if fault == "same":
+                    # An update stopped between its two saves, then this
+                    # version was copied back.
+                    (versions / "previous").write_text(current)
+                elif fault == "damaged":
+                    (previous / "pixel-offline/pilot").write_text("bad")
+                else:
+                    # Another launch updates the desk while this one reads the
+                    # unused version in full.
+                    real = shutil.which("sha256sum", path=self.env["PATH"])
+                    hasher = self.root / "sha256sum"
+                    if Path(real) == hasher:
+                        real = self.root / "real-sum"
+                        hasher.rename(real)
+                    hasher.write_text(
+                        f'#!/bin/sh\ncase "$PWD $*" in *{good.name}*pilot*)\n'
+                        f'  printf %s {good.name} >"{versions}/{fault}";; esac\n'
+                        f'exec "{real}" "$@"\n'
+                    )
+                    hasher.chmod(0o755)
+                (self.root / "wait").touch()
+                self.tile()
+                self.assertTrue((good / "SHA256SUMS").is_file())
+                if fault == "same":
+                    self.assertNotIn(
+                        current, (self.root / "previous").read_text().splitlines()[-1:]
+                    )
+
+    def test_go_back_without_room_or_leaflets(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        old = (versions / "current").read_text()
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        sync = self.root / "sync"
+        sync.write_text("#!/bin/sh\nexit 1\n")
+        sync.chmod(0o755)
+        self.tile()
+        leaflet = self.us / "START-HERE.txt"
+        words = leaflet.read_text()
+        offered = self.root / "previous"
+        leaflet.unlink()
+        (versions / "back").write_text(old)
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwoone")
+        new = hashlib.sha256((self.us / "SHA256SUMS").read_bytes()).hexdigest()
+        self.assertEqual(offered.read_text().splitlines()[-1], new)
+        # Putting the leaflet back is not an update.
+        leaflet.write_text(words)
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwooneone")
+        # A new copy is one, even without its leaflet.
+        (self.us / "pixel-offline/pilot").write_text("three")
+        self.sign()
+        leaflet.unlink()
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwooneonethree")
+        self.assertEqual(offered.read_text().splitlines()[-1], old)
+        # So is one whose first launch had no leaflet.
+        (versions / "back").write_text(old)
+        leaflet.write_text(words)
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwooneonethreeone")
+        # Nor does an old choice hold if it cannot be cleared.
+        rm = self.root / "rm"
+        rm.write_text(
+            '#!/bin/sh\ncase "$*" in */back) exit 1;; esac\n'
+            f'exec {shutil.which("rm")} "$@"\n'
+        )
+        rm.chmod(0o755)
+        (self.us / "pixel-offline/pilot").write_text("four")
+        self.sign()
+        leaflet.unlink()
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwooneonethreeonefour")
+
+    def test_only_intact_unused_programs_are_removed(self):
+        versions = self.us / "pixel-versions"
+        self.allow_tidy()
+        self.tile()
+        previous = versions / (versions / "current").read_text()
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        self.tile()
+        current = versions / (versions / "current").read_text()
+        # Both pointers were saved, but cleanup never ran.
+        obsolete = self.snapshot("obsolete")
+        damaged = self.snapshot("damaged")
+        (damaged / "pixel-offline/pilot").write_text("changed")
+        personal = self.snapshot("personal")
+        note = personal / "pixel-offline/app/.note"
+        note.write_text("my words")
+        linked = self.snapshot("linked")
+        app = linked / "pixel-offline/app"
+        app.rename(self.root / "app")
+        app.symlink_to(self.root / "app")
+        alias = self.snapshot("alias")
+        alias.rename(self.root / "saved")
+        alias.symlink_to(self.root / "saved")
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        (self.root / "wait").touch()
+        self.tile()
+        for folder in (current, previous, damaged, personal, linked, alias):
+            with self.subTest(folder=folder):
+                self.assertTrue((folder / "SHA256SUMS").is_file())
+                self.assertTrue((folder / "pixel-offline/app/index.html").is_file())
+        self.assertEqual(note.read_text(), "my words")
+        self.assertTrue(alias.is_symlink())
+        self.assertTrue(app.is_symlink())
+        self.assertFalse(obsolete.exists())
 
     def test_snapshot_repair(self):
         self.tile()
