@@ -50,8 +50,8 @@ def wallpapers(text):
 
 def export():
     library = {
-        "quotes": quotes((ROOT / "quotes.js").read_text()),
-        "wallpapers": wallpapers((ROOT / "wallpapers.js").read_text()),
+        "quotes": quotes((ROOT / "quotes.js").read_text("utf-8")),
+        "wallpapers": wallpapers((ROOT / "wallpapers.js").read_text("utf-8")),
     }
     return json.dumps(library, ensure_ascii=False).encode()
 

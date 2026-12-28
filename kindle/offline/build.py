@@ -19,7 +19,9 @@ def build(output, arm, desktop=False, target=None):
         module = Path(temp)
         web = module / "offline/web"
         web.mkdir(parents=True)
-        (module / "go.mod").write_text("module kindle-desk/panel\n\ngo 1.23\n")
+        (module / "go.mod").write_text(
+            "module kindle-desk/panel\n\ngo 1.23\n", "utf-8", newline="\n"
+        )
         (module / "internal/store").mkdir(parents=True)
         for name in ("store.go", "lock_unix.go", "lock_windows.go"):
             shutil.copyfile(
@@ -147,13 +149,13 @@ def build(output, arm, desktop=False, target=None):
             css.write((HERE / "web/compat.css").read_bytes())
         # The Kindle app runner predates trailing commas in function calls.
         for script in web.glob("*.js"):
-            text = script.read_text()
-            script.write_text(re.sub(r",(\s*\))", r"\1", text))
-        html = (ROOT / "index.html").read_text()
+            text = script.read_text("utf-8")
+            script.write_text(re.sub(r",(\s*\))", r"\1", text), "utf-8", newline="\n")
+        html = (ROOT / "index.html").read_text("utf-8")
         if desktop:
             # Both layouts ship in one page. desktop.js turns one sheet on.
             wide = "".join(
-                path.read_text()
+                path.read_text("utf-8")
                 for path in (
                     ROOT / "mac/desktop.css",
                     HERE / "web/guard.css",
@@ -178,9 +180,10 @@ def build(output, arm, desktop=False, target=None):
                 'id="minutes">My week</button><button id="capture">Capture</button>'
             ),
             '      <section id="plan">': (
-                (HERE / "web/notes.html").read_text() + '      <section id="plan">'
+                (HERE / "web/notes.html").read_text("utf-8")
+                + '      <section id="plan">'
             ),
-            done: (HERE / "web/solar.html").read_text() + done,
+            done: (HERE / "web/solar.html").read_text("utf-8") + done,
             '    <script src="/recover.js"></script>\n': "",
             '<script src="/desk.js"></script>': '<script src="/offline.js"></script>',
             '<div id="frame">': '<div id="frame" hidden>',
@@ -190,7 +193,7 @@ def build(output, arm, desktop=False, target=None):
             if html.count(old) != 1:
                 raise ValueError(old)
             html = html.replace(old, new)
-        (web / "index.html").write_text(html)
+        (web / "index.html").write_text(html, "utf-8", newline="\n")
         env = dict(os.environ, CGO_ENABLED="0", GOPROXY="off", GOWORK="off")
         if sys.platform == "darwin" and not arm:
             env.update(CGO_ENABLED="1")

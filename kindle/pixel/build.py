@@ -53,7 +53,9 @@ def build(output, library=None, target=None):
             module / "pixel",
             ignore=shutil.ignore_patterns("*_test.go", "*.py", "__pycache__"),
         )
-        (module / "go.mod").write_text("module kindle-desk/panel\n\ngo 1.23\n")
+        (module / "go.mod").write_text(
+            "module kindle-desk/panel\n\ngo 1.23\n", "utf-8", newline="\n"
+        )
         shutil.copyfile(
             HERE.parent.parent / "mac/pair_reader.py", module / "pixel/pair_reader.txt"
         )

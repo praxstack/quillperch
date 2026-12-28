@@ -71,13 +71,15 @@ def build(destination):
         shutil.copyfile(path, destination / name)
     tile = destination / "documents/OfflineDesk.sh"
     author = "# Author: Quillperch\n"
-    text = tile.read_text()
+    text = tile.read_text("utf-8")
     if text.count(author) != 1:
         raise ValueError("The tile needs one author line")
     # The Kindle library reads the cover from this comment.
     icon = base64.b64encode((ROOT / "art/tile.png").read_bytes()).decode()
     tile.write_text(
-        text.replace(author, f"{author}# Icon: data:image/png;base64,{icon}\n")
+        text.replace(author, f"{author}# Icon: data:image/png;base64,{icon}\n"),
+        "utf-8",
+        newline="\n",
     )
     tile.chmod(0o700)
     files = sorted(p for p in destination.rglob("*") if p.is_file())

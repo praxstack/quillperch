@@ -1,0 +1,3 @@
+# Scripts for the Kindle and the pages built into the helper must keep their
+# line endings, also in a copy made on Windows.
+* text=auto eol=lf
