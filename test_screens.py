@@ -77,7 +77,9 @@ CHECK = """([theme,rotation,view])=>{
 def test_screens():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         root, errors, failures = Path(tmp), [], []
-        subprocess.run([sys.executable, "kindle/offline/build.py", root / "pilot"], check=True)
+        subprocess.run(
+            [sys.executable, "kindle/offline/build.py", root / "pilot"], check=True
+        )
         browser = pw.chromium.launch()
         with server(root / "pilot", root / "desk", create=True) as url:
             page = opened(browser, url, "window.deskLegacy = true", errors, old=True)
@@ -94,8 +96,14 @@ def test_screens():
                     if issues:
                         failures.append((w, case, issues))
                     if w == 600 and folder:
-                        page.screenshot(path=Path(folder) / ("-".join(case) + ".png"), animations="disabled")
-                print(f"{w}x{h} checked {len(THEMES)*len(ROTATIONS)*len(VIEWS)} layouts", flush=True)
+                        page.screenshot(
+                            path=Path(folder) / ("-".join(case) + ".png"),
+                            animations="disabled",
+                        )
+                print(
+                    f"{w}x{h} checked {len(THEMES) * len(ROTATIONS) * len(VIEWS)} layouts",
+                    flush=True,
+                )
             page.close()
         browser.close()
         assert not errors, errors

@@ -132,6 +132,40 @@ func TestAServiceForAnotherFolderIsNotStarted(t *testing.T) {
 	}
 }
 
+// The log can be a link from a time when others could write to the folder.
+func TestTheLogIsAlwaysANewFile(t *testing.T) {
+	f := headless(t)
+	bin := filepath.Join(f.dir, "bin")
+	os.Mkdir(bin, 0700)
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/sh\nexit 5\n"), 0700)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	exe, _ := os.Executable()
+	beside, theirs := filepath.Join(filepath.Dir(exe), "desk-server"), filepath.Join(f.dir, "theirs")
+	if err := os.Symlink(server, beside); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(beside) })
+	x := &tool{client: newClient(f.socket), now: time.Now}
+	t.Cleanup(func() { x.closeMac() })
+	folder := os.Getenv("QUILLPERCH_DATA")
+	if os.WriteFile(theirs, []byte("theirs"), 0600) != nil || os.Mkdir(folder, 0700) != nil || os.Symlink(theirs, filepath.Join(folder, "helper.log")) != nil {
+		t.Fatal("no link")
+	}
+	if err := x.startHelper(); err != nil {
+		t.Fatal(err)
+	}
+	for stop := time.Now().Add(8 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, _, err := x.client.send("GET", "/status", nil, time.Second); err == nil {
+			break
+		} else if time.Now().After(stop) {
+			t.Fatal("the helper did not start", err)
+		}
+	}
+	if raw, _ := os.ReadFile(theirs); string(raw) != "theirs" {
+		t.Fatal("emptied the file behind the link")
+	}
+}
+
 func TestLinuxNeighbours(t *testing.T) {
 	table := linuxARP(`IP address       HW type     Flags       HW address            Mask     Device
 10.0.0.5         0x1         0x2         aa:bb:cc:dd:ee:0f     *        wlan0

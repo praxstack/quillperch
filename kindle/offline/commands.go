@@ -176,6 +176,11 @@ func (a *app) command(w http.ResponseWriter, body []byte) {
 		w.WriteHeader(503)
 		return
 	}
+	state, _, err := a.fileOld(r.State, state)
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
 	result, data, err := r.advance(state, id, seq, digest, v.Generation)
 	if err != nil {
 		w.WriteHeader(422)

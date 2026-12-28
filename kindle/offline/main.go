@@ -292,6 +292,8 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{Name: "pixel_session", Path: "/v2/", HttpOnly: true, MaxAge: -1})
 		if a.headless { // the page ends, the desk keeps syncing
 			a.newCookie()
+			a.write = secret()
+			a.drafts.close()
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

@@ -35,7 +35,8 @@ or the sums differ. Get another copy from the trusted source.
 ## Kindle by USB
 
 Use a Kindle that is already jailbroken and can run scripts from Documents.
-The desk is built for a 600 by 800 screen. Use a cable that carries data.
+Check that its [grey screen](KINDLES.md) is on the list. Only the 2019 basic
+Kindle has been tried on a real device. Use a cable that carries data.
 
 1. For an update, tap **Exit desk** first. Connect by USB and copy the
    saved desk to a private backup on the computer. Look for

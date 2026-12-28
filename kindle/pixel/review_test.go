@@ -11,6 +11,40 @@ import (
 	"time"
 )
 
+// Two cards can have the same words. The grade belongs to the one with the
+// chosen review, and never to one that was removed or graded meanwhile.
+func TestAGradeKnowsEqualCardsApart(t *testing.T) {
+	one := []string{"S", "Alpha", "A"}
+	for _, c := range []struct {
+		later map[string]cardReview
+		want  string
+	}{
+		{map[string]cardReview{"7": {Days: 4, Due: 9}, "8": {Days: 2, Due: 5}}, "8"},
+		{map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: cardOver}}, ""},
+		{map[string]cardReview{"7": {Days: 1, Due: 7}, "8": {Days: 4, Due: 9}}, ""},
+	} {
+		reviews, graded, tries := map[string]cardReview{"7": {Days: 2, Due: 5}, "8": {Days: 4, Due: 9}}, "", 0
+		x := answering(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "GET" {
+				json.NewEncoder(w).Encode(map[string]any{"revision": "1", "state": seed(map[string]any{"extra": [][]string{one, one}, "reviews": reviews})})
+				return
+			}
+			if tries++; tries == 1 {
+				reviews = c.later
+				w.WriteHeader(409)
+				return
+			}
+			var ops []struct{ Name string }
+			json.NewDecoder(r.Body).Decode(&ops)
+			graded = ops[0].Name
+			io.WriteString(w, `{"revision":"2"}`)
+		})
+		if _, err := cmdCardReview(x, []string{"1", "good"}, nil); graded != c.want || (err == nil) != (c.want != "") {
+			t.Error(c.later, graded, err)
+		}
+	}
+}
+
 // answering is a client of a stand-in helper.
 func answering(t *testing.T, answer http.HandlerFunc) *tool {
 	t.Helper()
@@ -37,7 +71,7 @@ func TestAGradeFollowsItsCard(t *testing.T) {
 	}{
 		{[][]string{{"S", "Beta", "B"}, {"S", "Alpha", "A"}}, "8"},
 		{[][]string{{"S", "Beta", "B"}}, ""},
-		{[][]string{{"S", "Beta", "B"}, {"S", "Alpha", "A"}, {"S", "Alpha", "A"}}, ""},
+		{[][]string{{"S", "Beta", "B"}, {"S", "Alpha", "A"}, {"S", "Alpha", "A"}}, "8"}, // alike in every way
 	} {
 		cards, graded := [][]string{{"S", "Alpha", "A"}}, ""
 		x := answering(t, func(w http.ResponseWriter, r *http.Request) {

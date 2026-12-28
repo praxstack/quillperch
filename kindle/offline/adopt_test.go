@@ -143,3 +143,79 @@ func TestThePageKnowsWhoAsks(t *testing.T) {
 		}
 	}
 }
+
+func TestManyHelpersFinishOneRestore(t *testing.T) {
+	root, names := privateRoot(t), adoption{"Restored now", "Desk before now"}
+	for _, name := range []string{names.Copy, names.Before} {
+		if _, err := store.Create(filepath.Join(root, name), newDesk(time.Now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := replaceFile(filepath.Join(root, adoptNote), encoded(names)); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 8)
+	for range cap(done) {
+		go func() {
+			lock, err := holdFinished(root, 10*time.Second)
+			if err == nil {
+				_, err = os.Lstat(filepath.Join(root, "desk"))
+				defer lock.Close()
+			}
+			done <- err
+		}()
+	}
+	for range cap(done) {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// A file that only has the name of the note must not keep a whole desk closed.
+func TestAStrangeRestoreNoteIsSetAside(t *testing.T) {
+	root := privateRoot(t)
+	note := filepath.Join(root, adoptNote)
+	if os.WriteFile(note, []byte("{}"), 0600) != nil || finishAdoption(root) == nil {
+		t.Fatal("went on without a desk")
+	}
+	if err := os.Mkdir(filepath.Join(root, "desk"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := holdFinished(root, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.Close()
+	if left, _ := filepath.Glob(filepath.Join(root, "damaged-restoring-*")); len(left) != 1 {
+		t.Fatal("the file is gone")
+	}
+}
+
+func TestLiveRequestsOfAnEarlierPageFail(t *testing.T) {
+	for _, exit := range []bool{false, true} {
+		a := liveApp(t)
+		a.headless = true
+		cookie, write := a.cookie, a.write
+		r := httptest.NewRequest("POST", "http://"+a.listenHost+"/v2/connect", &slowBody{strings.NewReader(`{"action":"list"}`), func() {
+			if exit {
+				if w := call(a, "POST", "/v2/exit", a.display.rotate(), nil); w.Code != 204 {
+					t.Error("exit", w.Code)
+				}
+			} else {
+				a.newCookie()
+			}
+		}})
+		r.Header.Set("Origin", "http://"+a.listenHost)
+		r.Header.Set("X-Pixel", write)
+		r.AddCookie(&http.Cookie{Name: "pixel_session", Value: cookie})
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Error("exit", exit, w.Code)
+		}
+		if exit && (a.write == write || a.drafts.writer != "") {
+			t.Error("the page that left can still write")
+		}
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 // The desk that syncs holds no archived days, so the year files travel beside
@@ -32,6 +35,8 @@ func (y yearSums) digest() string {
 type yearCache struct {
 	sync.Mutex
 	known map[string]knownYear
+	// unsure names years that may not have reached the disk.
+	unsure map[string]bool
 }
 
 type knownYear struct {
@@ -53,12 +58,16 @@ func (a *app) yearSums() yearSums {
 		if !ok || !os.SameFile(old.file, info) || old.file.Size() != info.Size() || !old.file.ModTime().Equal(info.ModTime()) {
 			old = knownYear{file: info}
 			// A damaged year has no sum, so the other device sends its copy.
-			if days, err := loadYear(a.dir, year); err == nil {
+			days, err := loadYear(a.dir, year)
+			if err == nil {
 				old.sum = fingerprint(encoded(days))
+			} else if !errors.Is(err, store.ErrInvalid) {
+				continue // read it again next time
 			}
 		}
 		known[year] = old
-		if old.sum != "" {
+		// Without a sum the other device sends its copy, which saves it again.
+		if old.sum != "" && !a.years.unsure[year] {
 			sums[year] = old.sum
 		}
 	}
@@ -75,7 +84,14 @@ func (a *app) addYear(year string, days oldYear) (oldYear, error) {
 		return oldYear{}, errSave
 	}
 	if len(days.Journal)+len(days.History) > 0 {
-		if err := storeYears(a.dir, oldYears{year: days}); err != nil {
+		err := storeYears(a.dir, oldYears{year: days})
+		a.years.Lock()
+		if a.years.unsure == nil {
+			a.years.unsure = map[string]bool{}
+		}
+		a.years.unsure[year] = err != nil
+		a.years.Unlock()
+		if err != nil {
 			return oldYear{}, err
 		}
 	}
@@ -112,11 +128,15 @@ func (h *hub) joinYear(w http.ResponseWriter, r *http.Request, year string) {
 	w.Write(yearBytes(year, both))
 }
 
+// apart reports whether the archives differ, as far as the reader knows.
+func (c *twin) yearsApart() bool {
+	return c.theirYears != nil && understands(c.knows, archiveFeature) && c.a.yearSums().digest() != *c.theirYears
+}
+
 // years makes the archives of both devices the same. A failure does not hold up
 // the desk itself. It is tried again a minute later.
-func (c *twin) years(ctx context.Context, theirs string) {
-	own := c.a.yearSums()
-	if own.digest() == theirs || !understands(c.knows, archiveFeature) || time.Now().Before(c.yearsAfter) {
+func (c *twin) years(ctx context.Context) {
+	if !c.yearsApart() || time.Now().Before(c.yearsAfter) {
 		return
 	}
 	c.yearsAfter = time.Now().Add(time.Minute)
@@ -125,16 +145,23 @@ func (c *twin) years(ctx context.Context, theirs string) {
 	if err != nil || code != 200 || !deskDecode(raw, &other) {
 		return
 	}
+	own := c.a.yearSums()
 	all := maps.Clone(own)
 	maps.Copy(all, other)
-	edited := c.a.changed()
+	edited, failed := c.a.changed(), false
 	// The newest years come first.
 	for _, year := range slices.Backward(slices.Sorted(maps.Keys(all))) {
 		if own[year] == other[year] {
 			continue
 		}
-		if !yearName.MatchString(year) || c.joinYear(ctx, year) != nil {
-			return
+		if !yearName.MatchString(year) {
+			continue
+		}
+		// One year that cannot be saved does not hold up the others.
+		if c.joinYear(ctx, year) != nil {
+			if failed = true; ctx.Err() != nil {
+				return
+			}
 		}
 		select {
 		case <-edited:
@@ -143,13 +170,19 @@ func (c *twin) years(ctx context.Context, theirs string) {
 		default:
 		}
 	}
+	if !failed {
+		c.yearsAfter = time.Time{}
+		// The Mac holds what was just joined.
+		both := c.a.yearSums().digest()
+		c.theirYears = &both
+	}
 }
 
 func (c *twin) joinYear(ctx context.Context, year string) error {
 	days, err := loadYear(c.a.dir, year)
 	if err != nil {
 		// Missing or damaged here. What the Mac has goes into a new file.
-		days = oldYear{map[string]string{}, map[string]int64{}}
+		days = emptyYear()
 	}
 	ctx, cancel := context.WithTimeout(ctx, yearWait)
 	defer cancel()

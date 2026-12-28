@@ -22,7 +22,8 @@ details. Keep the screen, backup files and pairing codes private.
 - **Linux or Windows helper.** The desk, pairing key and tokens are in the
   folder named in the [Linux and Windows guide](docs/LINUX.md). Tokens and
   private calendar links there are plain files, not in a system keychain.
-  Windows access rests on the user folder. [Managed settings](docs/MANAGED.md)
+  On Windows the helper closes that folder to other accounts, except
+  administrators, when it starts. [Managed settings](docs/MANAGED.md)
   are not enforced on Windows.
 - **Both desks.** The helper writes two generations, `state.A` and `state.B`.
   These can include priorities, notes, cards, timer history, settings and
@@ -52,6 +53,8 @@ connections. Do not forward local ports to the internet.
 | --- | --- | --- |
 | Desk page to its own helper on each device | Loopback HTTP, TCP 8788 | The local page, desk view, edits, drafts and controls |
 | Mac app and `pixel` to the Mac helper | Unix socket `control.sock` in the support folder | Commands, state, calendar data and Mac picture requests |
+| Browser and `pixel` to the Linux helper | The same loopback HTTP and a Unix socket in the data folder | The same as on the Mac |
+| `pixel` to the Windows helper | Loopback HTTP on a port that changes. The address and a secret are in a file in the user's own folder | Commands and desk state |
 | Kindle to Mac during code pairing | TCP 9445 on local IPv4 interfaces | Pairing messages and public certificates |
 | Paired Kindle to Mac | TLS on TCP 9444 | Desk changes, calendar copies, pictures, sync state and connector status |
 | Kindle looking for the Mac | UDP 5353 | Local name queries by multicast and, if needed, to individual addresses on the local network |

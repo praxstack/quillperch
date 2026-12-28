@@ -82,6 +82,13 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 	if !validDesk(next) {
 		return 0, errEdit
 	}
+	next, filed, err := a.fileOld(r.State, next)
+	if err != nil {
+		return 0, errSave
+	}
+	if filed {
+		defer a.announce() // the desk itself may stay the same
+	}
 	if string(canonicalState(next)) == string(canonicalState(r.State)) {
 		return r.Revision, nil
 	}
@@ -227,6 +234,22 @@ func (a *app) onScreen() bool {
 	return at != nil && time.Since(*at) < 40*time.Second
 }
 
+var errEarlierPage = errors.New("an earlier page")
+
+// pageBody fails at its end when another page took over while it was on its way.
+type pageBody struct {
+	io.ReadCloser
+	current func() bool
+}
+
+func (b pageBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF && !b.current() {
+		err = errEarlierPage
+	}
+	return n, err
+}
+
 // Requests that wait or carry pictures. They authenticate themselves and never
 // hold a.mu while waiting, so saving is never blocked by a listener.
 func (a *app) live(w http.ResponseWriter, r *http.Request, path string) bool {
@@ -244,6 +267,13 @@ func (a *app) live(w http.ResponseWriter, r *http.Request, path string) bool {
 	if !ok {
 		w.WriteHeader(403)
 		return true
+	}
+	if post {
+		r.Body = pageBody{r.Body, func() bool {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			return a.hasCookie(r) && r.Header.Get("X-Pixel") == a.write
+		}}
 	}
 	controller := http.NewResponseController(w)
 	switch {

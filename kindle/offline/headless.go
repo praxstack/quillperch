@@ -86,20 +86,12 @@ func runHeadless(listen string) error {
 	if err := closeToOthers(folder); err != nil {
 		return err
 	}
-	if lock, err := holdData(folder, true, 0); err == nil {
-		if err = errors.Join(finishAdoption(folder), lock.Close()); err != nil {
-			return err
-		}
-	}
 	// Held until this process ends.
-	lock, err := holdData(folder, false, 15*time.Second)
+	lock, err := holdFinished(folder, 15*time.Second)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	if _, err = os.Lstat(filepath.Join(folder, adoptNote)); err == nil {
-		return errors.New("a restore was cut off, start the helper again")
-	}
 	desk := filepath.Join(folder, "desk")
 	// Only a missing desk is created. A damaged one is left for a person.
 	_, err = os.Lstat(desk)

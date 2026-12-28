@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Two devices edit copies of one desk. mergeDesks combines them against the last
@@ -272,9 +273,9 @@ func mergeCopies(base, mine, theirs json.RawMessage, a, b edits, never, fromMac,
 	// them out on both sides, and hand over what either still had.
 	old, last := oldYears{}, max(archivedTo(m.a), archivedTo(m.b))
 	if last != "" {
-		m.base.takeOld(last)
-		old.join(m.a.takeOld(last))
-		old.join(m.b.takeOld(last))
+		before := m.base.takeOld(last)
+		old.join(m.a.takeOld(last).editedFrom(before))
+		old.join(m.b.takeOld(last).editedFrom(before))
 	}
 	out := m.run()
 	if last != "" {
@@ -871,9 +872,9 @@ func (m *merger) notes(out fields) {
 			switch {
 			case !inB || (y == before && known):
 				notes[day] = x
-			case !inA || (x == before && known) || strings.Contains(y, x):
+			case !inA || (x == before && known) || holdsWords(y, x):
 				notes[day] = y
-			case strings.Contains(x, y):
+			case holdsWords(x, y):
 				notes[day] = x
 			default:
 				if known && before != "" {
@@ -955,6 +956,18 @@ func joinLines(pieces ...string) string {
 // lineEdge reports whether a line begins or ends at this place.
 func lineEdge(s string, at int) bool {
 	return at <= 0 || at >= len(s) || s[at-1] == '\n' || s[at] == '\n'
+}
+
+// holdsWords reports whether s has the whole words of text in a row.
+func holdsWords(s, text string) bool {
+	for at := 0; at <= len(s)-len(text); at++ {
+		if s[at:at+len(text)] == text && goesOn(text, s[at:]) {
+			if last, _ := utf8.DecodeLastRuneInString(s[:at]); at == 0 || !inWord(last) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // holdsLines reports whether the whole lines of text stand together in s.

@@ -28,8 +28,11 @@ def build(output, arm, desktop=False, target=None):
             shutil.copyfile(
                 HERE.parent / "internal/store" / name, module / "internal/store" / name
             )
-        shutil.copytree(HERE.parent / "internal/managed", module / "internal/managed",
-                        ignore=shutil.ignore_patterns("*_test.go"))
+        shutil.copytree(
+            HERE.parent / "internal/managed",
+            module / "internal/managed",
+            ignore=shutil.ignore_patterns("*_test.go"),
+        )
         for name in (
             "main.go",
             "managed.go",

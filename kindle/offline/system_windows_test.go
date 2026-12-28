@@ -37,6 +37,7 @@ var notOnWindows = map[string]string{
 		TestDailyStaleBlock TestDailyStoppedExport TestDailyStoppedPriorityReverted
 		TestDailyTickBelongsToItsText TestDailyTokens TestDailyUnknownBase
 		TestDailyWaitForExistingNote TestDeliveredThoughtCannotReopen
+		TestManagedConnectorPause TestManagedControl TestManagedIndividualRules
 		TestDeliveryWaitsForWritableInbox TestHeldCheckInDailyScan TestHeldFolderCopied
 		TestHeldFolderMoved TestHeldInMovedSubfolder TestHeldInterruptedCheck
 		TestHeldRedirectedFolder TestInboxCollisionAfterDelivery
@@ -145,6 +146,12 @@ func TestTheDataFolderIsClosedToOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	const everyone = "*S-1-1-0"
+	older := filepath.Join(folder, "Sync", "key.pem")
+	if os.Mkdir(filepath.Dir(older), 0700) != nil || os.WriteFile(older, []byte("key"), 0600) != nil {
+		t.Fatal("no older file")
+	}
+	// A right of its own does not go away with that of the folder.
+	exec.Command("icacls", older, "/grant", everyone+":R").Run()
 	if out, err := exec.Command("icacls", folder, "/grant", everyone+":(OI)(CI)R").CombinedOutput(); err != nil {
 		t.Skip("no icacls here:", err, string(out))
 	}
@@ -167,7 +174,7 @@ func TestTheDataFolderIsClosedToOthers(t *testing.T) {
 	if err := os.WriteFile(file, []byte("secret"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{folder, file} {
+	for _, path := range []string{folder, file, filepath.Dir(older), older} {
 		if out := rules(path); strings.Contains(out, "Everyone") {
 			t.Fatal("still open to everyone", out)
 		}

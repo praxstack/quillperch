@@ -29,7 +29,10 @@ import (
 // minutes. Edits do not wait for it: news on the Mac answers it at once and an
 // edit on the reader cancels it.
 const syncWait = 5 * time.Minute
-const syncBody = 5 << 20
+
+// Two desks that meet may both be full, and they are trimmed only after they
+// have agreed on one that holds everything.
+const syncBody = 12 << 20
 const maxSkew = 45 * time.Second
 
 // A held up request is minutes old at most, so only recent sessions matter.
@@ -717,9 +720,10 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 		last = last || h.now.asked.Load() > asked
 		// During a hold the request includes the reader's whole list. Even
 		// an identical answer must end the wait once that list fits.
-		if last || got.ID != q.Base || agenda != q.Agenda {
+		years := h.a.yearSums().digest()
+		if last || got.ID != q.Base || agenda != q.Agenda || q.Archive != nil && *q.Archive != years {
 			reply := syncReply{CapturesFull: got.CapturesFull, Now: time.Now().UnixMilli(), N: got.N, ID: got.ID, Edits: got.Edits, Agenda: agenda,
-				Want: lacking(h.a.dir, got.State), Addresses: h.addresses(), Kept: h.a.keptFiles("kept-"), Archive: h.a.yearSums().digest()}
+				Want: lacking(h.a.dir, got.State), Addresses: h.addresses(), Kept: h.a.keptFiles("kept-"), Archive: years}
 			if got.ID != q.ID {
 				reply.State = got.State
 			}
@@ -758,6 +762,7 @@ type twin struct {
 	taken        int64     // the newest request to sync now that a round took up
 	betweenReads func()    // tests
 	yearsAfter   time.Time // when to try the archive again
+	theirYears   *string   // the digest of the Mac's year files, once heard
 	met          bool      // the current round reached the Mac and finished
 	a            *app
 	peer         *peer
@@ -1104,7 +1109,7 @@ func (c *twin) round(ctx context.Context) error {
 	// keep the usual long wait when the rest of the desk is unchanged.
 	unchanged := own.ID == base || c.a.capturesFull.Load() && withoutCaptures(own).ID == base
 	q := syncRequest{Trouble: c.trouble, Ticks: c.a.savedTicks("ticks.json"), Session: c.session, Began: c.began, Turn: c.turn, Lineage: r.LineageID, N: n, Base: base, Saves: c.s.saves(r), ID: own.ID, Edits: edited, Agenda: agenda,
-		Now: c.now(), Wait: unchanged && !c.status.apart() && !asked}
+		Now: c.now(), Wait: unchanged && !c.status.apart() && !asked && !(c.yearsApart() && !time.Now().Before(c.yearsAfter)), Archive: c.theirYears}
 	if own.ID != base || c.full || asked {
 		q.State = own.State
 	}
@@ -1116,10 +1121,21 @@ func (c *twin) round(ctx context.Context) error {
 	defer cancel()
 	moved := make(chan error, 1)
 	if q.Wait {
-		// An edit here ends the wait, so the next round can send it.
+		// An edit here ends the wait, so the next round can send it. So does a
+		// year file that changed, or that can be tried again.
+		years, again := c.a.yearSums().digest(), make(<-chan time.Time)
+		if c.yearsApart() {
+			timer := time.NewTimer(time.Until(c.yearsAfter))
+			defer timer.Stop()
+			again = timer.C
+		}
 		go func() {
 			for {
 				select {
+				case <-again:
+					moved <- nil
+					cancel()
+					return
 				case <-ask.Done():
 					return
 				case <-c.wake:
@@ -1129,7 +1145,7 @@ func (c *twin) round(ctx context.Context) error {
 				case <-next:
 				}
 				next = c.a.changed()
-				if now, _, err := c.s.observe(); (err == nil && now.ID != whole) || c.sync.asked.Load() > taken {
+				if now, _, err := c.s.observe(); (err == nil && now.ID != whole) || c.a.yearSums().digest() != years || c.sync.asked.Load() > taken {
 					moved <- nil
 					cancel()
 					return
@@ -1225,7 +1241,8 @@ func (c *twin) round(ctx context.Context) error {
 			}
 		}
 	}
-	c.years(ctx, reply.Archive)
+	c.theirYears = &reply.Archive
+	c.years(ctx)
 	c.met = true
 	return nil
 }

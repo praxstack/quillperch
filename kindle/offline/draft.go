@@ -44,6 +44,13 @@ func (d *draftFile) open(dir, writer string) (json.RawMessage, error) {
 	return data, nil
 }
 
+// close ends the page that may write drafts.
+func (d *draftFile) close() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.writer = ""
+}
+
 func (d *draftFile) save(w http.ResponseWriter, key, number string, data []byte) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

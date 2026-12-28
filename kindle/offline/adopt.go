@@ -16,7 +16,7 @@ import (
 // note is written first, and the next helper finishes from it. Helpers share a
 // lock on the folder, and a restore needs it alone, so none can start on a
 // missing desk and make a blank one.
-const adoptNote = "restoring.json"
+const adoptNote = ".restoring.json" // no backup of a person has such a name
 
 type adoption struct{ Copy, Before string }
 
@@ -84,6 +84,29 @@ func adopt(root string, names adoption) error {
 	return nil
 }
 
+// holdFinished takes the lock that a helper keeps while it runs, with no restore
+// left half done. Two helpers can start at once, so it looks again after each.
+func holdFinished(root string, patience time.Duration) (*os.File, error) {
+	for stop := time.Now().Add(patience); ; time.Sleep(20 * time.Millisecond) {
+		lock, err := holdData(root, true, 0)
+		if err == nil {
+			if err = errors.Join(finishAdoption(root), lock.Close()); err != nil {
+				return nil, err
+			}
+		}
+		if lock, err = holdData(root, false, 0); err == nil {
+			if _, err = os.Lstat(filepath.Join(root, adoptNote)); os.IsNotExist(err) {
+				return lock, nil
+			}
+			lock.Close()
+			err = errBusy
+		}
+		if !errors.Is(err, errBusy) || time.Now().After(stop) {
+			return nil, err
+		}
+	}
+}
+
 // finishAdoption goes on where a restore stopped. The caller holds the lock
 // alone. Without a desk the copy takes its place, or else the desk from before
 // comes back. Where a desk is in place, there is nothing left to do.
@@ -93,12 +116,16 @@ func finishAdoption(root string) error {
 	if os.IsNotExist(err) {
 		return nil
 	}
+	desk := filepath.Join(root, "desk")
+	_, missing := os.Lstat(desk)
 	var names adoption
 	if err != nil || json.Unmarshal(raw, &names) != nil || !names.valid() {
+		if missing == nil { // nothing is left to finish
+			return store.Rename(note, filepath.Join(root, "damaged-restoring-"+secret()[:12]+".json"))
+		}
 		return errSave
 	}
-	desk := filepath.Join(root, "desk")
-	if _, err = os.Lstat(desk); os.IsNotExist(err) {
+	if err = missing; os.IsNotExist(err) {
 		if err = store.Rename(filepath.Join(root, names.Copy), desk); err != nil {
 			err = store.Rename(filepath.Join(root, names.Before), desk)
 		}

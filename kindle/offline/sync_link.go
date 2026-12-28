@@ -400,6 +400,7 @@ type syncRequest struct {
 	Edits   edits           `json:"edits"`
 	Agenda  string          `json:"agenda"`
 	Wait    bool            `json:"wait"`
+	Archive *string         `json:"archive,omitempty"` // the last digest of the Mac's year files that the reader heard
 	awakeOK bool
 	reads   bool // the reader knows every timer
 	knows   string

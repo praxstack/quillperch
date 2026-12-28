@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +18,7 @@ import (
 const oldDay = "2019-03-04"
 
 func oldNote(words string, minutes int64) oldYears {
-	return oldYears{"2019": {map[string]string{oldDay: words}, map[string]int64{oldDay: minutes}}}
+	return oldYears{"2019": {map[string]string{oldDay: words}, map[string]int64{oldDay: minutes}, nil, nil}}
 }
 
 func noteOp(day, words string) fields {
@@ -78,18 +81,18 @@ func TestACorrectedOldNoteStays(t *testing.T) {
 	defer func() { p.stopHub() }()
 	edit(t, p.reader, noteOp(oldDay, "paid"))
 	p.meet()
-	p.wantOld("unpaid\n\npaid")
+	p.wantOld("paid")
 }
 
 func TestALostAnswerDoublesNoWords(t *testing.T) {
 	p := oldPair(t, "chess")
 	defer func() { p.stopHub() }()
-	edit(t, p.reader, noteOp(oldDay, "move one"))
+	edit(t, p.reader, noteOp(oldDay, "chess\nmove one"))
 	p.twin.loseReply = func() bool { return true }
 	_ = p.twin.round(context.Background())
-	edit(t, p.reader, noteOp(oldDay, "move one\nmove two"))
+	edit(t, p.reader, noteOp(oldDay, "chess\nmove one\nmove two"))
 	p.meet()
-	p.wantOld("chess\n\nmove one\nmove two")
+	p.wantOld("chess\nmove one\nmove two")
 }
 
 func TestBothSidesOldEditsArriveEverywhere(t *testing.T) {
@@ -98,7 +101,7 @@ func TestBothSidesOldEditsArriveEverywhere(t *testing.T) {
 	edit(t, p.mac, noteOp(oldDay, "new sentence"))
 	edit(t, p.reader, set("pet", "owl"))
 	p.meet()
-	p.wantOld("chess\n\nnew sentence")
+	p.wantOld("new sentence")
 }
 
 // A year file can have its name before the folder is safely on the disk. The
@@ -126,7 +129,7 @@ func TestABackupHoldsADayOnce(t *testing.T) {
 	a := openDesk(t, filepath.Join(privateRoot(t), "desk"), encoded(s))
 	// The trim wrote the year, and was cut off before it saved the desk.
 	years := oldNote("chess", 25)
-	years["2018"] = oldYear{map[string]string{"2018-01-01": "only here"}, map[string]int64{}}
+	years["2018"] = oldYear{map[string]string{"2018-01-01": "only here"}, map[string]int64{}, nil, nil}
 	if err := storeYears(a.dir, years); err != nil {
 		t.Fatal(err)
 	}
@@ -156,14 +159,12 @@ func TestATrimDuringARoundIsNotSentToAnOlderDevice(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	sent := p.hub.a.changed()
+	before := p.desk(p.mac).ID
 	if err := p.twin.round(context.Background()); !errors.Is(err, errRefused) {
 		t.Fatal("a trimmed desk went out", err)
 	}
-	select {
-	case <-sent:
+	if p.desk(p.mac).ID != before {
 		t.Fatal("the other desk changed")
-	default:
 	}
 }
 
@@ -207,7 +208,7 @@ func TestCorrectingTheDateKeepsTheArchiveInView(t *testing.T) {
 	deskDecode(newDesk(time.Now().AddDate(2, 0, 0)), &s)
 	s[archiveFeature] = encoded(this + "-12-31")
 	years := oldNote("chess", 25)
-	years[this] = oldYear{map[string]string{this + "-01-02": "present"}, map[string]int64{this + "-01-02": 50}}
+	years[this] = oldYear{map[string]string{this + "-01-02": "present"}, map[string]int64{this + "-01-02": 50}, nil, nil}
 	data, err := backupBytes(encoded(s), time.Now(), nil, years)
 	if err != nil {
 		t.Fatal(err)
@@ -290,5 +291,318 @@ func TestMinutesEarnedApartAddUpBeforeTheyMove(t *testing.T) {
 		if days, err := loadYear(a.dir, day[:4]); err != nil || days.History[day] != before+55 {
 			t.Error("minutes", days.History[day], "of", before+55, err)
 		}
+	}
+}
+
+func noted(text string, was ...string) dayNote {
+	d := dayNote{text: text}
+	for i, old := range was {
+		d.was = append(d.was, oldText{int64(i), old})
+	}
+	return d.after()
+}
+
+func TestAnEditReplacesWhatItWasMadeFrom(t *testing.T) {
+	for _, c := range []struct {
+		x, y dayNote
+		want string
+	}{
+		{noted("Meet at 10:30"), noted("Meet at 10", "Meet at 10:30"), "Meet at 10"},
+		{noted("", "chess"), noted("chess"), ""},
+		{noted("chess", "chess", "castle"), noted("castle", "chess"), "chess"}, // taken back
+		{noted("chess\ncastle", "chess"), noted("chess\npin", "chess"), "chess\ncastle\npin"},
+		{noted("a\n\nb"), noted("b\n\na"), "a\n\nb"},
+		{noted("one"), noted("two"), "one\n\ntwo"},
+		{noted("heading\nleft"), noted("heading\nright"), "heading\nleft\nright"},
+		{noted("a\n\nb"), noted("a\n\nc"), "a\n\nb\n\nc"},
+	} {
+		both, turned := joinDay(c.x, c.y), joinDay(c.y, c.x)
+		if both.text != c.want || string(encoded(both.was)) != string(encoded(turned.was)) || turned.text != both.text {
+			t.Errorf("%q and %q: %q, %q", c.x.text, c.y.text, both.text, turned.text)
+		}
+		for _, one := range []dayNote{c.x, c.y, both} {
+			again := joinDay(one, both)
+			if again.text != both.text || string(encoded(again.was)) != string(encoded(both.was)) {
+				t.Errorf("%q does not settle: %q", both.text, again.text)
+			}
+		}
+	}
+	// A long line of edits still replaces the first text, and stays short.
+	d := noted("0")
+	for i := 1; i < 40; i++ {
+		d = dayNote{text: strconv.Itoa(i)}.after(d)
+	}
+	if len(d.was) != maxOldTexts || d.n() != 39 || joinDay(d, noted("38", "37")).text != "39" {
+		t.Fatal(d)
+	}
+}
+
+func TestBothAddToAnOldNoteAndAnAnswerIsLost(t *testing.T) {
+	p := oldPair(t, "chess")
+	defer func() { p.stopHub() }()
+	edit(t, p.mac, noteOp(oldDay, "chess\ncastle"))
+	edit(t, p.reader, noteOp(oldDay, "chess\npin"))
+	p.twin.loseReply = func() bool { return true }
+	_ = p.twin.round(context.Background())
+	edit(t, p.reader, noteOp(oldDay, "chess\npin\nfork"))
+	p.meet()
+	for _, a := range []*app{p.mac, p.reader} {
+		got := everything(t, a)["2019"].Journal[oldDay]
+		for _, word := range []string{"chess", "castle", "pin", "fork"} {
+			if strings.Count(got, word) != 1 {
+				t.Errorf("%q", got)
+			}
+		}
+	}
+	p.wantOld(everything(t, p.mac)["2019"].Journal[oldDay])
+}
+
+// One side let a year go while the other edited it.
+func TestAnEditMeetsAYearThatMoved(t *testing.T) {
+	raw := bigDesk(7)
+	day := fmt.Sprint(time.Now().UTC().Year()-6, "-05-06")
+	for _, words := range []string{"No", ""} {
+		p := newSyncPair(t, raw, raw)
+		p.meet()
+		if err := p.mac.archiveOld(); err != nil || boundary(t, p.mac) == "" {
+			t.Fatal(err)
+		}
+		edit(t, p.reader, noteOp(day, words))
+		p.meet()
+		p.meet()
+		for _, a := range []*app{p.mac, p.reader} {
+			if got := everything(t, a)[day[:4]].Journal[day]; got != words {
+				t.Errorf("%q, not %q", got[:min(len(got), 40)], words)
+			}
+		}
+		p.stopHub()
+	}
+}
+
+// Without a wait, or after the wait that follows a failure.
+func TestLaterEditsOfOldYearsTravelAtOnce(t *testing.T) {
+	p := oldPair(t, "one")
+	defer func() { p.stopHub() }()
+	for _, words := range []string{"two", "three"} {
+		for _, a := range []*app{p.mac, p.reader} {
+			edit(t, a, noteOp(oldDay, words+" "+fmt.Sprint(a == p.mac)))
+			if err := p.twin.round(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			p.wantOld(words + " " + fmt.Sprint(a == p.mac))
+		}
+	}
+	// A waiting round ends when either side edits an old year.
+	p.twin.status.set("connected")
+	for _, a := range []*app{p.mac, p.reader} {
+		words := "four " + fmt.Sprint(a == p.mac)
+		began, saved := time.Now(), make(chan error, 1)
+		time.AfterFunc(300*time.Millisecond, func() {
+			_, err := a.apply([]fields{noteOp(oldDay, words)})
+			saved <- err
+		})
+		rounds := 0
+		for ; p.mac.yearSums().digest() != p.reader.yearSums().digest() || everything(t, p.reader)["2019"].Journal[oldDay] != words; rounds++ {
+			if err := p.twin.round(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := <-saved; err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(began); took > 5*time.Second || rounds > 4 {
+			t.Error("took", took, "and rounds", rounds)
+		}
+		p.wantOld(words)
+	}
+}
+
+func TestOneBadYearHoldsUpNoOther(t *testing.T) {
+	p := oldPair(t, "one")
+	defer func() { p.stopHub() }()
+	// A folder in the place of a newer year cannot be written.
+	if storeYears(p.mac.dir, oldYears{"2018": {map[string]string{"2018-01-02": "older"}, map[string]int64{}, nil, nil}, "2020": {map[string]string{"2020-01-02": "newer"}, map[string]int64{}, nil, nil}}) != nil ||
+		os.MkdirAll(filepath.Join(yearPath(p.reader.dir, "2020"), "x"), 0700) != nil {
+		t.Fatal("no archive")
+	}
+	if err := p.twin.round(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if days, err := loadYear(p.reader.dir, "2018"); err != nil || days.Journal["2018-01-02"] != "older" {
+		t.Fatal(days, err)
+	}
+	// Once it can be written, the next try brings it.
+	os.RemoveAll(yearPath(p.reader.dir, "2020"))
+	p.twin.yearsAfter = time.Time{}
+	if err := p.twin.round(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if days, err := loadYear(p.reader.dir, "2020"); err != nil || days.Journal["2020-01-02"] != "newer" {
+		t.Fatal(days, err)
+	}
+}
+
+func TestAYearThatMayNotBeOnTheDiskIsSavedAgain(t *testing.T) {
+	a := openDesk(t, filepath.Join(privateRoot(t), "desk"), newDesk(time.Now()))
+	was := syncFolder
+	defer func() { syncFolder = was }()
+	if storeYears(a.dir, oldNote("one", 1)) != nil {
+		t.Fatal("no archive")
+	}
+	syncFolder = func(*os.File) error { return errors.New("synthetic") }
+	if _, err := a.addYear("2019", oldNote("two", 1)["2019"]); err == nil || len(a.yearSums()) != 0 {
+		t.Fatal("named a year that may be gone", err)
+	}
+	syncFolder = was
+	if _, err := a.addYear("2019", oldNote("two", 1)["2019"]); err != nil || len(a.yearSums()) != 1 {
+		t.Fatal(err)
+	}
+}
+
+func TestABackupCountsADayOnce(t *testing.T) {
+	var s fields
+	deskDecode(newDesk(time.Now()), &s)
+	s["journal"], s["history"] = encoded(map[string]string{oldDay: "Meet at 10:30"}), encoded(map[string]int{oldDay: 25})
+	a := openDesk(t, filepath.Join(privateRoot(t), "desk"), encoded(s))
+	if err := storeYears(a.dir, oldNote("Meet at 10", 50)); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(privateRoot(t), "a.json")
+	if err := a.backUp(file); err != nil {
+		t.Fatal(err)
+	}
+	p, _, record, err := inspectBackup(file)
+	if err != nil || p.Minutes != 50 || p.Entries != 1 || record.Archive["2019"].Journal[oldDay] != "Meet at 10" {
+		t.Fatal(p.Minutes, p.Entries, err)
+	}
+}
+
+// A corrected date can join two notes of this year to one that is too long.
+func TestALongJoinedNoteIsShownInFull(t *testing.T) {
+	this := time.Now().Format("2006")
+	day := this + "-01-02"
+	var s fields
+	deskDecode(newDesk(time.Now()), &s)
+	s["journal"], s[archiveFeature] = encoded(map[string]string{day: strings.Repeat("a", 800)}), encoded(this+"-12-31")
+	older, left := bringBack(s, oldYears{this: {map[string]string{day: strings.Repeat("b", 800)}, map[string]int64{}, nil, nil}}, this)
+	if len(older) != 0 || len(left) != 1 || deskUTF16Len(left[0].Text) != 1602 || !validDesk(encoded(s)) {
+		t.Fatal(older, left)
+	}
+	dir := filepath.Join(privateRoot(t), "Restored now")
+	if err := restoreVerified(dir, encoded(s), transferRecord{left: left}); err != nil {
+		t.Fatal(err)
+	}
+	if names := openDesk(t, dir, nil).keptNames(); len(names) != 1 {
+		t.Fatal("the whole note is not shown", names)
+	}
+}
+
+// largeSync passes desks to the real handler without the network, so a busy
+// computer cannot turn a slow request into the result.
+type largeSync struct{ p *syncPair }
+
+func (s largeSync) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method != "POST" || r.URL.Path != "/v2/sync" {
+		return s.p.twin.link.RoundTrip(r)
+	}
+	w := httptest.NewRecorder()
+	w.Header().Set(featuresHeader, announced)
+	w.Header().Set(awakeHeader, "1")
+	w.Header().Set(timerHeader, timerAny)
+	s.p.hub.sync(w, r.Clone(context.Background()))
+	return w.Result(), nil
+}
+
+// fullNotes is a desk with the longest note on each of so many days.
+func fullNotes(t *testing.T, year, days int) []byte {
+	t.Helper()
+	notes := map[string]string{}
+	first := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range days {
+		notes[first.AddDate(0, 0, i).Format(time.DateOnly)] = strings.Repeat("复习笔记", 375)
+	}
+	var s fields
+	deskDecode(newDesk(time.Now()), &s)
+	s["journal"] = encoded(notes)
+	if raw := encoded(s); len(raw) <= maxDesk && validDesk(raw) {
+		return raw
+	}
+	t.Fatal("not a desk")
+	return nil
+}
+
+// Two desks can be larger together than one may be. They have to agree before
+// old years move, so the joined desk has to fit in an answer.
+func TestTwoLargeDesksMeetAndAreTrimmed(t *testing.T) {
+	const first, second = 640, 560
+	p := newSyncPair(t, fullNotes(t, 2011, first), fullNotes(t, 2016, second))
+	defer func() { p.stopHub() }()
+	p.linked()
+	p.twin.client.Transport = largeSync{p}
+	for range 2 {
+		if err := p.twin.round(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range []*app{p.mac, p.reader} {
+			if err := a.archiveOld(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, a := range map[string]*app{"Mac": p.mac, "reader": p.reader} {
+		notes := 0
+		for _, year := range everything(t, a) {
+			notes += len(year.Journal)
+		}
+		if size := len(p.desk(a).State); notes != first+second || size > archiveAbove {
+			t.Errorf("%s: %d notes, desk of %d bytes", name, notes, size)
+		}
+	}
+	if _, err := p.mac.apply([]fields{noteOp(deskToday(), "new note")}); err != nil {
+		t.Error(err)
+	}
+}
+
+// Minutes of a block that is confirmed late belong to the day it ended, also
+// when that day has moved. Saying it again, there or here, adds nothing.
+func TestLateMinutesOfAnArchivedDay(t *testing.T) {
+	var s fields
+	deskDecode(newDesk(time.Now()), &s)
+	s[archiveFeature] = encoded("2019-12-31")
+	end := time.Date(2019, 3, 4, 12, 0, 0, 0, deskNow().Location()).UnixMilli()
+	s.keepEnded([]endedBlock{{"one", end, 30, false}, {"two", end, 10, false}})
+	p := newSyncPair(t, encoded(s), encoded(s))
+	defer p.stopHub()
+	p.linked()
+	for _, a := range []*app{p.mac, p.reader} {
+		if err := storeYears(a.dir, oldNote("book", 25)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.meet()
+	// The desk was not saved after the year file was, so it is said again.
+	state := p.desk(p.mac).State
+	for range 2 {
+		var next fields
+		deskDecode(state, &next)
+		if !next.confirm(confirmOp("one")) {
+			t.Fatal("not confirmed")
+		}
+		if _, moved, err := p.mac.fileOld(state, encoded(next)); err != nil || !moved {
+			t.Fatal(moved, err)
+		}
+	}
+	edit(t, p.mac, confirmOp("one"))
+	edit(t, p.reader, confirmOp("one"))
+	edit(t, p.reader, confirmOp("two"))
+	p.meet()
+	p.meet()
+	for name, a := range map[string]*app{"Mac": p.mac, "reader": p.reader} {
+		if got := everything(t, a)["2019"].History[oldDay]; got != 65 {
+			t.Errorf("%s: %d minutes, want 25+30+10", name, got)
+		}
+	}
+	if p.mac.yearSums().digest() != p.reader.yearSums().digest() {
+		t.Error("the year files differ")
 	}
 }

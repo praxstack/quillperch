@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,8 @@ type transferRecord struct {
 	State    json.RawMessage   `json:"state"`
 	Pictures map[string][]byte `json:"pictures,omitempty"`
 	Archive  oldYears          `json:"archive,omitempty"`
+	// left holds notes that a corrected date makes too long for the desk.
+	left []leftover
 }
 
 const maxTransfer = 8 << 20
@@ -119,7 +122,7 @@ func portableBytes(state []byte, at time.Time) ([]byte, error) {
 	return backupBytes(state, at, nil, nil)
 }
 func backupBytes(state []byte, at time.Time, held map[string][]byte, old oldYears) ([]byte, error) {
-	record := transferRecord{"", at.UnixMilli(), state, held, old}
+	record := transferRecord{SavedMs: at.UnixMilli(), State: state, Pictures: held, Archive: old}
 	record.Format = record.format()
 	body, err := json.Marshal(record)
 	if err != nil {
@@ -255,10 +258,22 @@ func inspectPictures(data []byte) (preview, []byte, transferRecord, error) {
 	p.Pictures = len(backup.Record.Pictures)
 	p.MissingPictures = len(pictures(raw)) - p.Pictures
 	p.ArchivedYears = len(backup.Record.Archive)
+	// A day can be on the desk as well. It counts once.
+	var live struct {
+		Journal map[string]string
+		History map[string]int64
+	}
+	if json.Unmarshal(raw, &live) != nil {
+		return p, nil, transferRecord{}, store.ErrInvalid
+	}
 	for _, days := range backup.Record.Archive {
-		p.Entries += len(days.Journal)
-		for _, minutes := range days.History {
-			p.Minutes += minutes
+		for day := range days.Journal {
+			if _, there := live.Journal[day]; !there {
+				p.Entries++
+			}
+		}
+		for day, minutes := range days.History {
+			p.Minutes += max(0, minutes-live.History[day])
 		}
 	}
 	return p, raw, backup.Record, nil
@@ -359,7 +374,7 @@ func restoreCurrent(file, dir, approval string) error {
 	fields["done"] = json.RawMessage("[]")
 	// A day that ran ahead may have moved the present into the archive.
 	if archivedTo(fields) >= p.Today[:4] {
-		record.Archive = bringBack(fields, record.Archive, p.Today[:4])
+		record.Archive, record.left = bringBack(fields, record.Archive, p.Today[:4])
 	}
 	delete(fields, "clockHold")
 	delete(fields, "lastTrustedMs")
@@ -372,7 +387,7 @@ func restoreCurrent(file, dir, approval string) error {
 
 // bringBack puts the years from this one on back into the desk. The older ones
 // stay in the archive, and the desk goes on knowing about them.
-func bringBack(s fields, archive oldYears, this string) oldYears {
+func bringBack(s fields, archive oldYears, this string) (oldYears, []leftover) {
 	present, older, last := s.takeOld("9999-12-31"), oldYears{}, ""
 	for year, days := range archive {
 		if year >= this {
@@ -386,10 +401,12 @@ func bringBack(s fields, archive oldYears, this string) oldYears {
 		maps.Copy(journal, days.Journal)
 		maps.Copy(history, days.History)
 	}
-	for day, note := range journal {
-		if deskUTF16Len(note) > maxNote { // joined from two, so it stays whole there
-			older.year(day).Journal[day] = note
-			delete(journal, day)
+	var left []leftover
+	for _, day := range slices.Sorted(maps.Keys(journal)) {
+		// Joined from two. The desk shows the whole note until it is put away.
+		if note := journal[day]; deskUTF16Len(note) > maxNote {
+			left = append(left, leftover{Kind: "note", Day: day, Text: note})
+			journal[day] = shorten(note, maxNote)
 		}
 	}
 	s["journal"], s["history"] = encoded(journal), encoded(history)
@@ -397,7 +414,7 @@ func bringBack(s fields, archive oldYears, this string) oldYears {
 	if last != "" {
 		s[archiveFeature] = encoded(last + "-12-31")
 	}
-	return older
+	return older, left
 }
 
 // Only an explicit desktop operation may stage a blank reader copy.
@@ -447,11 +464,10 @@ func restoreVerified(dir string, raw []byte, record transferRecord) error {
 	if err := store.Rename(staged, dir); err != nil {
 		return errors.Join(err, os.RemoveAll(staged))
 	}
-	d, err := os.Open(parent)
-	if err != nil {
-		return err
+	if err := syncPath(parent); err != nil {
+		return errors.Join(err, os.RemoveAll(dir)) // the answer is that nothing changed
 	}
-	return errors.Join(syncFolder(d), d.Close())
+	return nil
 }
 
 func fillRestored(dir string, raw []byte, record transferRecord) error {
@@ -473,7 +489,13 @@ func fillRestored(dir string, raw []byte, record transferRecord) error {
 			return err
 		}
 	}
-	return nil
+	if len(record.Pictures) > 0 {
+		if err := errors.Join(syncPath(filepath.Join(dir, "assets")), syncPath(dir)); err != nil {
+			return err
+		}
+	}
+	id := fingerprint(raw)
+	return (&app{dir: dir}).keepLeft(deskCopy{ID: id}, deskCopy{ID: id}, record.left)
 }
 
 func createVerified(dir string, raw []byte) error {

@@ -323,7 +323,9 @@ func (a *app) picturesHeld(ops []fields) bool {
 
 func controlBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if err != nil {
+	if errors.Is(err, errEarlierPage) {
+		controlFail(w, 403, "another page is open")
+	} else if err != nil {
 		controlFail(w, 413, "too large")
 	}
 	return body, err == nil

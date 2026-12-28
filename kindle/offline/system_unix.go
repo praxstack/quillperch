@@ -42,9 +42,15 @@ func onlyMine(info os.FileInfo) bool {
 	return info.Mode().Perm() == want && ownedBy(info, uint32(os.Geteuid()))
 }
 
-// closeToOthers has nothing to do here. The folder is made with mode 0700, and
-// listenControl refuses any other.
-func closeToOthers(string) error { return nil }
+// closeToOthers refuses an open folder, before anything in it is trusted. The
+// helper makes its own with mode 0700.
+func closeToOthers(folder string) error {
+	info, err := os.Lstat(folder)
+	if err != nil || !info.IsDir() || !closedToOthers(info) || !ownedByUser(info) {
+		return errControl
+	}
+	return nil
+}
 
 func closedToOthers(info os.FileInfo) bool { return info.Mode().Perm()&0077 == 0 }
 

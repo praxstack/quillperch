@@ -285,23 +285,41 @@ func cmdCardReview(x *tool, pos []string, _ map[string]string) (*answer, error) 
 	}
 	var next cardReview
 	var chosen []string
+	var was cardReview
+	place := 0
 	rev, err := x.change(func(d *desk, now time.Time) ([]op, bool, error) {
-		c, err := card(d)
-		if chosen == nil && err != nil {
-			return nil, false, err
+		alike := func() (at []int) {
+			for i, c := range d.Extra {
+				if slices.Equal(c, chosen) && d.Reviews[strconv.Itoa(builtInCards+i)].Due != cardOver {
+					at = append(at, i)
+				}
+			}
+			return at
 		}
 		if chosen == nil {
-			chosen = c
-		}
-		// A sync in between can move the card to another number.
-		if err != nil || !slices.Equal(c, chosen) {
-			same := func(other []string) bool { return slices.Equal(other, chosen) }
-			at := slices.IndexFunc(d.Extra, same)
-			if at < 0 || slices.IndexFunc(d.Extra[at+1:], same) >= 0 {
-				return nil, false, refused("The cards changed in between.", "Look again with: pixel card due")
+			c, err := card(d)
+			if err != nil {
+				return nil, false, err
 			}
-			n, name = at+1, strconv.Itoa(builtInCards+at)
+			chosen, was = c, d.Reviews[name]
+			place = slices.Index(alike(), n-1)
 		}
+		// A sync in between can move, remove or grade the card. Among cards with
+		// the same words, the review tells which one was chosen, then its place.
+		cards := alike()
+		found := slices.DeleteFunc(slices.Clone(cards), func(i int) bool { return d.Reviews[strconv.Itoa(builtInCards+i)] != was })
+		at := 0
+		switch {
+		case place < len(cards) && slices.Contains(found, cards[place]):
+			at = cards[place]
+		case len(found) > 0:
+			at = found[0]
+		case len(cards) == 1:
+			at = cards[0]
+		default:
+			return nil, false, refused("The cards changed in between.", "Look again with: pixel card due")
+		}
+		n, name = at+1, strconv.Itoa(builtInCards+at)
 		// The page's own steps. Good doubles the wait, up to 90 days.
 		next = cardReview{Days: int64(grade)}
 		if grade == 2 {

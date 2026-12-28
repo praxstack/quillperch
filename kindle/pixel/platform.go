@@ -98,7 +98,12 @@ func (x *tool) startHelper() error {
 	if info, err := os.Lstat(folder); err != nil || !info.IsDir() || !private(info) {
 		return refused("The folder "+folder+" is open to other accounts, or is a link.", "Close it with: chmod 700 \""+folder+"\"")
 	}
-	log, err := os.OpenFile(filepath.Join(folder, "helper.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	// A new file each time. The old one can be a link from when others had access.
+	path := filepath.Join(folder, "helper.log")
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	log, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}

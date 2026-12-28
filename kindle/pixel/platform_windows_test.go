@@ -17,7 +17,7 @@ var notOnWindows = map[string]string{
 		TestKindleMoves TestKindlePairingRestartsBothDesks TestMaintenanceLockRefused
 		TestMissingOrAmbiguousKindleOnlyTriesSavedAddress TestNewHardwareOrNoLinkDoesNotBlockSSH
 		TestOldBackupsKeepTheWritingOnly TestPairingOverSSHLooksForPythonFirst TestReaderControls
-		TestSSHFailuresSayWhatToDo TestSetupAndUninstall TestSetupBusy TestSetupFirstVisit
+		TestScreenProbe TestSSHFailuresSayWhatToDo TestSetupAndUninstall TestSetupBusy TestSetupFirstVisit
 		TestSetupListsAChangedTileAgain TestSetupPairedBeforeFirstStart
 		TestSyncAddressBeforeOldAddressWithOriginalPin TestUSBReaderOpen TestUninstallStaging`,
 	"linked note folders, which are off in this helper": `

@@ -159,7 +159,7 @@ func TestADeskStaysWholeWhenTheArchiveCannotBeWritten(t *testing.T) {
 func TestADamagedYearIsSetAside(t *testing.T) {
 	a := liveApp(t)
 	day := "2019-03-04"
-	first := oldYears{"2019": {map[string]string{day: "First words"}, map[string]int64{day: 25}}}
+	first := oldYears{"2019": {map[string]string{day: "First words"}, map[string]int64{day: 25}, nil, nil}}
 	if err := storeYears(a.dir, first); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestADamagedYearIsSetAside(t *testing.T) {
 func TestJoiningOldDays(t *testing.T) {
 	day := "2019-03-04"
 	year := func(note string, minutes int64) oldYears {
-		return oldYears{"2019": {map[string]string{day: note}, map[string]int64{day: minutes}}}
+		return oldYears{"2019": {map[string]string{day: note}, map[string]int64{day: minutes}, nil, nil}}
 	}
 	got := oldYears{}
 	for _, more := range []oldYears{year("Read", 25), year("Read chapter six", 50), year("Read", 10), year("Slept well", 0), year("Slept well", 0)} {
@@ -302,11 +302,7 @@ func TestArchivingSurvivesFaults(t *testing.T) {
 			}
 			day := fmt.Sprintf("%d-0%d-1%d", this-rng.Intn(6), 1+rng.Intn(9), rng.Intn(9))
 			words := fmt.Sprintf("words %d.", len(wrote))
-			r, err := a.current()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if old := pastDays(r.State)[day[:4]].Journal[day]; old != "" {
+			if old := everything(t, a)[day[:4]].Journal[day]; old != "" {
 				words = old + "\n" + words
 			}
 			edit(t, a, fields{"kind": encoded("SaveNote"), "name": encoded(day), "value": encoded(words)})
@@ -321,7 +317,7 @@ func TestArchivingSurvivesFaults(t *testing.T) {
 				last = max(last, archivedTo(s))
 				moved := s.takeOld(last)
 				s[archiveFeature] = encoded(last)
-				if err := storeYears(a.dir, moved); err != nil {
+				if err := changeYears(a.dir, moved, true); err != nil {
 					return nil, err
 				}
 				if fail { // The power goes after the files and before the desk.
@@ -471,9 +467,9 @@ func TestABackupCarriesTheArchive(t *testing.T) {
 	var b portable
 	json.Unmarshal(data, &b)
 	for name, year := range map[string]oldYear{
-		"another year": {map[string]string{"2011-01-01": "x"}, map[string]int64{}},
-		"no minutes":   {map[string]string{"2012-01-01": "x"}, nil},
-		"below zero":   {map[string]string{}, map[string]int64{"2012-01-01": -1}},
+		"another year": {map[string]string{"2011-01-01": "x"}, map[string]int64{}, nil, nil},
+		"no minutes":   {map[string]string{"2012-01-01": "x"}, nil, nil, nil},
+		"below zero":   {map[string]string{}, map[string]int64{"2012-01-01": -1}, nil, nil},
 	} {
 		b.Record.Archive = oldYears{"2012": year}
 		body, _ := json.Marshal(b.Record)
@@ -489,7 +485,7 @@ func TestReadingTheArchive(t *testing.T) {
 	if w := call(a, "POST", "/v2/archive", a.write, nil); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"years":[]}` {
 		t.Fatal(w.Code, w.Body)
 	}
-	if err := storeYears(a.dir, oldYears{"2019": {map[string]string{"2019-03-04": "Read"}, map[string]int64{"2019-03-04": 25}}}); err != nil {
+	if err := storeYears(a.dir, oldYears{"2019": {map[string]string{"2019-03-04": "Read"}, map[string]int64{"2019-03-04": 25}, nil, nil}}); err != nil {
 		t.Fatal(err)
 	}
 	for body, want := range map[string]struct {

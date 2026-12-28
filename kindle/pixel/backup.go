@@ -129,6 +129,11 @@ func cmdRestore(x *tool, pos []string, opt map[string]string) (*answer, error) {
 			return nil, refused("The backup is restored, but the helper did not start.", "Start it with: pixel open")
 		}
 	}
+	if _, left := os.Lstat(copied); err != nil && there == nil && os.IsNotExist(left) {
+		// The desks changed places, and only the last step failed.
+		data["before"], data["unconfirmed"] = before, true
+		return &answer{data, "Restored. " + info.text() + paired + "\nThe disk did not confirm the change, so keep the backup file. The desk you had is in " + before}, nil
+	}
 	if err != nil && there != nil {
 		return nil, refused("The restore was cut off.", "Nothing is lost. The helper finishes it when it starts: pixel open")
 	}
