@@ -183,7 +183,7 @@ func (a *app) command(w http.ResponseWriter, body []byte) {
 		return
 	}
 	acknowledge := func() {
-		a.replaced.note(before, state)
+		a.replaced.note(before, state, ops...)
 		a.announce()
 		if confirmsClock(ops) {
 			a.anchorClock(now)

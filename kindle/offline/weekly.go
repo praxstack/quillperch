@@ -21,7 +21,10 @@ type replacedPriorities struct {
 	list   [][2]string // day and words
 }
 
-func (p *replacedPriorities) note(before, after json.RawMessage) {
+// note compares the desk before and after a save. The edits of that save, where
+// known, tell a tick taken back just before midnight from a priority that comes
+// back the next day.
+func (p *replacedPriorities) note(before, after json.RawMessage, ops ...fields) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.folder == "" {
@@ -41,9 +44,16 @@ func (p *replacedPriorities) note(before, after json.RawMessage) {
 		return i >= 0 && !done[i]
 	}
 	p.list = slices.DeleteFunc(p.list, func(e [2]string) bool { return e[0] == today && open(e[1]) })
+	undone := map[int]bool{}
+	for _, op := range ops {
+		var i int
+		if deskEnum(op["kind"], "SetDone") && deskDecode(op["index"], &i) {
+			undone[i] = string(op["value"]) == "false"
+		}
+	}
 	for i, text := range oldTasks {
 		// Still ticked in its place means that only its words were corrected.
-		if oldDone[i] && !open(text) && (day != today || !done[i]) && len(p.list) < 256 {
+		if oldDone[i] && len(p.list) < 256 && (day != today && !undone[i] || day == today && !done[i] && !open(text)) {
 			p.list = append(p.list, [2]string{day, text})
 		}
 	}

@@ -247,11 +247,17 @@ func TestReplacedPrioritiesStayTrueAndInTheirFolder(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Unticked just before the new day, so it is carried over as open.
-	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "Read", false))
+	untick := fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(false), "day": encoded("2026-12-28")}
+	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "Read", false), untick)
+	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "", false), untick)
 	if got := p.waiting(); len(got) != 0 {
 		t.Fatal(got)
 	}
-	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "", false))
+	// Finished, and planned again for the next day.
+	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "Read", false))
+	if got := p.waiting(); len(got) != 1 || got[0] != [2]string{"2026-12-28", "Read"} {
+		t.Fatal(got)
+	}
 	p.follow("/b")
 	if len(p.waiting()) != 0 {
 		t.Fatal("one folder's words reached another")

@@ -75,7 +75,7 @@ func TestReadClippingsOddities(t *testing.T) {
 }
 
 func TestLimitTextIsNotAMarkedTag(t *testing.T) {
-	for text, limit := range map[string]bool{"<stdio.h>": false, "<div>Hello</div>": false,
+	for text, limit := range map[string]bool{"<stdio.h>": false, `<input type="text">`: false, "<div>Hello</div>": false,
 		"<You have reached the clipping limit for this item>": true, "<您已达到本内容的剪贴上限>": true} {
 		if limitText(text) != limit {
 			t.Error(text)
@@ -108,6 +108,28 @@ func TestDisconnectTakesOnlyTheCopy(t *testing.T) {
 	}
 	if _, err := os.Stat(other); err != nil {
 		t.Error("another file is gone")
+	}
+}
+
+func TestDisconnectStopsAWriteThatHasBegun(t *testing.T) {
+	a := liveApp(t)
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	a.highlightsOn(true)
+	if err := a.takeHighlights("11-11", []byte(clips)); err != nil {
+		t.Fatal(err)
+	}
+	saves := 0
+	w := ownNotes{markdownFolder(root), &noteLink{Folder: root}, "", "", map[string]*noteWait{}, func(string, heldNote) error { return nil }, func() error {
+		saves++
+		a.highlightsOn(false) // During the first book, so the next one is stopped.
+		a.highlightsOn(true)
+		return nil
+	}}
+	if err := a.deliverHighlights(w); err != nil {
+		t.Fatal(err)
+	}
+	if books, _ := filepath.Glob(filepath.Join(root, "Pixel/Highlights/*.md")); len(books) != 1 || saves != 1 {
+		t.Fatal(books, saves)
 	}
 }
 

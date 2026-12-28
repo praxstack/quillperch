@@ -34,6 +34,8 @@ const clippingsEnd = "=========="
 const highlightsEvery = time.Minute
 const highlightsOff = 5 * time.Minute // after hearing that they are off
 
+var errDisconnected = errors.New("Highlights were disconnected.")
+
 // A tag is the size and the time of the file, or none without one.
 var clippingsTag = regexp.MustCompile(`^(none|[0-9]{1,12}-[0-9]{1,20})$`)
 
@@ -49,6 +51,7 @@ type highlight struct {
 type highlightBox struct {
 	mu     sync.Mutex
 	on     bool
+	ended  int // disconnects so far
 	loaded bool
 	tag    string
 	at     int64
@@ -59,6 +62,14 @@ type highlightBox struct {
 // The copy has a folder of its own, so that removing it also takes whatever a
 // crash left of it, and nothing else.
 func (a *app) highlightsFile() string { return filepath.Join(a.dir, "highlights", "clippings.txt") }
+
+// highlightsEnded lets work that began before a disconnect notice it, also when
+// the person has connected again since.
+func (a *app) highlightsEnded() int {
+	a.marks.mu.Lock()
+	defer a.marks.mu.Unlock()
+	return a.marks.ended
+}
 
 func (a *app) highlightsAccepted() bool {
 	a.marks.mu.Lock()
@@ -72,6 +83,7 @@ func (a *app) highlightsOn(on bool) error {
 		// Stop a pass over the folder before its next book, and wait for it.
 		b.mu.Lock()
 		b.on = false
+		b.ended++
 		b.mu.Unlock()
 		// A folder that does not answer must not keep the copy here.
 		for range 100 {
@@ -353,7 +365,7 @@ func readClippings(text string) []highlight {
 // limitText tells that sentence from a marked <stdio.h>.
 func limitText(text string) bool {
 	return strings.HasPrefix(text, "<") && strings.Index(text, ">") == len(text)-1 &&
-		strings.ContainsFunc(text, func(r rune) bool { return r == ' ' || r > unicode.MaxASCII })
+		!strings.Contains(text, "=") && strings.ContainsFunc(text, func(r rune) bool { return r == ' ' || r > unicode.MaxASCII })
 }
 
 func visibleText(text string) string {
@@ -496,6 +508,7 @@ type sentFolder struct {
 // deliverHighlights adds new highlights to one note for each book. It only ever
 // adds, so everything a person writes there stays.
 func (a *app) deliverHighlights(w ownNotes) error {
+	since := a.highlightsEnded()
 	rows, tag, _, on := a.highlights()
 	folder := string(w.folder)
 	a.marks.mu.Lock()
@@ -539,10 +552,11 @@ func (a *app) deliverHighlights(w ownNotes) error {
 	}
 	var problem error
 	for _, name := range names {
-		if !a.highlightsAccepted() {
-			return nil // Disconnected in the meantime.
-		}
 		err := w.write(name, func(text string) (string, error) {
+			// Reading a note can take long on a slow drive.
+			if a.highlightsEnded() != since {
+				return "", errDisconnected
+			}
 			var add strings.Builder
 			if text == "" {
 				add.WriteString("# " + strings.Join(strings.Fields(books[name][0].Title), " ") + "\n")
@@ -562,6 +576,9 @@ func (a *app) deliverHighlights(w ownNotes) error {
 			}
 			return text + add.String(), nil
 		})
+		if err == errDisconnected {
+			return nil
+		}
 		if err != nil {
 			problem = err // One open or missing note must not hold up the rest.
 			continue
