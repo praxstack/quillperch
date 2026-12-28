@@ -234,7 +234,7 @@ func TestReplacedPrioritiesStayTrueAndInTheirFolder(t *testing.T) {
 	}
 	p.follow("/a")
 	p.note(desk("2026-12-28", "Private", true), desk("2026-12-28", "Other", false))
-	if got := p.waiting(); len(got) != 1 || got[0][1] != "Private" {
+	if got := p.waiting(); len(got) != 1 || got[0].text != "Private" {
 		t.Fatal(got)
 	}
 	p.follow("/a")
@@ -255,7 +255,7 @@ func TestReplacedPrioritiesStayTrueAndInTheirFolder(t *testing.T) {
 	}
 	// Finished, and planned again for the next day.
 	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "Read", false))
-	if got := p.waiting(); len(got) != 1 || got[0] != [2]string{"2026-12-28", "Read"} {
+	if got := p.waiting(); len(got) != 1 || got[0] != (replacedPriority{"2026-12-28", "Read", tickID("2026-12-28", 0, "Read")}) {
 		t.Fatal(got)
 	}
 	p.follow("/b")
@@ -283,5 +283,31 @@ func TestWeekKeepsAReplacedPriorityUntilTheClockIsChecked(t *testing.T) {
 	hold("false")
 	if got := a.replaced.waiting(); len(got) != 0 {
 		t.Fatal(got)
+	}
+}
+
+// The other device turned the day. Only its saved ticks tell whether the same
+// words are planned again or were never finished.
+func TestWeekAsksTheSavedTicksAboutRepeatedWords(t *testing.T) {
+	for _, ticked := range []bool{true, false} {
+		a := liveApp(t)
+		notesCall(t, a, "link", t.TempDir(), true)
+		notesCall(t, a, "weekly", "on", true)
+		yesterday := daysAgo(1)
+		day := func(date string, done bool) []byte {
+			return encoded(fields{"day": encoded(date), "tasks": encoded([]string{"Read", "", "", ""}), "done": encoded([]bool{done, false, false, false})})
+		}
+		a.replaced.note(day(yesterday, true), day(deskToday(), false))
+		if ticked {
+			if err := a.rememberTicks("reader-ticks.json", []string{tickID(yesterday, 0, "Read")}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		notesCall(t, a, "status", "", true)
+		var link noteLink
+		raw, _ := os.ReadFile(filepath.Join(a.dir, "notes.json"))
+		if !deskDecode(raw, &link) || (len(link.Days[yesterday].Done) == 1) != ticked {
+			t.Fatal(ticked, link.Days)
+		}
 	}
 }

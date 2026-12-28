@@ -121,15 +121,15 @@ func TestDisconnectStopsAWriteThatHasBegun(t *testing.T) {
 	saves := 0
 	w := ownNotes{markdownFolder(root), &noteLink{Folder: root}, "", "", map[string]*noteWait{}, func(string, heldNote) error { return nil }, func() error {
 		saves++
-		a.highlightsOn(false) // During the first book, so the next one is stopped.
+		a.highlightsOn(false) // While the first book is on its way.
 		a.highlightsOn(true)
 		return nil
-	}}
+	}, nil}
 	if err := a.deliverHighlights(w); err != nil {
 		t.Fatal(err)
 	}
-	if books, _ := filepath.Glob(filepath.Join(root, "Pixel/Highlights/*.md")); len(books) != 1 || saves != 1 {
-		t.Fatal(books, saves)
+	if books, _ := filepath.Glob(filepath.Join(root, "Pixel/Highlights/*.md")); len(books) != 0 || saves != 1 || len(w.link.Writes) != 0 {
+		t.Fatal(books, saves, w.link.Writes)
 	}
 }
 

@@ -551,12 +551,10 @@ func (a *app) deliverHighlights(w ownNotes) error {
 		books[name] = append(books[name], h)
 	}
 	var problem error
+	// Reading and checking a note can take long on a slow drive.
+	w.still = func() bool { return a.highlightsEnded() == since }
 	for _, name := range names {
 		err := w.write(name, func(text string) (string, error) {
-			// Reading a note can take long on a slow drive.
-			if a.highlightsEnded() != since {
-				return "", errDisconnected
-			}
 			var add strings.Builder
 			if text == "" {
 				add.WriteString("# " + strings.Join(strings.Fields(books[name][0].Title), " ") + "\n")

@@ -266,6 +266,9 @@ func (w noteWriter) writeNote(old noteFile, text string) (result error) {
 	if current != old {
 		return errAgain
 	}
+	if w.still != nil && !w.still() {
+		return errDisconnected
+	}
 	if !old.exists {
 		// An editor can create today's file at any point, including after the check.
 		if err = os.Link(f.Name(), path); os.IsExist(err) {

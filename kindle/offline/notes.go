@@ -330,9 +330,9 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 				link.hold(path, h)
 				return save()
 			}
-			dailyErr := a.daily(noteWriter{v, &link.DailyWrite, &a.dailyWait, remember}, path, now.Format(time.DateOnly), &link, save)
+			dailyErr := a.daily(noteWriter{v, &link.DailyWrite, &a.dailyWait, remember, nil}, path, now.Format(time.DateOnly), &link, save)
 			check(dailyErr)
-			inboxErr := a.deliverCaptures(noteWriter{v, &link.InboxWrite, &a.inboxWait, remember}, link.Inbox)
+			inboxErr := a.deliverCaptures(noteWriter{v, &link.InboxWrite, &a.inboxWait, remember, nil}, link.Inbox)
 			if inboxErr == errNoteOpen {
 				check(inboxErr)
 			} else if inboxErr != nil {
@@ -341,7 +341,7 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 			if a.ownWaits == nil {
 				a.ownWaits = map[string]*noteWait{}
 			}
-			own := ownNotes{v, &link, daily, inbox, a.ownWaits, remember, save}
+			own := ownNotes{v, &link, daily, inbox, a.ownWaits, remember, save, nil}
 			weekErr := a.weekly(own, now)
 			if weekErr != nil {
 				problems = append(problems, "The weekly note could not be updated. "+noteProblem(weekErr))
@@ -388,6 +388,7 @@ type noteWriter struct {
 	last     *string
 	wait     *noteWait
 	remember func(string, heldNote) error
+	still    func() bool // asked last, just before the note is put in place
 }
 
 func (w noteWriter) replace(old noteFile, text string) error {

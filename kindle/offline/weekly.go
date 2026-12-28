@@ -17,13 +17,15 @@ type weekDay struct{ Tasks, Done []string }
 // last pass over the notes, which only sees the desk every ten seconds.
 type replacedPriorities struct {
 	mu     sync.Mutex
-	folder string      // the one with a weekly note, or empty
-	list   [][2]string // day and words
+	folder string // the one with a weekly note, or empty
+	list   []replacedPriority
 }
 
+// A priority with a tick is only finished if that tick was saved with its day.
+type replacedPriority struct{ day, text, tick string }
+
 // note compares the desk before and after a save. The edits of that save, where
-// known, tell a tick taken back just before midnight from a priority that comes
-// back the next day.
+// known, show a tick that was taken back just before midnight.
 func (p *replacedPriorities) note(before, after json.RawMessage, ops ...fields) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -43,7 +45,7 @@ func (p *replacedPriorities) note(before, after json.RawMessage, ops ...fields) 
 		i := slices.Index(tasks, text)
 		return i >= 0 && !done[i]
 	}
-	p.list = slices.DeleteFunc(p.list, func(e [2]string) bool { return e[0] == today && open(e[1]) })
+	p.list = slices.DeleteFunc(p.list, func(e replacedPriority) bool { return e.day == today && open(e.text) })
 	undone := map[int]bool{}
 	for _, op := range ops {
 		var i int
@@ -54,7 +56,12 @@ func (p *replacedPriorities) note(before, after json.RawMessage, ops ...fields) 
 	for i, text := range oldTasks {
 		// Still ticked in its place means that only its words were corrected.
 		if oldDone[i] && len(p.list) < 256 && (day != today && !undone[i] || day == today && !done[i] && !open(text)) {
-			p.list = append(p.list, [2]string{day, text})
+			e := replacedPriority{day, text, ""}
+			if day != today && open(text) {
+				// Either planned again, or unticked on the other device.
+				e.tick = tickID(day, i, text)
+			}
+			p.list = append(p.list, e)
 		}
 	}
 }
@@ -68,16 +75,16 @@ func (p *replacedPriorities) follow(folder string) {
 	}
 }
 
-func (p *replacedPriorities) waiting() [][2]string {
+func (p *replacedPriorities) waiting() []replacedPriority {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return slices.Clone(p.list)
 }
 
-func (p *replacedPriorities) saved(list [][2]string) {
+func (p *replacedPriorities) saved(list []replacedPriority) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.list = slices.DeleteFunc(p.list, func(e [2]string) bool { return slices.Contains(list, e) })
+	p.list = slices.DeleteFunc(p.list, func(e replacedPriority) bool { return slices.Contains(list, e) })
 }
 
 func mondayOf(now time.Time) time.Time {
@@ -285,9 +292,12 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 		return nil // The daily note already asks for the date check.
 	}
 	link.noteDone(s)
+	ticks := append(a.savedTicks("ticks.json"), a.savedTicks("reader-ticks.json")...)
 	if gone := a.replaced.waiting(); len(gone) > 0 {
 		for _, p := range gone {
-			link.finished(p[0], p[1])
+			if p.tick == "" || slices.Contains(ticks, p.tick) {
+				link.finished(p.day, p.text)
+			}
 		}
 		if err := w.save(); err != nil {
 			return err
@@ -295,7 +305,7 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 		a.replaced.saved(gone)
 	}
 	today, this := now.Format(time.DateOnly), mondayOf(now)
-	link.noteLate(today, append(a.savedTicks("ticks.json"), a.savedTicks("reader-ticks.json")...))
+	link.noteLate(today, ticks)
 	last := this.AddDate(0, 0, -7)
 	// Days before last week are forgotten below. If the clock's zone then moves
 	// back, their note must not be written again without them.
