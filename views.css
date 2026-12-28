@@ -323,6 +323,10 @@ body.type #frame #home #priorities #message { position: relative; top: auto; lef
   background: white; font: bold 16px/18px Arial, sans-serif;
 }
 .type #home nav #start { border-width: 3px; background: #eee }
+/* Six keys on a reader that opens the Mac's page. */
+.type #home.illustrated nav button:first-child:nth-last-child(6),
+.type #home.illustrated nav button:first-child:nth-last-child(6) ~ button,
+.type #home.illustrated nav button:first-child:nth-last-child(6) ~ #planning { width: 15.4%; margin: 0 .3% }
 /* Seven keys on the offline desk, where Capture joins the row. */
 .type #home.illustrated nav button:first-child:nth-last-child(7),
 .type #home.illustrated nav button:first-child:nth-last-child(7) ~ button,
