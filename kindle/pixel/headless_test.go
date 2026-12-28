@@ -138,3 +138,37 @@ func TestADamagedDeskIsNotReplaced(t *testing.T) {
 		t.Fatal("the damaged desk was written to")
 	}
 }
+
+// The present desk stays beside the restored one, and the helper goes on.
+func TestRestore(t *testing.T) {
+	f := headless(t)
+	exe, _ := os.Executable()
+	beside := filepath.Join(filepath.Dir(exe), filepath.Base(server))
+	program, err := os.ReadFile(server)
+	if _, there := os.Stat(beside); there != nil && err == nil {
+		err = os.WriteFile(beside, program, 0700)
+		t.Cleanup(func() { os.Remove(beside) })
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start()
+	f.ok("task", "set", "1", "Before")
+	file := filepath.Join(f.dir, "a.json")
+	code := f.ok("backup", file)["code"].(string)
+	f.ok("task", "set", "1", "After")
+	if r := f.ok("restore", file); r["restored"] != false || r["code"] != code {
+		t.Fatal(r)
+	}
+	f.fails(exitRefused, "restore", file, "--confirm", "000000000000")
+	f.check(map[string]any{"tasks": []string{"After", "", "", ""}})
+	os.WriteFile(filepath.Join(f.dir, "b.json"), []byte("{}"), 0600)
+	f.fails(exitRefused, "restore", filepath.Join(f.dir, "b.json"))
+
+	r := f.ok("restore", file, "--confirm", code)
+	f.start()
+	f.check(map[string]any{"tasks": []string{"Before", "", "", ""}})
+	if _, err = os.Stat(filepath.Join(r["before"].(string), "state.A")); err != nil {
+		t.Fatal("the earlier desk is gone", err)
+	}
+}

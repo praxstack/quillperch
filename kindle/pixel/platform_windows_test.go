@@ -25,8 +25,8 @@ var notOnWindows = map[string]string{
 		TestFolderCommands TestFolderMCP TestNotesOwnedAndOptIn TestNotesPlainOutput
 		TestStatusReportsNotesProblem`,
 	"a stand-in helper on a Unix socket": `
-		TestADeadSocketDoesNotStopPairing TestDeskScreenshot TestOddRepliesAreErrors
-		TestPairStoppedMeanwhileTellsTheTruth TestRepliesBecomeExitCodes`,
+		TestADeadSocketDoesNotStopPairing TestCommandsSendTheirPageAction TestDeskScreenshot
+		TestOddRepliesAreErrors TestPairStoppedMeanwhileTellsTheTruth TestRepliesBecomeExitCodes`,
 	"Unix paths, the TZ setting or a program without .exe": `
 		TestBuilder TestDefaultSocket TestDeskTimeZoneDecidesTheDay`,
 }

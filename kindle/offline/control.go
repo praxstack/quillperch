@@ -161,6 +161,7 @@ func (a *app) controlRoutes() http.Handler {
 	} else {
 		a.nativeRoutes(mux)
 	}
+	a.pageRoutes(mux)
 	mux.HandleFunc("POST /connect", a.serveConnect)
 	if notesHere {
 		mux.HandleFunc("POST /notes", a.serveNotes)

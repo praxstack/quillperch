@@ -71,10 +71,6 @@ Everything is in `~/.local/share/quillperch`, or in `$XDG_DATA_HOME/quillperch`.
 | `keys` | Tokens and private calendar links. A Mac keeps these in its Keychain. Here they are files that only your account can read, without further encryption |
 | `helper.log` | Why the helper could not start, if `pixel open` started it |
 
-**Back up** the desk with the helper stopped:
+**Back up** with `pixel backup desk.json`. **Restore** with `pixel restore desk.json`, which first shows what is in the file and a code, and changes nothing. Run it again with `--confirm` and that code. The desk you had stays beside the restored one, in a folder named `Desk before` and the time.
 
-```sh
-~/.local/lib/quillperch/desk-server -transfer export -store ~/.local/share/quillperch/desk -file ~/desk-backup.json
-```
-
-To restore, run `desk-server -transfer preview -file ~/desk-backup.json`, check the counts, then rename the old `desk` folder and run `desk-server -transfer restore -store ~/.local/share/quillperch/desk -file ~/desk-backup.json -expected DIGEST` with the digest that the preview printed. If the helper says that it cannot open the desk safely, keep the folder and restore a backup in the same way.
+If the helper says that it cannot open the desk safely, keep the folder and restore a backup in the same way.

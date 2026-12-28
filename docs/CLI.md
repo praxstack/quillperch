@@ -93,11 +93,15 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `next <1-4> <text>` | Set the next step for a priority, up to 80 characters |
 | `focus 5` | Start five minutes of focus. The desk offers another 20 when it ends |
 | `park <text\|->` | Save one line of up to 280 characters without changing the timer. Use `pixel park -` to read from standard input |
+| `parked list`, `parked done <id>`, `parked move <id> <today\|tomorrow> [title]` | The thoughts you parked. `move` uses the first empty place and needs a title when the thought is longer than 56 characters |
+| `now <1-4>` | Choose the priority that the Now view shows |
 | `timer start [1-600] [--rest] [--force]`, `pause`, `resume`, `reset` | 5 is a break, and so is any length with `--rest`. With no length, `start` continues the selected timer |
 | `view` | `desk`, `simple`, `clock`, `analogue`, `wallpaper`, `photo`, `now` |
 | `theme` | `quiet`, `press`, `clean`, `pixel`, `auto`, `shelf`, `type` |
 | `face`, `format`, `rotate`, `pet`, `slot`, `dial`, `digits` | `pixel help <name>` lists the values |
-| `quote list`, `set`, `pick <id>`, `add <text>`, `remove <id>` | 200 of your own, 160 characters each |
+| `daily <on\|off>` | Let the companion's look change through the day |
+| `daylight <latitude> <longitude>`, `daylight off` | The place for sunrise and sunset on the Kindle, rounded to a tenth of a degree. Use `--` before a latitude below zero |
+| `quote list`, `next`, `set`, `pick <id>`, `add <text>`, `remove <id>` | 200 of your own, 160 characters each |
 | `wallpaper list`, `set <id\|none>`, `add <file>`, `remove <id>` | 24 of your own |
 | `event list`, `add <date> <HH:MM> <title>`, `remove <id>` | Saved on the desk, separate from shared calendars |
 | `note show [date]`, `note set <text>` | `--append` keeps the existing text. `-` reads stdin. 1500 characters. A day that left the desk is read from the archive |
@@ -108,6 +112,7 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `notes pin <path>`, `notes unpin <path>` | Show or hide a note on the desk. Paths start in the linked folder |
 | `plan show`, `plan set` | Replaces tomorrow's four priorities |
 | `card list`, `card add` | Subject, question, answer |
+| `card due`, `card review <number> [again\|hard\|good]` | Your own cards that are due. Without a grade, `review` shows the answer |
 | `calendar status`, `calendar allow` | Check calendar access or ask macOS to enable it |
 | `calendar list` | All calendars on this Mac by account, with shared calendars ticked |
 | `calendar share <name or id>`, `calendar unshare <name or id>` | Tick or untick a calendar in the Mac app |
@@ -115,6 +120,12 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `calendar today` | Today's events from the shared calendars |
 | `connect list`, `show <id>`, `check <id>` | Connectors and what each one reads, writes and shares |
 | `connect add <id> [--name <name>] [--target <id>] [--folder <path>]`, `connect remove <id> [--target <id>]` | Connect or disconnect one. Give a token or private link on standard input, never as an argument |
+| `connect pick <id> <item>` | Make a task from a connected app a priority. `connect show <id>` lists the items |
+| `sync` | Sync with the Kindle now |
+| `kept list`, `kept done <name>` | Words that sync could not fit on the desk and kept for you |
+| `pair remove` | Unpair this Mac without SSH. Unpair on the Kindle too |
+| `backup [file.json]` | Save the desk, its pictures and old years, checked after writing. Never replaces a file |
+| `restore <file.json> [--confirm <code>]` | Shows what is in a backup and its code. With the code, restores it as a separate desk. On a Mac you then choose that desk in the app. On Linux and Windows it takes the place of the present desk, which stays beside it. At the next sync the priorities and look of a paired Kindle win over the backup's, so unpair first to keep the backup as it is |
 | `mcp` | MCP server, below |
 
 ### Markdown and Obsidian

@@ -86,6 +86,7 @@ def build(output, arm, desktop=False, target=None):
             "headless.go",
             "system_unix.go",
             "system_windows.go",
+            "control_page.go",
             "connect.go",
             "connect_key_darwin.go",
             "connect_key_other.go",

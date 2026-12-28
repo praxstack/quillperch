@@ -157,6 +157,8 @@ kindle/offline/sync_delay_test.go
 kindle/offline/sync_find.go
 kindle/offline/clocks_test.go
 kindle/offline/connect_key_other_test.go
+kindle/offline/control_page.go
+kindle/offline/control_page_test.go
 kindle/offline/headless.go
 kindle/offline/sync_words_test.go
 kindle/offline/themes_test.go
@@ -206,6 +208,8 @@ kindle/offline/web/solar.html
 kindle/offline/web/solar.js
 kindle/pixel/archive.go
 kindle/pixel/archive_test.go
+kindle/pixel/backup.go
+kindle/pixel/backup_test.go
 kindle/pixel/build.py
 kindle/pixel/calendar.go
 kindle/pixel/client.go
@@ -220,6 +224,7 @@ kindle/pixel/discovery.go
 kindle/pixel/themes_test.go
 kindle/pixel/discovery_links_test.go
 kindle/pixel/events.go
+kindle/pixel/every_action_test.go
 kindle/pixel/failure_words_test.go
 kindle/pixel/folder.go
 kindle/pixel/folder_test.go
@@ -236,6 +241,7 @@ kindle/pixel/mcp.go
 kindle/pixel/notes.go
 kindle/pixel/now.go
 kindle/pixel/now_test.go
+kindle/pixel/page_actions.go
 kindle/pixel/pair.go
 kindle/pixel/pair_code.go
 kindle/pixel/pair_code_test.go

@@ -107,8 +107,25 @@ func init() {
 		"note set":     {"<text|-> [--date <date>] [--append]", "Replace a day's note. - reads stdin, --append keeps what is there", map[string]bool{"date": true, "append": false}, cmdNoteSet},
 		"plan show":    {"", "Tomorrow's priorities", nil, cmdPlanShow},
 		"plan set":     {"<text> [<text> ...]", "Replace tomorrow's priorities, up to four", nil, cmdPlanSet},
-		"card list":    {"", "Your own revision cards", nil, cmdCardList},
-		"card add":     {"<subject> <question> <answer>", "Add a revision card", nil, cmdCardAdd},
+		"parked list":  {"", "Thoughts you saved for later", nil, cmdParkedList},
+		"parked done":  {"<id>", "Dismiss a saved thought", nil, cmdParkedDone},
+		"parked move":  {"<id> <today|tomorrow> [title]", "Make a saved thought a priority, in the first empty place", nil, cmdParkedMove},
+		"now":          {"<1-4>", "Choose the priority that the Now view shows", nil, cmdNow},
+		"daily":        {"<on|off>", "Let the companion's look change through the day", nil, cmdDaily},
+		"daylight":     {"<latitude> <longitude>|off", "The place for sunrise and sunset on the Kindle, to a tenth of a degree", nil, cmdDaylight},
+		"quote next":   {"", "Show another quote today", nil, cmdQuoteNext},
+		"sync":         {"", "Sync with the Kindle now", nil, cmdSync},
+		"kept list":    {"", "Words that sync could not fit on the desk and kept for you", nil, cmdKeptList},
+		"kept done":    {"<name>", "Put a kept entry away once you have read it", nil, cmdKeptDone},
+		"pair remove":  {"", "Unpair this Mac from the Kindle", nil, cmdPairRemove},
+		"connect pick": {"<id> <item>", "Make a task from a connected app a priority", nil, cmdConnectPick},
+		"backup":       {"[file.json]", "Save a backup of the desk, its pictures and old years", nil, cmdBackup},
+		"restore":      {"<file.json> [--confirm <code>]", "Look into a backup. With its code, restore it. The present desk is kept", map[string]bool{"confirm": true}, cmdRestore},
+
+		"card due":    {"", "Your own cards that are due", nil, cmdCardDue},
+		"card review": {"<number> [again|hard|good]", "Show the answer to a card, or save how well you knew it", nil, cmdCardReview},
+		"card list":   {"", "Your own revision cards", nil, cmdCardList},
+		"card add":    {"<subject> <question> <answer>", "Add a revision card", nil, cmdCardAdd},
 	}
 }
 
