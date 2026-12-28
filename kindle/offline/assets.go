@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -83,7 +82,7 @@ func getAsset(dir, id string) ([]byte, error) {
 	if dir == "" || !assetID.MatchString(id) {
 		return nil, errAsset
 	}
-	f, err := os.OpenFile(assetPath(dir, id), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(assetPath(dir, id), os.O_RDONLY|noFollow|noWait, 0)
 	if err != nil {
 		return nil, errAsset
 	}
@@ -165,16 +164,20 @@ func (a *app) tidyAssets(now time.Time) {
 	}
 }
 
-// keepTidy runs one pass now and one each day.
+// keepTidy looks for pictures to remove now and once a day, and for old years
+// to move every hour. The other device may not have been met yet.
 func (a *app) keepTidy() {
-	for {
-		a.tidyAssets(time.Now())
+	for hour := 0; ; hour++ {
+		if hour%24 == 0 {
+			a.tidyAssets(time.Now())
+		}
+		_ = a.archiveOld()
 		select {
 		case <-a.done:
 			return
 		case <-a.leaving:
 			return
-		case <-time.After(24 * time.Hour):
+		case <-time.After(time.Hour):
 		}
 	}
 }

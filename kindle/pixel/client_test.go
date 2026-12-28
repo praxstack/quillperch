@@ -63,7 +63,7 @@ func TestRepliesBecomeExitCodes(t *testing.T) {
 		{"large", code(413, ""), exitUsage, "too large", 1},
 		{"unknown", code(418, ""), exitInternal, "418", 1},
 		{"garbage", code(200, "{"), exitInternal, "cannot read", 1},
-		{"picture", code(422, `{"error":"picture"}`), exitRefused, "picture is not on this Mac", 1},
+		{"picture", code(422, `{"error":"picture"}`), exitRefused, here("picture is not on this Mac"), 1},
 		{"unfit", code(422, `{"error":"invalid"}`), exitRefused, "did not accept", 2},
 		{"lost reply", func(int, http.ResponseWriter) { panic(http.ErrAbortHandler) }, exitUnsaved, "unconfirmed", 1},
 		{"cut reply", func(_ int, w http.ResponseWriter) {
@@ -112,7 +112,19 @@ func TestDefaultSocket(t *testing.T) {
 	}
 	t.Setenv("PIXEL_SOCKET", "")
 	t.Setenv("HOME", "/Users/test")
-	if defaultSocket() != "/Users/test/Library/Application Support/Pixel Companion Pilot/control.sock" {
+	t.Setenv("QUILLPERCH_DATA", "")
+	t.Setenv("XDG_DATA_HOME", "")
+	want := "/Users/test/Library/Application Support/Pixel Companion Pilot/control.sock"
+	if !mac {
+		want = "/Users/test/.local/share/quillperch/control.sock"
+	}
+	if defaultSocket() != want {
+		t.Fatal(defaultSocket())
+	}
+	if t.Setenv("XDG_DATA_HOME", "/data"); !mac && defaultSocket() != "/data/quillperch/control.sock" {
+		t.Fatal(defaultSocket())
+	}
+	if t.Setenv("QUILLPERCH_DATA", "/desk"); !mac && defaultSocket() != "/desk/control.sock" {
 		t.Fatal(defaultSocket())
 	}
 }

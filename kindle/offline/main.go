@@ -17,10 +17,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"kindle-desk/panel/internal/store"
@@ -82,6 +80,7 @@ type app struct {
 	keptMu               sync.Mutex                            // held while a kept file is renamed or rewritten
 	calendars            atomic.Uint64                         // counts calendar copies taken or removed
 	capturesFull         atomic.Bool                           // open thoughts do not fit together
+	peerArchives         atomic.Bool                           // the other device can read a trimmed desk
 	timerHeld            atomic.Bool                           // a peer cannot read this timer
 	looked               atomic.Pointer[time.Time]             // when the page last asked for news
 	linkMu               sync.RWMutex                          // guards the four fields that sync sets
@@ -92,11 +91,14 @@ type app struct {
 	sendScreen           func(context.Context) bool            // reader only
 	syncNow              func(context.Context) bool            // exchange the whole desk at once
 	pairEnds             time.Time                             // when the pairing used by sync runs out
-	leaving              chan struct{}                         // closes before a graceful shutdown, to end waiting requests
+	headless             bool                                  // no app around this helper, see headless.go
+	closing              chan struct{}                         // closes when pixel asks a headless helper to stop
+	closeOnce            sync.Once
+	leaving              chan struct{} // closes before a graceful shutdown, to end waiting requests
 }
 
 func newApp(db *store.Store) *app {
-	a := &app{listenHost: host, db: db, grant: secret(), cookie: secret(), write: secret(), expires: time.Now().Add(5 * time.Minute), done: make(chan struct{}), leaving: make(chan struct{})}
+	a := &app{listenHost: host, db: db, grant: secret(), cookie: secret(), write: secret(), expires: time.Now().Add(5 * time.Minute), done: make(chan struct{}), leaving: make(chan struct{}), closing: make(chan struct{})}
 	a.display.onWake = a.look
 	return a
 }
@@ -143,6 +145,9 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			w.WriteHeader(404)
 			return
+		}
+		if a.headless && path == "/index.html" {
+			data = bytes.Replace(data, []byte("<body "), []byte("<body data-helper "), 1)
 		}
 		http.ServeContent(w, r, path, time.Time{}, bytes.NewReader(data))
 		return
@@ -199,11 +204,14 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.grant = ""
+		if a.headless { // the page before this one is locked now
+			a.cookie = secret()
+		}
 		http.SetCookie(w, &http.Cookie{Name: "pixel_session", Value: a.cookie, Path: "/v2/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		a.view(w)
 		return
 	}
-	if a.grant != "" {
+	if a.grant != "" && !a.headless {
 		w.WriteHeader(403)
 		return
 	}
@@ -249,10 +257,17 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.command(w, body)
 	case "/v2/kept":
 		a.serveKept(w, string(body))
+	case "/v2/archive":
+		a.serveArchive(w, string(body))
 	case "/v2/refresh":
 		a.refresh(w)
 	case "/v2/exit":
 		http.SetCookie(w, &http.Cookie{Name: "pixel_session", Path: "/v2/", HttpOnly: true, MaxAge: -1})
+		if a.headless { // the page ends, the desk keeps syncing
+			a.cookie = secret()
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		// A closing desk must not look ready to pixel kindle open.
 		a.exiting.Store(true)
 		if a.finishDisplay != nil {
@@ -331,7 +346,8 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	if _, err := assets.ReadFile("web/index.html"); err != nil {
 		return errors.New("use the offline bundle builder")
 	}
-	if info, err := os.Stdout.Stat(); err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+	headless := control != "" && headlessTarget() && !supervised
+	if info, err := os.Stdout.Stat(); !headless && (err != nil || info.Mode()&os.ModeNamedPipe == 0) {
 		return errors.New("launch via the private desktop wrapper")
 	}
 	addr := host
@@ -349,7 +365,7 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	defer ln.Close()
 	var usb string
 	if watch {
-		syscall.CloseOnExec(9) // Keep the tile lock out of the display watchdog.
+		closeOnExec(9) // Keep the tile lock out of the display watchdog.
 		usb = os.Getenv("PIXEL_USB")
 	}
 	conflict := usb != "" && bothDesks(usb)
@@ -409,6 +425,9 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	a := newApp(db)
 	a.listenHost = ln.Addr().String()
 	a.dir = dir
+	if a.headless = headless; headless {
+		a.grant = "" // pixel open asks for a page
+	}
 	a.recovery = warning
 	a.usb = usb
 	a.repaired.Store(repaired)
@@ -441,7 +460,9 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 		a.native = make(chan string)
 		// The desk works without its control socket, so only report a failure.
 		// The app's own window shows it. Nobody reads its error output.
-		if stop, err := a.serveControl(control); err != nil {
+		if stop, err := a.serveControl(control); err != nil && headless {
+			return err // nobody could reach it
+		} else if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			go func() {
 				select {
@@ -512,11 +533,13 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	server := &http.Server{Handler: a, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	stopped := make(chan error, 1)
 	// The parent consumes the one-time launch URL on a private pipe. Never log it.
-	if _, err := fmt.Println("http://" + a.listenHost + "/#" + a.grant); err != nil {
-		return err
+	if !headless {
+		if _, err := fmt.Println("http://" + a.listenHost + "/#" + a.grant); err != nil {
+			return err
+		}
 	}
 	// Keep the launch URL first, even if a request arrived during startup.
-	if a.native != nil {
+	if a.native != nil && !headless {
 		go func() {
 			for {
 				select {
@@ -534,6 +557,10 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	if supervised {
 		parentGone = make(chan struct{})
 		go func() { io.Copy(io.Discard, os.Stdin); close(parentGone) }()
+	} else if headless {
+		parentGone = a.closing
+		stop := onStop()
+		go func() { <-stop; a.closeOnce.Do(func() { close(a.closing) }) }()
 	}
 	go func() { stopped <- server.Serve(ln) }()
 	defer server.Close()
@@ -581,7 +608,7 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 			return server.Shutdown(ctx)
 		case <-expiry.C:
 			a.mu.Lock()
-			unused := a.grant != ""
+			unused := a.grant != "" && !a.headless
 			a.mu.Unlock()
 			if unused {
 				return errors.New("unused launch grant expired")
@@ -653,9 +680,21 @@ func main() {
 	file := flag.String("file", "", "portable desk file")
 	digest := flag.String("expected", "", "previewed file checksum")
 	isolated := flag.Bool("isolated-port", false, "use a private test listener for supervised desktop fixtures")
-	control := flag.String("control", "", "absolute path of the local control socket (Mac only, supervised)")
+	control := flag.String("control", "", "absolute path of the local control socket (supervised, not on a Kindle)")
+	headless := flag.Bool("headless", false, "run the desk and its sync without the Mac app (not on a Mac or Kindle)")
 	flag.Parse()
-	if *control != "" && (!*supervised || *watch || runtime.GOOS != "darwin" || *action != "") {
+	if *headless {
+		if !headlessTarget() || flag.NArg() != 0 || flag.NFlag() > 2 || flag.NFlag() == 2 && *syncListen == "" {
+			flag.Usage()
+			os.Exit(2)
+		}
+		if err := runHeadless(*syncListen); err != nil {
+			complain(err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *control != "" && (!*supervised || *watch || readerTarget() || *action != "") {
 		flag.Usage()
 		os.Exit(2)
 	}

@@ -28,6 +28,7 @@ type tool struct {
 	launch func() error
 	json   bool
 	agent  bool // called through MCP
+	quiet  bool // start the desk without showing it
 }
 
 // answer carries one result in both forms.
@@ -43,9 +44,11 @@ type command struct {
 }
 
 func main() {
-	x := &tool{now: time.Now, in: os.Stdin, out: os.Stdout, launch: func() error {
-		return openMac("-b", appID)
-	}}
+	x := &tool{now: time.Now, in: os.Stdin, out: os.Stdout}
+	x.launch = func() error { return openMac("-b", appID) }
+	if !mac {
+		x.launch = x.startHelper
+	}
 	os.Exit(x.main(os.Args[1:], os.Stderr))
 }
 
@@ -69,6 +72,7 @@ func (x *tool) main(args []string, stderr io.Writer) int {
 		if !errors.As(err, &p) {
 			p = &problem{exitInternal, "internal", err.Error(), ""}
 		}
+		p = p.here()
 		if x.json {
 			failure := map[string]any{"ok": false, "error": p}
 			if p.Code == "unreachable" {
@@ -204,11 +208,11 @@ func help(args []string) (*answer, error) {
 	sort.Strings(names)
 	list := []map[string]string{}
 	var b strings.Builder
-	b.WriteString("pixel controls the Quillperch desk on this Mac and its paired Kindle.\n\n")
+	b.WriteString(here("pixel controls the Quillperch desk on this Mac and its paired Kindle.\n\n"))
 	for _, name := range names {
 		c := commands[name]
-		fmt.Fprintf(&b, "  pixel %-*s  %s\n", width, strings.TrimSpace(name+" "+c.args), c.about)
-		list = append(list, map[string]string{"command": name, "args": c.args, "about": c.about})
+		fmt.Fprintf(&b, "  pixel %-*s  %s\n", width, strings.TrimSpace(name+" "+c.args), here(c.about))
+		list = append(list, map[string]string{"command": name, "args": c.args, "about": here(c.about)})
 	}
 	b.WriteString("\nEvery command accepts --json and --socket <path>.\nExit codes: 0 done, 1 internal, 2 bad input, 3 app not running, 4 refused, 5 clock check, 6 not saved.")
 	return &answer{map[string]any{"commands": list}, b.String()}, nil

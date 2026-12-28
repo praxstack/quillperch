@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -167,7 +166,7 @@ func loadAgenda(dir string) ([]byte, error) {
 	if dir == "" {
 		return nil, errAgenda
 	}
-	f, err := os.OpenFile(agendaPath(dir), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(agendaPath(dir), os.O_RDONLY|noFollow|noWait, 0)
 	if err != nil {
 		return nil, errAgenda
 	}

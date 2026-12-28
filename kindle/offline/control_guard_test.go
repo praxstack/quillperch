@@ -8,9 +8,9 @@ import (
 	"image"
 	"image/png"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -174,7 +174,7 @@ func TestIdleClientsDoNotLockOthersOut(t *testing.T) {
 	_, path := serve(t)
 	for i := 0; i < maxControlConns+4; i++ {
 		c := dialControl(path)
-		c.Transport.(*http.Transport).DisableKeepAlives = false
+		keepAlive(c)
 		c.Timeout = 3 * time.Second
 		w, err := c.Get("http://pixel/status")
 		if err != nil {
@@ -187,6 +187,9 @@ func TestIdleClientsDoNotLockOthersOut(t *testing.T) {
 // macOS refuses a connection when the queue is full, exactly as it does when
 // nobody listens. A desk that is only busy must keep its socket.
 func TestFullBacklogIsNotAStaleSocket(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("other systems let a client wait instead")
+	}
 	path := filepath.Join(controlFolder(t), "c.sock")
 	ln, folder, err := listenControl(path) // nobody accepts
 	if err != nil {

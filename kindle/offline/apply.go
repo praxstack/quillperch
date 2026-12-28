@@ -237,7 +237,7 @@ func (a *app) live(w http.ResponseWriter, r *http.Request, path string) bool {
 	}
 	a.mu.Lock()
 	c, err := r.Cookie("pixel_session")
-	ok := err == nil && c.Value == a.cookie && a.grant == "" && a.recovery == nil
+	ok := err == nil && c.Value == a.cookie && (a.grant == "" || a.headless) && a.recovery == nil
 	if post {
 		ok = ok && r.Header.Get("Origin") == "http://"+a.listenHost && r.Header.Get("X-Pixel") == a.write
 	}

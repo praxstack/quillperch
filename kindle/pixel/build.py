@@ -14,6 +14,7 @@ from pathlib import Path
 from library import export
 
 HERE = Path(__file__).resolve().parent
+TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64")
 
 
 def check(raw):
@@ -44,7 +45,7 @@ def check(raw):
     return raw
 
 
-def build(output, library=None):
+def build(output, library=None, target=None):
     with tempfile.TemporaryDirectory() as temp:
         module = Path(temp)
         shutil.copytree(
@@ -73,6 +74,8 @@ def build(output, library=None):
         source = library.read_bytes() if library else export()
         (module / "pixel/library.json").write_bytes(check(source))
         env = dict(os.environ, CGO_ENABLED="0", GOPROXY="off", GOWORK="off")
+        if target:
+            env["GOOS"], env["GOARCH"] = target.split("/")
         subprocess.run(
             ["go", "build", "-trimpath", "-ldflags=-s -w", "-o", "tool", "./pixel"],
             cwd=module,
@@ -90,5 +93,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--library", type=Path, help="use this list instead of the one in the page"
     )
+    parser.add_argument("--target", choices=TARGETS, help="build for another computer")
     args = parser.parse_args()
-    build(args.output, args.library)
+    build(args.output, args.library, args.target)

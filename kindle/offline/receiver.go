@@ -73,7 +73,7 @@ func receive(dir string, ack acknowledgement, data []byte) error {
 	if err != nil {
 		return errPeer
 	}
-	return errors.Join(d.Sync(), d.Close())
+	return errors.Join(syncFolder(d), d.Close())
 }
 
 func (s *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {

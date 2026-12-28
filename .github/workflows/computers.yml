@@ -1,0 +1,47 @@
+name: Linux and Windows
+
+# The helper without the Mac app. The full check needs a Mac: see review.yml.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  helper:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: kindle
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.7'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build both programs as the guide says
+        run: |
+          set -euo pipefail
+          end=''; [ "$RUNNER_OS" = Windows ] && end=.exe
+          python offline/build.py "$RUNNER_TEMP/desk-server$end"
+          python pixel/build.py "$RUNNER_TEMP/pixel$end"
+          "$RUNNER_TEMP/pixel$end" --version
+          echo "PIXEL_TEST_SERVER=$RUNNER_TEMP/desk-server$end" >> "$GITHUB_ENV"
+      - name: Test
+        run: go vet ./offline ./pixel ./internal/... && go test -count=1 -timeout 15m ./offline ./pixel ./internal/...

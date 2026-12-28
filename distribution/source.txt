@@ -45,6 +45,7 @@ docs/gallery/press.png
 docs/gallery/quiet.png
 docs/gallery/shelf.png
 docs/gallery/type.png
+docs/LINUX.md
 docs/SYNC.md
 faces.js
 home_desk.py
@@ -53,6 +54,8 @@ kindle/PixelCompanion.sh
 kindle/README.md
 kindle/go.mod
 kindle/go.sum
+kindle/internal/store/lock_unix.go
+kindle/internal/store/lock_windows.go
 kindle/internal/store/store.go
 kindle/internal/store/store_test.go
 kindle/follow_test.go
@@ -64,6 +67,8 @@ kindle/offline/agenda.go
 kindle/offline/agenda_test.go
 kindle/offline/apply.go
 kindle/offline/apply_test.go
+kindle/offline/archive.go
+kindle/offline/archive_test.go
 kindle/offline/assets.go
 kindle/offline/backup_pictures_test.go
 kindle/offline/backup_receipt.go
@@ -89,6 +94,8 @@ kindle/offline/connect_test.go
 kindle/offline/control.go
 kindle/offline/control_guard_test.go
 kindle/offline/control_test.go
+kindle/offline/control_peer_darwin.go
+kindle/offline/control_peer_linux.go
 kindle/offline/daily.go
 kindle/offline/dataless_darwin.go
 kindle/offline/dataless_other.go
@@ -149,6 +156,8 @@ kindle/offline/sync_away_test.go
 kindle/offline/sync_delay_test.go
 kindle/offline/sync_find.go
 kindle/offline/clocks_test.go
+kindle/offline/connect_key_other_test.go
+kindle/offline/headless.go
 kindle/offline/sync_words_test.go
 kindle/offline/themes_test.go
 kindle/offline/sync_first_test.go
@@ -168,6 +177,10 @@ kindle/offline/zone.go
 kindle/offline/zone_test.go
 kindle/offline/usb_test.go
 kindle/offline/newday_test.go
+kindle/offline/system_unix.go
+kindle/offline/system_unix_test.go
+kindle/offline/system_windows.go
+kindle/offline/system_windows_test.go
 kindle/offline/turned_test.go
 kindle/offline/validate.go
 kindle/offline/watch.go
@@ -191,6 +204,8 @@ kindle/offline/web/pull.js
 kindle/offline/web/recovery.css
 kindle/offline/web/solar.html
 kindle/offline/web/solar.js
+kindle/pixel/archive.go
+kindle/pixel/archive_test.go
 kindle/pixel/build.py
 kindle/pixel/calendar.go
 kindle/pixel/client.go
@@ -208,6 +223,8 @@ kindle/pixel/events.go
 kindle/pixel/failure_words_test.go
 kindle/pixel/folder.go
 kindle/pixel/folder_test.go
+kindle/pixel/headless_linux_test.go
+kindle/pixel/headless_test.go
 kindle/pixel/kindle.go
 kindle/pixel/kindle_test.go
 kindle/pixel/library.go
@@ -225,6 +242,11 @@ kindle/pixel/pair_code_test.go
 kindle/pixel/pair_reader.txt
 kindle/pixel/picture.go
 kindle/pixel/picture_limit_test.go
+kindle/pixel/platform.go
+kindle/pixel/platform_unix.go
+kindle/pixel/platform_unix_test.go
+kindle/pixel/platform_windows.go
+kindle/pixel/platform_windows_test.go
 kindle/pixel/power.go
 kindle/pixel/power_test.go
 kindle/pixel/quotes.go
@@ -287,6 +309,7 @@ skills/pixel-desk/SKILL.md
 smoke_companion.py
 sync.js
 test_agenda.py
+test_archive.py
 test_calendar_page.py
 test_dates.js
 test_everyday.py
@@ -299,6 +322,7 @@ test_desk_recovery.py
 test_desktop.py
 test_display.py
 test_faces.py
+test_headless.py
 test_home.py
 test_ink.py
 test_kindle_cli.py

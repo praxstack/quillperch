@@ -100,7 +100,8 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `quote list`, `set`, `pick <id>`, `add <text>`, `remove <id>` | 200 of your own, 160 characters each |
 | `wallpaper list`, `set <id\|none>`, `add <file>`, `remove <id>` | 24 of your own |
 | `event list`, `add <date> <HH:MM> <title>`, `remove <id>` | Saved on the desk, separate from shared calendars |
-| `note show [date]`, `note set <text>` | `--append` keeps the existing text. `-` reads stdin. 1500 characters |
+| `note show [date]`, `note set <text>` | `--append` keeps the existing text. `-` reads stdin. 1500 characters. A day that left the desk is read from the archive |
+| `archive list`, `archive show <year>` | Years that left the desk to keep it small, and the notes and focus minutes of one |
 | `notes link <folder> [--daily <format>] [--inbox <file>] [--into-daily]` | Link a Markdown folder. The default inbox is `Inbox.md` |
 | `notes status`, `notes unlink` | Check the folder now or stop using it |
 | `notes dismiss` | Hide current notices about other copies. The files stay in the folder |

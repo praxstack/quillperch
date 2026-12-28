@@ -95,6 +95,9 @@ func newConnectors(a *app) *registry {
 	r.home, _ = os.UserHomeDir()
 	local := "Only your paired Kindle receives the selected desk content."
 	add := func(id, name, about, read, write, share string) *connector {
+		if a != nil && a.headless && slices.Contains([]string{"calendars", "kitestring", "reminders"}, id) || id == "notes" && !notesHere {
+			return nil // only the Mac app can ask for the first three
+		}
 		c := &connector{registry: r, view: connectorView{ID: id, Name: name, About: about, Read: read, Write: write, Share: share, Status: "off"}}
 		if a != nil && id != "calendars" {
 			c.file = filepath.Join(a.dir, "connector-"+id+".json")
@@ -114,7 +117,7 @@ func newConnectors(a *app) *registry {
 		return c
 	}
 	add("calendars", "Calendars on this Mac", "Choose iCloud, Google, Outlook or Exchange calendars.", "Calendar names and selected event titles and times", "Nothing", local)
-	links := add("ics", "Calendar link", "Follow a calendar by its private link.", "Event titles and times", "Nothing", "Your Mac requests the link from its provider and shares events only with your paired Kindle.")
+	links := add("ics", "Calendar link", "Follow a calendar by its private link.", "Event titles and times", "Nothing", here("This Mac requests the link from its provider and shares events only with your paired Kindle."))
 	r.feeds = slices.Clone(links.cfg.Links)
 	add("notes", "Obsidian or Markdown", "Keep notes and priorities in a folder.", "Daily note, inbox and pinned notes", "Desk section and inbox", "Your paired Kindle receives desk content and your folder may also sync through its own service.")
 	add("kitestring", "KiteString", "Follow a timer from the Mac app.", "Focus and break times", "Nothing", local)

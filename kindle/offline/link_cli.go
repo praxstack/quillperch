@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 
 	"kindle-desk/panel/internal/store"
@@ -130,7 +129,7 @@ func linkTool(args []string) error {
 			return errPeer
 		}
 		name, err := senderNetwork(*home, *previous, *iface, localScope)
-		if err == syscall.EWOULDBLOCK && !editing {
+		if err == errBusy && !editing {
 			fmt.Println("!paused-required")
 			return nil
 		}
@@ -243,15 +242,12 @@ func networkLease(home string, editing bool) (*os.File, error) {
 	if err != nil {
 		return nil, errPeer
 	}
-	mode := syscall.LOCK_SH
-	if editing {
-		mode = syscall.LOCK_EX
-	}
-	if err = syscall.Flock(int(dir.Fd()), mode|syscall.LOCK_NB); err != nil {
+	lease, err := leaseFolder(dir, editing)
+	if err != nil {
 		dir.Close()
 		return nil, err
 	}
-	return dir, nil
+	return lease, nil
 }
 
 var adapterName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9._-]{0,14}$`)
@@ -297,7 +293,7 @@ func senderNetwork(home, previous, next string, lookup func(string) scope) (stri
 	if check, e := savedNetwork(path); e != nil || check != previous || !p.active() {
 		return "", errPeer
 	}
-	if os.Rename(tmp, path) != nil || dir.Sync() != nil {
+	if os.Rename(tmp, path) != nil || syncFolder(dir) != nil {
 		return "", errPeer
 	}
 	saved, e := savedNetwork(path)

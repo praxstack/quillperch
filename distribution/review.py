@@ -44,6 +44,8 @@ BROWSER = [
     "calendar_page",
     "notes",
     "connectors",
+    "archive",
+    "headless",
 ]
 
 

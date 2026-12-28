@@ -883,6 +883,42 @@ function plan() {
         node("p", "past", state.journal[k]);
       }
     });
+  if (state.archived && window.readerDesk) oldYears();
+}
+// Years that left the desk are read one at a time.
+function oldYears() {
+  var list = node("div", "past");
+  list.id = "oldYears";
+  window.readerDesk.archive("", function (code, answer) {
+    if (el("oldYears") !== list) return;
+    if (code !== 200) return void node("p", "oldYears", "Older years could not be listed. Open this page again to retry.");
+    answer.years.forEach(function (year) {
+      var button = node("button", "oldYears", "Show " + year);
+      button.type = "button";
+      button.onclick = function () {
+        button.disabled = true;
+        window.readerDesk.archive(year, function (code, days) {
+          if (el("oldYears") !== list) return;
+          button.disabled = false;
+          if (code !== 200) return void (button.textContent = year + " could not be read. Tap to retry");
+          var shown = document.createElement("div"), minutes = 0;
+          function add(tag, words) {
+            var part = document.createElement(tag);
+            part.textContent = words;
+            shown.appendChild(part);
+          }
+          Object.keys(days.history).forEach(function (k) { minutes += days.history[k]; });
+          add("h2", year + (minutes ? " · " + Math.floor(minutes / 60) + "h " + minutes % 60 + "m of focus" : ""));
+          Object.keys(days.journal).sort().reverse().forEach(function (k) {
+            if (!days.journal[k]) return;
+            add("h2", k);
+            add("p", days.journal[k]);
+          });
+          list.replaceChild(shown, button);
+        });
+      };
+    });
+  });
 }
 el("journal").onsubmit = function (e) {
   e.preventDefault();

@@ -152,7 +152,7 @@ type codeView struct {
 
 type pairRefusal string
 
-func (r pairRefusal) Error() string { return pairReasons[string(r)] }
+func (r pairRefusal) Error() string { return here(pairReasons[string(r)]) }
 
 // start shows a code. To replace a pairing, it first makes sure that a code can
 // be shown, so nobody loses a pairing for nothing.
@@ -447,7 +447,7 @@ func (p *macPairing) proven() bool {
 }
 
 func (p *macPairing) view(s *codeSession) pairView {
-	v := pairView{ID: s.id, State: s.state, Reason: s.reason, Message: pairReasons[s.reason]}
+	v := pairView{ID: s.id, State: s.state, Reason: s.reason, Message: here(pairReasons[s.reason])}
 	switch s.state {
 	case "waiting":
 		v.Message = "On your Kindle, tap the sync button, then Pair a Mac. Type this code."
@@ -558,7 +558,7 @@ func (a *app) servePairing(w http.ResponseWriter, r *http.Request) {
 		view.State = "ended"
 	case "unpair":
 		err = a.pairing.unpair()
-		view.State, view.Message = "unpaired", "This Mac is unpaired. If your Kindle still shows a Mac, unpair it there too."
+		view.State, view.Message = "unpaired", here("This Mac is unpaired. If your Kindle still shows a Mac, unpair it there too.")
 	default:
 		controlFail(w, 422, "Check the request.")
 		return

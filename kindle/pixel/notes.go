@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"strconv"
 	"strings"
@@ -23,10 +24,18 @@ func cmdNoteShow(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	}
 	day, _ := dayOf(strings.Join(pos, ""), d.at(x.now()))
 	line := d.Journal[day]
+	if line == "" && day <= d.Archived {
+		old, err := x.archivedYear(day[:4])
+		if err != nil && !errors.Is(err, errNoYear) {
+			return nil, err
+		}
+		line = old.Journal[day]
+	}
+	data := map[string]any{"date": day, "note": line}
 	if line == "" {
 		line = "No note for " + day + "."
 	}
-	return saved(d.Revision, line, map[string]any{"date": day, "note": d.Journal[day]}), nil
+	return saved(d.Revision, line, data), nil
 }
 
 func cmdNoteSet(x *tool, pos []string, opt map[string]string) (*answer, error) {

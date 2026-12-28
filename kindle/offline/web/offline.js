@@ -5,6 +5,8 @@
   var grant = location.hash.slice(1);
   history.replaceState(null, "", "/");
   var frame = document.getElementById("frame");
+  // The desk helper on a computer without the Mac app serves this page.
+  var helper = document.body.hasAttribute("data-helper");
   var banner = document.createElement("div");
   banner.setAttribute("role", "status");
   banner.style.cssText = "position:fixed;z-index:10;bottom:0;left:0;right:0;border-top:2px solid;background:white;color:black;padding:10px;font-size:18px";
@@ -397,7 +399,9 @@
           document.body.textContent = "";
           document.body.appendChild(notice);
         } else {
-          document.body.textContent = "Desk closed. Return to the reader menu.";
+          document.body.textContent = helper ?
+            "Desk closed. It still syncs with your Kindle. Open it again with: pixel open" :
+            "Desk closed. Return to the reader menu.";
         }
       } else {
         closing = false;
@@ -640,7 +644,8 @@
       return;
     }
     if (code !== 200 || !view || !view.state || !view.token || !view.display || !view.revision || !view.prefix || !view.sequence) {
-      say("Desk locked. Reopen from the original launcher. Your files are unchanged.");
+      say(helper ? "This page was closed or opened somewhere else. Open it again with: pixel open" :
+        "Desk locked. Reopen from the original launcher. Your files are unchanged.");
       return;
     }
     version = view.revision;
@@ -664,6 +669,8 @@
       delivery: !!view.delivery,
       // Store one picture. The desk itself only records its ID and name.
       addPicture: function (bytes, done) { send("asset", token, bytes, done); },
+      // The years that left the desk: a list, or the days of one.
+      archive: function (year, done) { send("archive", token, year, done); },
       readyForBackup: function () {
         return !!window.state && !unsaved() && !closing && !closed && !exitRequested;
       },
@@ -755,7 +762,7 @@
       // It only shows while something is not saved. The banner says what to do.
       document.getElementById("connect").onclick = function () {};
       var display = document.getElementById("display");
-      display.textContent = "Exit desk";
+      display.textContent = helper ? "Close desk" : "Exit desk";
       display.onclick = exit;
       frame.hidden = window.readerDesk.hasPrompt();
       say("");

@@ -31,7 +31,7 @@ printf 'active\nHome\n1\n48\n1\n{}\n'
 		code      int
 	}{
 		{"ssh: connect to host 10.1.2.3 port 22: Connection refused", "SSH over Wi-Fi", exitDown},
-		{"root@10.1.2.3: Permission denied (publickey).", "does not accept this Mac's SSH key", exitRefused},
+		{"root@10.1.2.3: Permission denied (publickey).", here("does not accept this Mac's SSH key"), exitRefused},
 		{"ssh: connect to host 10.1.2.3 port 22: Operation timed out", "asleep", exitDown},
 	} {
 		t.Setenv("SAY", tc.say)

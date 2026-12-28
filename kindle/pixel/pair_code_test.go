@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -127,7 +126,7 @@ func TestPairReplaceTellsTheTruth(t *testing.T) {
 			}
 		}
 		go io.Copy(io.Discard, lines)
-		syscall.Kill(os.Getpid(), syscall.SIGINT)
+		interrupt(t)
 		select {
 		case code := <-ended:
 			if code != exitRefused {

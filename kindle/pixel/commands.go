@@ -102,6 +102,8 @@ func init() {
 		"notes pin":    {"<path>", "Read a note on the desk", nil, notesCommand("pin")},
 		"notes unpin":  {"<path>", "Take a note off the desk", nil, notesCommand("unpin")},
 		"note show":    {"[date]", "The note for a day", nil, cmdNoteShow},
+		"archive list": {"", "Years that left the desk to keep it small", nil, cmdArchiveList},
+		"archive show": {"<year>", "The notes and focus minutes of an archived year", nil, cmdArchiveShow},
 		"note set":     {"<text|-> [--date <date>] [--append]", "Replace a day's note. - reads stdin, --append keeps what is there", map[string]bool{"date": true, "append": false}, cmdNoteSet},
 		"plan show":    {"", "Tomorrow's priorities", nil, cmdPlanShow},
 		"plan set":     {"<text> [<text> ...]", "Replace tomorrow's priorities, up to four", nil, cmdPlanSet},

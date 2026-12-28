@@ -28,6 +28,20 @@ Seven iterations on an Apple M4 with Go 1.27.5. Each day has a 400 character ASC
 
 At 1,500 characters per day the same ten years take 5,598,879 bytes, over the 4 MiB limit for edits and transfer preparation. The standalone field validator accepts that example. Storage and the 500 ms typing target still need to be measured on the Kindle.
 
+## Old years
+
+Notes and focus minutes are never deleted, so a desk grows until it reaches the 4 MiB limit and refuses every edit. Once it passes 3 MiB, the helper moves whole years out, oldest first, until it is under 2 MiB. This year and the one before always stay. A desk with short notes may never get there.
+
+- Each year is one file, `archive/<year>.json` beside the desk, with a checksum. It is written, synced and read back before the desk lets go of those days. If anything fails, the desk stays as it was. A power cut in between leaves the days in both places, and the next pass joins them.
+- The shared field `archived` is the last day that moved. Both devices keep days up to it out of the desk, and each puts what it still had in its own archive. Where two notes for a day differ, both texts are kept.
+- A paired desk waits until the other device has said, in this session, that it understands the field. A trimmed desk is never sent to an older version. Sync then says that an update is needed. An older version of this program cannot open a trimmed desk either.
+- A damaged year is renamed to `damaged-<year>-<time>.json` when new days arrive for it, and never written over. Until then, a desk backup fails and names no partial result.
+- Replacing an archived day with `pixel note set` adds the new text to the old one when the devices next join it.
+
+**Reading.** The evening page has a button for each old year under the past notes. `pixel archive list`, `pixel archive show 2024` and `pixel note show 2024-03-05` read them too.
+
+**Backups.** A desk backup file holds the archive as well (format 3), and restoring brings it back. Three copies hold the desk alone: the backups that a second Mac receives, the copy made before two devices first meet, and the desk that a newly paired device receives. A device that is paired later therefore does not have the older years. Export a desk backup to keep everything in one file.
+
 ## File transfers
 
 The [native interface](../../mac/Recovery.swift) invokes a separate helper process for each file operation. There is no HTTP file endpoint. Export reads an acknowledged generation. Import validates the source structure and bounded fields, then previews counts without returning journal contents. The preview digest is compared again immediately before creating a new directory. Restoration reopens and compares the stored payload. Originals are never edited. The portable format includes a checksum of the record and capture time. This is an integrity check for accidental corruption, with no encryption or proof of authorship.

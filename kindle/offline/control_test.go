@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -13,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -21,9 +19,6 @@ import (
 
 // Socket paths are short, so t.TempDir() with its long names does not fit.
 func controlFolder(t *testing.T) string {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the control socket is for the Mac")
-	}
 	dir, err := os.MkdirTemp("", "px")
 	if err != nil {
 		t.Fatal(err)
@@ -33,9 +28,7 @@ func controlFolder(t *testing.T) string {
 }
 
 func dialControl(path string) *http.Client {
-	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
-	}}}
+	return &http.Client{Timeout: 30 * time.Second, Transport: controlTransport(path)}
 }
 
 func ask(t *testing.T, c *http.Client, method, path string, body []byte) (int, string) {
@@ -144,7 +137,7 @@ func TestControlRefusesOtherUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	guard := &userListener{UnixListener: ln, uid: uint32(os.Getuid()) + 1, slots: make(chan struct{}, 1), closed: make(chan struct{})}
+	guard := &userListener{Listener: ln, uid: uint32(os.Getuid()) + 1, slots: make(chan struct{}, 1), closed: make(chan struct{})}
 	server := &http.Server{Handler: http.NotFoundHandler()}
 	go server.Serve(guard)
 	defer server.Close()

@@ -201,6 +201,7 @@ func (a *app) endSync() {
 	a.linkMu.Unlock()
 	a.timerHeld.Store(false)
 	a.capturesFull.Store(false)
+	a.peerArchives.Store(false)
 	a.announce()
 }
 
@@ -625,6 +626,7 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 	q.awakeOK = r.Header.Get(awakeHeader) == "1"
 	q.reads = r.Header.Get(timerHeader) == timerAny
 	q.knows = r.Header.Get(featuresHeader)
+	h.a.meets(q.knows)
 	skew := arrived - q.Now
 	if skew > maxSkew.Milliseconds() || skew < -maxSkew.Milliseconds() {
 		h.clocks(true)
@@ -1070,6 +1072,9 @@ func (c *twin) round(ctx context.Context) error {
 			return err
 		}
 	}
+	if !readable(r.State, c.knows) {
+		return errRefused
+	}
 	reads, knows, awakeOK := c.reads, c.knows, c.awakeOK
 	hide, whole := withhold(reads, own.State, agreed), own.ID
 	hide.hideAwake = !awakeOK
@@ -1343,6 +1348,7 @@ func (c *twin) fetch(ctx context.Context, method, path string, body []byte, limi
 	c.awakeOK = resp.Header.Get(awakeHeader) == "1"
 	c.asked, c.reads = true, resp.Header.Get(timerHeader) == timerAny
 	c.knows = resp.Header.Get(featuresHeader)
+	c.a.meets(c.knows)
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, 0, errPeer

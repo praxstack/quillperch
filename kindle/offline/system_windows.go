@@ -1,0 +1,128 @@
+package main
+
+import (
+	"errors"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	_ "time/tzdata" // Windows has no zone files, and calendar links name zones
+	"unsafe"
+)
+
+// The other half of system_unix.go. Windows has no owner or mode on a file that
+// Go can read. Everything the helper keeps is in the user's own AppData folder,
+// which Windows closes to other accounts. That rule stands in for the checks
+// that the other systems make here.
+const (
+	noFollow   = 0
+	noWait     = 0
+	folderOnly = 0
+
+	maxSocketPath = 107
+)
+
+var errBusy = errors.New("another process holds the lock")
+var errNoSwap error = syscall.ENOTSUP
+
+// Windows has no way to sync a folder. NTFS keeps a journal of names instead.
+var syncFolder = func(*os.File) error { return nil }
+
+func ownedBy(os.FileInfo, uint32) bool { return true }
+func ownedByUser(os.FileInfo) bool     { return true }
+func onlyMine(info os.FileInfo) bool   { return info.IsDir() || info.Mode().IsRegular() }
+func closedToOthers(os.FileInfo) bool  { return true }
+
+// bindControl listens on this computer only. Windows cannot say which user is
+// connected, so the file in the socket's place holds the address and a secret.
+// Only this user can read it, and every request has to bring the secret.
+func bindControl(path string) (net.Listener, error) {
+	if old, err := os.Lstat(path); err == nil && !old.Mode().IsRegular() {
+		return nil, errControl
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, errControl
+	}
+	if replaceFile(path, []byte(ln.Addr().String()+" "+secret())) != nil {
+		ln.Close()
+		return nil, errControl
+	}
+	return ln, nil
+}
+
+func controlKey(path string, routes http.Handler) http.Handler {
+	raw, err := os.ReadFile(path)
+	_, key, ok := strings.Cut(string(raw), " ")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err != nil || !ok || len(key) < 32 || !sameSecret(r.Header.Get("X-Pixel-Control"), key) {
+			w.WriteHeader(403)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	})
+}
+
+// The secret in bindControl stands in for this check.
+func peerUser(net.Conn) (uint32, bool) { return uint32(os.Getuid()), true }
+
+var kernel = syscall.NewLazyDLL("kernel32.dll")
+var lockFileEx = kernel.NewProc("LockFileEx")
+var diskFree = kernel.NewProc("GetDiskFreeSpaceExW")
+
+// lockFile does not wait. A taken lock gives errBusy.
+func lockFile(f *os.File, exclusive bool) error {
+	flags := uintptr(1) // fail immediately
+	if exclusive {
+		flags |= 2
+	}
+	if ok, _, err := lockFileEx.Call(f.Fd(), flags, 0, 1, 0, uintptr(unsafe.Pointer(new(syscall.Overlapped)))); ok == 0 {
+		if err == syscall.Errno(33) || err == syscall.Errno(997) { // held by someone else
+			return errBusy
+		}
+		return err
+	}
+	return nil
+}
+
+// leaseFolder locks a file inside the folder, because Windows locks files only.
+// Closing the result ends the lock.
+func leaseFolder(dir *os.File, exclusive bool) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(dir.Name(), ".lease"), os.O_RDWR|os.O_CREATE, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = lockFile(f, exclusive); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, dir.Close()
+}
+
+func volumeType(string) int64 { return 0 }
+
+func freeBytes(dir string) (uint64, bool) {
+	name, err := syscall.UTF16PtrFromString(dir)
+	if err != nil {
+		return 0, false
+	}
+	var free uint64
+	ok, _, _ := diskFree.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&free)), 0, 0)
+	return free, ok != 0
+}
+
+// Linked note folders need a file's identity and an exclusive rename, which
+// this helper does not have on Windows yet. notesHere turns them off.
+func canWrite(string) bool                         { return false }
+func fileNumber(os.FileInfo) (volume, file uint64) { return 0, 0 }
+
+func notHere(err error) bool { return errors.Is(err, os.ErrNotExist) }
+
+// Only a Kindle uses these.
+func ownGroup(*exec.Cmd)                           {}
+func closeOnExec(int)                              {}
+func ignoreBrokenPipe()                            {}
+func axisLimit(*os.File, uintptr) ([6]int32, bool) { return [6]int32{}, false }

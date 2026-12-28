@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -77,7 +76,7 @@ func convertFile(path string) ([]byte, error) {
 
 func readPicture(path string) ([]byte, error) {
 	// O_NONBLOCK keeps a named pipe from hanging the tool.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|noWait, 0)
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) {
 			return nil, usage("macOS does not let this tool read that picture.")
@@ -106,6 +105,9 @@ func isHEIC(data []byte) bool {
 // Go has no HEIC decoder, so the one that ships with macOS makes a JPEG. It
 // works on a private copy of the bytes already checked.
 func fromHEIC(data []byte) ([]byte, error) {
+	if !mac {
+		return nil, usage("Only a Mac can convert HEIC pictures. Save it as a JPEG first.")
+	}
 	dir, err := os.MkdirTemp("", "pixel-")
 	if err != nil {
 		return nil, internal("Could not make a temporary folder.")

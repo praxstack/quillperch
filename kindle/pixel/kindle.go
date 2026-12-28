@@ -138,7 +138,7 @@ func (x *tool) savedConnection() (kindle, error) {
 	var k kindle
 	file := x.connectionFile()
 	info, err := os.Lstat(file)
-	if err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0600 && info.Size() <= 16384 {
+	if err == nil && info.Mode().IsRegular() && private(info) && info.Size() <= 16384 {
 		if data, err := os.ReadFile(file); err == nil && json.Unmarshal(data, &k) == nil && k.check() == nil {
 			return k, nil
 		}

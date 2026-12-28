@@ -28,7 +28,7 @@ func checkDesk(raw []byte, legacy bool) bool {
 		case "tasks", "day", "done", "duration", "left", "count", "history", "journal", "events", "reviews", "extra", "theme", "pet",
 			"tomorrow", "end", "rest", "localSelected", "pixelDefaultApplied", "fixed", "face", "format", "rotation", "quote", "quoteStep", "drafts", "sun", "solar", "clockHold", "lastTrustedMs",
 			"awake", "view", "wallpaper", "wallpapers", "quotePick", "myQuotes", "follow", "followed",
-			"step0", "step1", "step2", "step3", "nowIndex", "keepGoing", "captures", "restartDay", "pins", "cardSources", "slot", "dial", "digits", "hide":
+			"step0", "step1", "step2", "step3", "nowIndex", "keepGoing", "captures", "restartDay", "pins", "cardSources", "slot", "dial", "digits", "hide", archiveFeature:
 		default:
 			return false
 		}
@@ -131,6 +131,9 @@ func checkDesk(raw []byte, legacy bool) bool {
 		if !deskDecode(r, &n) || n < 0 || n > 9999 {
 			return false
 		}
+	}
+	if raw := m[archiveFeature]; raw != nil && !validArchived(raw) {
+		return false
 	}
 	if raw := m["captures"]; raw != nil && !listed(raw, maxCaptures, validCapture) {
 		return false

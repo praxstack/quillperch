@@ -115,5 +115,12 @@ func salvage(dir, file string, at time.Time) error {
 	if !ok {
 		return store.ErrInvalid
 	}
-	return exportRecord(dir, snap.Payload, file, at)
+	// Save what can be read. The damaged originals stay where they are.
+	old := oldYears{}
+	for _, year := range archivedYears(dir) {
+		if days, err := loadYear(dir, year); err == nil {
+			old[year] = days
+		}
+	}
+	return exportRecord(dir, snap.Payload, old, file, at)
 }

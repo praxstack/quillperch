@@ -62,8 +62,6 @@ func saveAddresses(home string, list []string) error {
 	return replaceFile(filepath.Join(home, "addresses"), []byte(strings.Join(clean, "\n")+"\n"))
 }
 
-var syncFolder = (*os.File).Sync
-
 // replaceFile swaps in a complete, synced file or leaves the old one.
 func replaceFile(path string, data []byte) error {
 	dir := filepath.Dir(path)

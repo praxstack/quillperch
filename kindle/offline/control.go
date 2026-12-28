@@ -9,22 +9,19 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
-	"unsafe"
 
 	"kindle-desk/panel/internal/store"
 )
 
-// The local control socket. Only the Mac app asks for it, with -control. The
+// The local control socket. Only the Mac app, with -control, and the helper on
+// other computers ask for it. The
 // folder and socket modes keep other accounts out and every connection is
 // checked against this user as well. There is no token to leak.
-const maxSocketPath = 103 // sun_path holds 104 bytes with its terminator
 const maxControlConns = 32
 const maxControlWaits = 16
 const maxOps = 1 << 20
@@ -46,8 +43,8 @@ func (a *app) serveControl(path string) (func(), error) {
 		held.Close()
 		return nil, errControl
 	}
-	guarded := &userListener{UnixListener: ln, uid: uint32(os.Getuid()), slots: make(chan struct{}, maxControlConns), closed: make(chan struct{})}
-	server := &http.Server{Handler: a.controlRoutes(), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 8192}
+	guarded := &userListener{Listener: ln, uid: uint32(os.Getuid()), slots: make(chan struct{}, maxControlConns), closed: make(chan struct{})}
+	server := &http.Server{Handler: controlKey(path, a.controlRoutes()), ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 8192}
 	// One request per connection. Idle clients would otherwise hold every slot.
 	server.SetKeepAlivesEnabled(false)
 	go server.Serve(guarded)
@@ -68,21 +65,21 @@ func (a *app) serveControl(path string) (func(), error) {
 // folder itself stays unlocked, because creating or restoring a desk locks it.
 // The lock is what says a desk is alive: the system drops it when a process
 // dies, while a busy socket can refuse connections just like a dead one.
-func listenControl(path string) (_ *net.UnixListener, _ *os.File, err error) {
-	if runtime.GOOS != "darwin" || !filepath.IsAbs(path) || filepath.Clean(path) != path || len(path) > maxSocketPath {
+func listenControl(path string) (_ net.Listener, _ *os.File, err error) {
+	if readerTarget() || !filepath.IsAbs(path) || filepath.Clean(path) != path || len(path) > maxSocketPath {
 		return nil, nil, errControl
 	}
 	// O_NOFOLLOW refuses a linked folder.
-	folder, err := os.OpenFile(filepath.Dir(path), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	folder, err := os.OpenFile(filepath.Dir(path), os.O_RDONLY|noFollow|folderOnly, 0)
 	if err != nil {
 		return nil, nil, errControl
 	}
 	defer folder.Close()
 	info, err := folder.Stat()
-	if err != nil || info.Mode().Perm()&0077 != 0 || !ownedByUser(info) {
+	if err != nil || !closedToOthers(info) || !ownedByUser(info) {
 		return nil, nil, errControl
 	}
-	lock, err := os.OpenFile(filepath.Join(filepath.Dir(path), "control.lock"), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
+	lock, err := os.OpenFile(filepath.Join(filepath.Dir(path), "control.lock"), os.O_RDWR|os.O_CREATE|noFollow|noWait, 0600)
 	if err != nil {
 		return nil, nil, errControl
 	}
@@ -96,45 +93,24 @@ func listenControl(path string) (_ *net.UnixListener, _ *os.File, err error) {
 	}
 	locked := false
 	for i := 0; i < 40 && !locked; i++ { // a closing desk needs a moment
-		if locked = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil; !locked {
+		if locked = lockFile(lock, true) == nil; !locked {
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
 	if !locked {
 		return nil, nil, errControlLive
 	}
-	if old, err := os.Lstat(path); err == nil {
-		if old.Mode().Type() != os.ModeSocket || !ownedByUser(old) {
-			return nil, nil, errControl
-		}
-		if os.Remove(path) != nil {
-			return nil, nil, errControl
-		}
-	} else if !os.IsNotExist(err) {
-		return nil, nil, errControl
-	}
-	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	ln, err := bindControl(path)
 	if err != nil {
-		return nil, nil, errControl
-	}
-	ln.SetUnlinkOnClose(false)
-	if os.Chmod(path, 0600) != nil {
-		ln.Close()
-		os.Remove(path)
 		return nil, nil, errControl
 	}
 	return ln, lock, nil
 }
 
-func ownedByUser(info os.FileInfo) bool {
-	s, ok := info.Sys().(*syscall.Stat_t)
-	return ok && s.Uid == uint32(os.Getuid())
-}
-
 // userListener drops connections from other users and bounds how many can be
 // open, so a stuck client cannot use up the desk's file handles.
 type userListener struct {
-	*net.UnixListener
+	net.Listener
 	uid    uint32
 	slots  chan struct{}
 	closed chan struct{}
@@ -142,19 +118,19 @@ type userListener struct {
 }
 
 type slotConn struct {
-	*net.UnixConn
+	net.Conn
 	once    sync.Once
 	release func()
 }
 
 func (c *slotConn) Close() error {
 	c.once.Do(c.release)
-	return c.UnixConn.Close()
+	return c.Conn.Close()
 }
 
 func (l *userListener) Close() error {
 	l.once.Do(func() { close(l.closed) })
-	return l.UnixListener.Close()
+	return l.Listener.Close()
 }
 
 func (l *userListener) Accept() (net.Conn, error) {
@@ -164,7 +140,7 @@ func (l *userListener) Accept() (net.Conn, error) {
 		return nil, net.ErrClosed
 	}
 	for {
-		conn, err := l.AcceptUnix()
+		conn, err := l.Listener.Accept()
 		if err != nil {
 			<-l.slots
 			return nil, err
@@ -173,36 +149,22 @@ func (l *userListener) Accept() (net.Conn, error) {
 			conn.Close()
 			continue
 		}
-		return &slotConn{UnixConn: conn, release: func() { <-l.slots }}, nil
+		return &slotConn{Conn: conn, release: func() { <-l.slots }}, nil
 	}
-}
-
-// peerUser asks the kernel who is connected: getsockopt(SOL_LOCAL,
-// LOCAL_PEERCRED) into struct xucred. The standard library has no wrapper.
-func peerUser(conn *net.UnixConn) (uint32, bool) {
-	var cred struct {
-		Version, UID uint32
-		Count        int16
-		Groups       [16]uint32
-	}
-	raw, err := conn.SyscallConn()
-	if err != nil || runtime.GOOS != "darwin" {
-		return 0, false
-	}
-	size := uint32(unsafe.Sizeof(cred))
-	var failed syscall.Errno
-	err = raw.Control(func(fd uintptr) {
-		_, _, failed = syscall.Syscall6(syscall.SYS_GETSOCKOPT, fd, 0, 1, uintptr(unsafe.Pointer(&cred)), uintptr(unsafe.Pointer(&size)), 0)
-	})
-	return cred.UID, err == nil && failed == 0 && cred.Version == 0 && size >= 8
 }
 
 func (a *app) controlRoutes() http.Handler {
 	waits := make(chan struct{}, maxControlWaits)
 	mux := http.NewServeMux()
-	a.nativeRoutes(mux)
+	if a.headless {
+		a.headlessRoutes(mux)
+	} else {
+		a.nativeRoutes(mux)
+	}
 	mux.HandleFunc("POST /connect", a.serveConnect)
-	mux.HandleFunc("POST /notes", a.serveNotes)
+	if notesHere {
+		mux.HandleFunc("POST /notes", a.serveNotes)
+	}
 	mux.HandleFunc("POST /pair", a.servePairing)
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
 		now, err := a.current()
@@ -296,6 +258,8 @@ func (a *app) controlRoutes() http.Handler {
 		_ = c.SetWriteDeadline(time.Now().Add(35 * time.Second))
 		controlReply(w, map[string]string{"revision": decimal(a.waitChange(r, after, 25*time.Second))})
 	})
+	mux.HandleFunc("GET /archive/{year}", func(w http.ResponseWriter, r *http.Request) { a.serveArchive(w, r.PathValue("year")) })
+	mux.HandleFunc("GET /archive", func(w http.ResponseWriter, r *http.Request) { a.serveArchive(w, "") })
 	mux.HandleFunc("GET /agenda", func(w http.ResponseWriter, r *http.Request) {
 		data, err := loadAgenda(a.dir)
 		if err != nil {

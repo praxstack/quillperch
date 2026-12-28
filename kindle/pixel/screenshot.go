@@ -17,7 +17,7 @@ func privateDir(path string) error {
 	if err := os.MkdirAll(path, 0700); err != nil {
 		return err
 	}
-	if s, err := os.Lstat(path); err != nil || !s.IsDir() || s.Mode().Perm() != 0700 {
+	if s, err := os.Lstat(path); err != nil || !s.IsDir() || !private(s) {
 		return os.ErrPermission
 	}
 	return nil
@@ -98,7 +98,7 @@ func screenshot(reader bool) func(*tool, []string, map[string]string) (*answer, 
 			return nil, fail
 		}
 		if _, ok := opt["open"]; ok {
-			if openMac(path) != nil {
+			if show(path) != nil {
 				return nil, internal("The picture was saved but macOS could not open " + path + ".")
 			}
 		}

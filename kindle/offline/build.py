@@ -11,18 +11,20 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64")
 
 
-def build(output, arm, desktop=False):
+def build(output, arm, desktop=False, target=None):
     with tempfile.TemporaryDirectory() as temp:
         module = Path(temp)
         web = module / "offline/web"
         web.mkdir(parents=True)
         (module / "go.mod").write_text("module kindle-desk/panel\n\ngo 1.23\n")
         (module / "internal/store").mkdir(parents=True)
-        shutil.copyfile(
-            HERE.parent / "internal/store/store.go", module / "internal/store/store.go"
-        )
+        for name in ("store.go", "lock_unix.go", "lock_windows.go"):
+            shutil.copyfile(
+                HERE.parent / "internal/store" / name, module / "internal/store" / name
+            )
         for name in (
             "main.go",
             "usb.go",
@@ -68,6 +70,7 @@ def build(output, arm, desktop=False):
             "recovery.go",
             "looks.go",
             "apply.go",
+            "archive.go",
             "assets.go",
             "merge.go",
             "sync.go",
@@ -76,6 +79,11 @@ def build(output, arm, desktop=False):
             "sync_find.go",
             "sync_kept.go",
             "control.go",
+            "control_peer_darwin.go",
+            "control_peer_linux.go",
+            "headless.go",
+            "system_unix.go",
+            "system_windows.go",
             "connect.go",
             "connect_key_darwin.go",
             "connect_key_other.go",
@@ -188,6 +196,9 @@ def build(output, arm, desktop=False):
             env.update(CGO_ENABLED="1")
         if arm:
             env.update(GOOS="linux", GOARCH="arm", GOARM="7,softfloat")
+        elif target:
+            goos, goarch = target.split("/")
+            env.update(GOOS=goos, GOARCH=goarch, CGO_ENABLED="0")
         subprocess.run(
             ["go", "build", "-trimpath", "-ldflags=-s -w", "-o", "pilot", "./offline"],
             cwd=module,
@@ -204,5 +215,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--arm", action="store_true")
     parser.add_argument("--desktop", action="store_true")
+    parser.add_argument("--target", choices=TARGETS, help="build for another computer")
     args = parser.parse_args()
-    build(args.output, args.arm, args.desktop)
+    if args.target and (args.arm or args.desktop):
+        parser.error("--target builds the plain helper")
+    build(args.output, args.arm, args.desktop, args.target)

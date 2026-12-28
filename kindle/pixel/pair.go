@@ -8,8 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -75,6 +75,7 @@ func (x *tool) pair(k kindle, action string) (*answer, error) {
 		}
 	}
 	// Attempt both restarts independently, even after a failed enrollment.
+	x.quiet = true // starting the desk is enough
 	_, macErr := cmdOpen(x, nil, nil)
 	_, readerErr := k.run(openReader)
 	for _, restart := range []error{macErr, readerErr} {
@@ -101,25 +102,31 @@ func hasPython() bool {
 	if err != nil {
 		return false
 	}
-	return path != "/usr/bin/python3" || exec.Command("/usr/bin/xcode-select", "-p").Run() == nil
+	return !mac || path != "/usr/bin/python3" || exec.Command("/usr/bin/xcode-select", "-p").Run() == nil
 }
 
 // macHelper is the desk of the app this tool came with, or of the installed app.
 func macHelper() string {
-	installed := "/Applications/Quillperch.app/Contents/MacOS/desk-server"
+	installed, name := "/Applications/Quillperch.app/Contents/MacOS/desk-server", "desk-server"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
 	var places []string
 	if exe, err := os.Executable(); err == nil {
 		if exe, err = filepath.EvalSymlinks(exe); err == nil {
-			places = append(places, filepath.Join(filepath.Dir(exe), "desk-server"))
+			places = append(places, filepath.Join(filepath.Dir(exe), name))
 		}
 	}
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := os.UserHomeDir(); err == nil && mac {
 		places = append(places, filepath.Join(home, installed))
 	}
 	for _, path := range places {
 		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 			return path
 		}
+	}
+	if !mac && len(places) > 0 {
+		return places[0]
 	}
 	return installed
 }
@@ -131,5 +138,5 @@ func (x *tool) macRuns() bool {
 		return !os.IsNotExist(err)
 	}
 	defer lock.Close()
-	return syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
+	return lockTaken(lock)
 }

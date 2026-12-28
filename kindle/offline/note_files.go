@@ -58,8 +58,7 @@ func writableFolder(root string) error {
 		return errWritable
 	}
 	info, err := os.Lstat(root)
-	const writeAccess = 2
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0222 == 0 || syscall.Access(root, writeAccess) != nil {
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0222 == 0 || !canWrite(root) {
 		return errWritable
 	}
 	return nil
@@ -149,8 +148,8 @@ func (v markdownFolder) read(name string, limit int) (noteFile, error) {
 }
 
 func noteID(info os.FileInfo) string {
-	stat := info.Sys().(*syscall.Stat_t)
-	return fmt.Sprintf("%d:%d", stat.Dev, stat.Ino)
+	volume, file := fileNumber(info)
+	return fmt.Sprintf("%d:%d", volume, file)
 }
 
 // A swapped out file has a temporary name. Read it with the same bounds
@@ -164,7 +163,7 @@ func readNoteAt(n noteFile, limit int) (noteFile, error) {
 	if err != nil || !info.Mode().IsRegular() || dataless(info) || info.Size() > int64(limit) {
 		return n, errRead
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow|noWait, 0)
 	if err != nil {
 		return n, errRead
 	}
@@ -223,7 +222,7 @@ func (w noteWriter) writeNote(old noteFile, text string) (result error) {
 		}
 		if result == nil {
 			d, err := os.Open(dir)
-			if err != nil || errors.Join(d.Sync(), d.Close()) != nil {
+			if err != nil || errors.Join(syncFolder(d), d.Close()) != nil {
 				result = errWritable
 			}
 		}
@@ -308,7 +307,7 @@ func removeIncomplete(path string, own os.FileInfo, partial string) error {
 	if own == nil {
 		return nil
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow|noWait, 0)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -406,7 +405,7 @@ func heldFiles(root string) map[string][]string {
 		if left == 0 {
 			return
 		}
-		f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+		f, err := os.OpenFile(dir, os.O_RDONLY|folderOnly|noFollow, 0)
 		if err != nil {
 			return
 		}

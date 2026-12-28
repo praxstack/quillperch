@@ -2,7 +2,9 @@
 // receives an address or a key.
 function deskPeer(ask, left, unsaved, view, pairAsk) {
   // The Mac's Kindle layout drops this mark later, so read it once, now.
-  var onMac = document.body.hasAttribute("data-native-mac");
+  // The helper on another computer pairs with a Kindle just as a Mac does.
+  var helper = document.body.hasAttribute("data-helper");
+  var onMac = helper || document.body.hasAttribute("data-native-mac");
   var other = onMac ? "Kindle" : "Mac", state = "", last = 0, busy = false, result = "", synced = "";
   var button = document.createElement("button"), feed = document.getElementById("feed");
   var panel = document.getElementById("peerPanel");
@@ -14,7 +16,10 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     panel.appendChild(item);
     return item;
   }
-  function text(item, value) { if (item.textContent !== value) item.textContent = value; }
+  function text(item, value) {
+    if (helper) value = value.replace(/\bMac\b/g, "computer");
+    if (item.textContent !== value) item.textContent = value;
+  }
   // The reader's old engine never looks again at :empty, so hide lines here.
   function line(item, value) { text(item, value); item.style.display = value ? "" : "none"; }
   make("h1").textContent = other + " sync";
@@ -159,7 +164,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       update: "Nothing is shared now. Your Mac and Kindle cannot read each other's desk. Update Quillperch on both, then sync again. Everything is saved here.",
       deaf: "Your Mac cannot listen for your Kindle, so nothing is shared. Another copy of Quillperch may be open, perhaps in another account on this Mac. Quit it, or restart your Mac. Everything is saved here.",
       pair: "The link between your Mac and Kindle has ended. Check that the date is right on both. If it is, unpair and pair them again. Everything is saved here."
-    }[state] || "Sync is off. Your work is saved here. To turn it on, " + (onMac ? "choose Pair a Kindle in the Quillperch menu." : canPair ? "pair this Kindle with your Mac." : "pair your Kindle and Mac."));
+    }[state] || "Sync is off. Your work is saved here. To turn it on, " + (helper ? "run pixel pair --code in a terminal." : onMac ? "choose Pair a Kindle in the Quillperch menu." : canPair ? "pair this Kindle with your Mac." : "pair your Kindle and Mac."));
     var paired = !!state && state !== "pair";
     line(when, state ? lastTime() : "");
     text(now, busy ? "Syncing" : "Sync now");

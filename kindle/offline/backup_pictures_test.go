@@ -135,7 +135,7 @@ func TestBackupPictureChecks(t *testing.T) {
 
 	// A valid checksum does not excuse a wrong, unlisted or unreadable picture.
 	forge := func(format string, pictures map[string][]byte) []byte {
-		record := transferRecord{format, at.UnixMilli(), state, pictures}
+		record := transferRecord{format, at.UnixMilli(), state, pictures, nil}
 		body, _ := json.Marshal(record)
 		data, _ := json.Marshal(portable{record, fingerprint(body)})
 		return data

@@ -10,25 +10,27 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"kindle-desk/panel/internal/store"
 )
 
 // Format 1 holds the desk alone. Format 2 adds the pictures it names, under the
-// same checksum. A desk without pictures still exports as format 1.
+// same checksum. A desk without pictures still exports as format 1. Format 3 adds
+// the years that left the desk, with or without pictures.
 type transferRecord struct {
 	Format   string            `json:"format"`
 	SavedMs  int64             `json:"savedMs"`
 	State    json.RawMessage   `json:"state"`
 	Pictures map[string][]byte `json:"pictures,omitempty"`
+	Archive  oldYears          `json:"archive,omitempty"`
 }
 
 const maxTransfer = 8 << 20
 
-// Room for every listed picture and a chosen one outside the list, in base64.
-const maxBackup = maxTransfer + (maxWallpapers+1)*(maxAsset/3*4+128)
+// Room for every listed picture, a chosen one outside the list, in base64, and
+// more than fifty archived years.
+const maxBackup = maxTransfer + (maxWallpapers+1)*(maxAsset/3*4+128) + 32<<20
 
 type portable struct {
 	Record   transferRecord `json:"record"`
@@ -43,6 +45,8 @@ type preview struct {
 	Legacy, Interrupted, Rest                           bool
 	// Pictures in the file, and pictures the desk names that it lacks.
 	Pictures, MissingPictures int
+	// Years in the file that had left the desk.
+	ArchivedYears int
 }
 
 func fingerprint(data []byte) string {
@@ -66,7 +70,7 @@ func writeBackup(file string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if err = errors.Join(parent.Sync(), parent.Close()); err != nil {
+	if err = errors.Join(syncFolder(parent), parent.Close()); err != nil {
 		return err
 	}
 	p, _, err := inspectDesk(file)
@@ -88,9 +92,13 @@ func exportDesk(dir, file string, at time.Time) error {
 	if !ok {
 		return store.ErrInvalid
 	}
-	return exportRecord(dir, r.State, file, at)
+	old, err := allYears(dir)
+	if err != nil {
+		return err
+	}
+	return exportRecord(dir, r.State, old, file, at)
 }
-func exportRecord(dir string, state []byte, file string, at time.Time) error {
+func exportRecord(dir string, state []byte, old oldYears, file string, at time.Time) error {
 	held := map[string][]byte{}
 	for _, id := range pictures(state) {
 		// A picture may not have arrived yet. The preview counts what is missing.
@@ -98,7 +106,7 @@ func exportRecord(dir string, state []byte, file string, at time.Time) error {
 			held[id] = data
 		}
 	}
-	data, err := backupBytes(state, at, held)
+	data, err := backupBytes(state, at, held, old)
 	if err != nil {
 		return err
 	}
@@ -107,13 +115,11 @@ func exportRecord(dir string, state []byte, file string, at time.Time) error {
 
 // portableBytes is the desk alone, as linked Macs exchange it.
 func portableBytes(state []byte, at time.Time) ([]byte, error) {
-	return backupBytes(state, at, nil)
+	return backupBytes(state, at, nil, nil)
 }
-func backupBytes(state []byte, at time.Time, held map[string][]byte) ([]byte, error) {
-	record := transferRecord{"pixel-companion/1", at.UnixMilli(), state, held}
-	if len(held) > 0 {
-		record.Format = "pixel-companion/2"
-	}
+func backupBytes(state []byte, at time.Time, held map[string][]byte, old oldYears) ([]byte, error) {
+	record := transferRecord{"", at.UnixMilli(), state, held, old}
+	record.Format = record.format()
 	body, err := json.Marshal(record)
 	if err != nil {
 		return nil, err
@@ -125,19 +131,24 @@ func backupBytes(state []byte, at time.Time, held map[string][]byte) ([]byte, er
 	return json.Marshal(backup)
 }
 
-// sound checks the desk and its limits without the pictures, then each picture.
+func (r transferRecord) format() string {
+	if len(r.Archive) > 0 {
+		return "pixel-companion/3"
+	} else if len(r.Pictures) > 0 {
+		return "pixel-companion/2"
+	}
+	return "pixel-companion/1"
+}
+
+// sound checks the desk and its limits alone, then each picture and old year.
 func (b portable) sound() bool {
-	held := b.Record.Pictures
-	b.Record.Pictures = nil
+	format, held, old := b.Record.format(), b.Record.Pictures, b.Record.Archive
+	b.Record.Pictures, b.Record.Archive = nil, nil
 	slim, err := json.Marshal(b)
 	if err != nil || !store.ValidDocument(slim) {
 		return false
 	}
-	format := "pixel-companion/1"
-	if len(held) > 0 {
-		format = "pixel-companion/2"
-	}
-	if b.Record.Format != format || len(held) > maxWallpapers+1 {
+	if b.Record.Format != format || len(held) > maxWallpapers+1 || !old.sound() {
 		return false
 	}
 	named := map[string]bool{}
@@ -160,7 +171,7 @@ func readTransfer(file string) ([]byte, error) {
 	return raw, nil
 }
 func readBounded(file string, limit int64) ([]byte, error) {
-	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(file, os.O_RDONLY|noFollow|noWait, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -210,10 +221,10 @@ func inspectDesk(file string) (preview, []byte, error) {
 	p, raw, _, err := inspectBackup(file)
 	return p, raw, err
 }
-func inspectBackup(file string) (preview, []byte, map[string][]byte, error) {
+func inspectBackup(file string) (preview, []byte, transferRecord, error) {
 	data, err := readBounded(file, maxBackup)
 	if err != nil {
-		return preview{}, nil, nil, err
+		return preview{}, nil, transferRecord{}, err
 	}
 	return inspectPictures(data)
 }
@@ -222,27 +233,34 @@ func inspectBytes(data []byte) (preview, []byte, error) {
 	return p, raw, err
 }
 
-// inspectPictures also returns the pictures, each one checked against its ID.
-func inspectPictures(data []byte) (preview, []byte, map[string][]byte, error) {
+// inspectPictures also returns the record, with its pictures and old years checked.
+func inspectPictures(data []byte) (preview, []byte, transferRecord, error) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) != nil {
-		return preview{}, nil, nil, store.ErrInvalid
+		return preview{}, nil, transferRecord{}, store.ErrInvalid
 	}
 	var backup portable
 	if _, ok := fields["record"]; ok {
 		if json.Unmarshal(data, &backup) != nil || !backup.sound() {
-			return preview{}, nil, nil, store.ErrInvalid
+			return preview{}, nil, transferRecord{}, store.ErrInvalid
 		}
 	} else if !store.ValidDocument(data) {
-		return preview{}, nil, nil, store.ErrInvalid
+		return preview{}, nil, transferRecord{}, store.ErrInvalid
 	}
 	p, raw, err := inspectState(data, fields, backup)
 	if err != nil {
-		return p, nil, nil, err
+		return p, nil, transferRecord{}, err
 	}
 	p.Pictures = len(backup.Record.Pictures)
 	p.MissingPictures = len(pictures(raw)) - p.Pictures
-	return p, raw, backup.Record.Pictures, nil
+	p.ArchivedYears = len(backup.Record.Archive)
+	for _, days := range backup.Record.Archive {
+		p.Entries += len(days.Journal)
+		for _, minutes := range days.History {
+			p.Minutes += minutes
+		}
+	}
+	return p, raw, backup.Record, nil
 }
 func inspectState(data []byte, fields map[string]json.RawMessage, backup portable) (preview, []byte, error) {
 	var err error
@@ -317,17 +335,17 @@ func inspectState(data []byte, fields map[string]json.RawMessage, backup portabl
 }
 
 func restoreDesk(file, dir, digest string) error {
-	p, raw, held, err := inspectBackup(file)
+	p, raw, record, err := inspectBackup(file)
 	if err != nil || digest != p.Digest {
 		return store.ErrInvalid
 	}
-	return restoreVerified(dir, raw, held)
+	return restoreVerified(dir, raw, record)
 }
 
 // Deliberate recovery for a previously accepted future day. Only a fresh
 // copy can be rebased. Keep all dated history, plans, reviews and drafts.
 func restoreCurrent(file, dir, approval string) error {
-	p, raw, held, err := inspectBackup(file)
+	p, raw, record, err := inspectBackup(file)
 	if err != nil || p.Day <= p.Today || approval != p.Digest+":"+p.Today {
 		return store.ErrInvalid
 	}
@@ -338,13 +356,17 @@ func restoreCurrent(file, dir, approval string) error {
 	fields["day"], _ = json.Marshal(p.Today)
 	fields["count"] = json.RawMessage("0")
 	fields["done"] = json.RawMessage("[]")
+	// A day that ran ahead may have moved the present into the archive.
+	if archivedTo(fields) >= p.Today[:4] {
+		delete(fields, archiveFeature)
+	}
 	delete(fields, "clockHold")
 	delete(fields, "lastTrustedMs")
 	updated, err := json.Marshal(fields)
 	if err != nil || !validDesk(updated) {
 		return store.ErrInvalid
 	}
-	return restoreVerified(dir, updated, held)
+	return restoreVerified(dir, updated, record)
 }
 
 // Only an explicit desktop operation may stage a blank reader copy.
@@ -380,13 +402,16 @@ func emptyReaderCopy(dir string, at time.Time) error {
 	return createVerified(dir, raw)
 }
 
-// restoreVerified fills the new folder with the desk and its pictures. A copy
-// that lacks a picture from the file is removed, so nobody opens it as complete.
-func restoreVerified(dir string, raw []byte, held map[string][]byte) error {
+// restoreVerified fills the new folder with the desk, its pictures and its old
+// years. A copy that lacks one of them is removed, so nobody opens it as complete.
+func restoreVerified(dir string, raw []byte, record transferRecord) error {
 	if err := createVerified(dir, raw); err != nil {
 		return err
 	}
-	for id, data := range held {
+	if err := storeYears(dir, record.Archive); err != nil {
+		return errors.Join(err, os.RemoveAll(dir))
+	}
+	for id, data := range record.Pictures {
 		saved, err := putAsset(dir, data)
 		if err == nil && saved != id {
 			err = store.ErrInvalid

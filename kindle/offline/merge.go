@@ -214,6 +214,7 @@ type merged struct {
 	Edits        edits
 	Left         []leftover
 	CapturesFull bool
+	Old          oldYears // days that left the desk and must be stored first
 }
 
 // mergeDesks returns a valid desk holding the edits of both sides and the
@@ -267,7 +268,18 @@ func mergeCopies(base, mine, theirs json.RawMessage, a, b edits, never, fromMac,
 		m.mac = m.b
 	}
 	m.unused = never && unused(m.b)
+	// Days that one side archived are gone from its desk, not deleted. Leave
+	// them out on both sides, and hand over what either still had.
+	old, last := oldYears{}, max(archivedTo(m.a), archivedTo(m.b))
+	if last != "" {
+		m.base.takeOld(last)
+		old.join(m.a.takeOld(last))
+		old.join(m.b.takeOld(last))
+	}
 	out := m.run()
+	if last != "" {
+		out[archiveFeature] = encoded(last)
+	}
 	state := overlay(mine, encoded(out))
 	if !validDesk(state) {
 		// Unreachable for valid input. Keep one whole desk, never a broken one.
@@ -295,7 +307,7 @@ func mergeCopies(base, mine, theirs json.RawMessage, a, b edits, never, fromMac,
 			result.For[unit] = day
 		}
 	}
-	return merged{state, result, m.left, m.capturesFull}
+	return merged{state, result, m.left, m.capturesFull, old}
 }
 
 type merger struct {
