@@ -118,7 +118,7 @@ func newConnectors(a *app) *registry {
 	links := add("ics", "Calendar link", "Follow a calendar by its private link.", "Event titles and times", "Nothing", "Your Mac requests the link from its provider and shares events only with your paired Kindle.")
 	r.feeds = slices.Clone(links.cfg.Links)
 	add("notes", "Obsidian or Markdown", "Keep notes and priorities in a folder.", "Daily note, inbox and pinned notes", "Desk section and inbox", "Your paired Kindle receives desk content and your folder may also sync through its own service.")
-	add("highlights", "Kindle highlights", "Keep what you mark in books, and revise it.", "Highlights and notes in My Clippings on your Kindle", "Adds a note for each book, and the cards you choose", "Your Mac keeps a copy. Highlights go to your notes folder, which may also sync through its own service.")
+	add("highlights", "Kindle highlights", "Keep what you mark in books, and revise it.", "Highlights and notes in My Clippings on your Kindle", "Adds a note for each book, and the cards you choose", "Your Mac keeps a copy. Highlights go to your notes folder, which may also sync through its own service. AI tools you connect can read the newest 30.")
 	if a != nil {
 		a.marks.on = r.byID("highlights").cfg.Enabled
 	}

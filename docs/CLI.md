@@ -158,8 +158,8 @@ Switching it on again brings back a part you deleted this week, but not one you 
 ### Kindle highlights
 
 Run `pixel connect add highlights`. While the desk is open on a paired Kindle, the
-Mac asks once a minute whether `documents/My Clippings.txt` changed, and fetches
-it if it did. Both sides need a version with this feature. Nothing on the Kindle
+Kindle looks once a minute whether `documents/My Clippings.txt` changed, and sends
+it to the Mac if it did. Both sides need a version with this feature. Nothing on the Kindle
 is changed.
 
 With a folder linked, the Mac adds each new highlight and note to one file for
@@ -182,6 +182,7 @@ the first words and asks for the rest.
 - After you connect, the first highlights can take up to five minutes to arrive.
 - Books that limit copying leave some highlights out of the file.
 - Only the newest 4 MB of the file are read.
+- An AI tool you connected to the desk can read the list of offered cards.
 - `pixel connect remove highlights` deletes the Mac's copy. Your notes and cards stay.
 
 Every command takes `--json` and `--socket <path>`. `PIXEL_SOCKET` sets the socket too. Use full calendar IDs. Other IDs can be shortened to a unique start of four or more characters. Put `--` before text that starts with two dashes.
