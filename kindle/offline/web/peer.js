@@ -50,8 +50,11 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     join.style.display = part.style.display = "none";
     pad = deskPair(panel, pairAsk, function (words) {
       if (words) result = words;
-      panel.parentNode.scrollTop = 0;
-      window.scrollTo(0, 0);
+      // Someone may be reading another page by now.
+      if (panel.style.display === "block") {
+        panel.parentNode.scrollTop = 0;
+        window.scrollTo(0, 0);
+      }
       draw();
       status();
     });
@@ -65,13 +68,15 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       pad.unpair(function (words) { finish(words); status(); });
     };
   }
-  var generation = 0;
+  var generation = 0, wished = false; // Sync now, before the first news of the other device
   function status() {
     var request = ++generation;
     ask("", function (code, news) {
       if (request !== generation) return;
       take(code, news);
       draw();
+      if (wished && canSync()) now.onclick();
+      wished = false;
     });
   }
   function clearDesk() {
@@ -132,6 +137,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     var iso = new Date(last * 1000 + utcShift).toISOString();
     return "Last synced " + (iso.slice(0, 10) === day() ? "today" : iso.slice(0, 10)) + " at " + timeText(iso.slice(11, 16)) + ".";
   }
+  function canSync() { return !!state && state !== "pair"; }
   function draw() {
     text(button, busy && !sendingPicture ? "Syncing" : notesProblem ? "Check notes" : {
       connected: other + " connected",
@@ -160,7 +166,6 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       deaf: "Your Mac cannot listen for your Kindle, so nothing is shared. Another copy of Quillperch may be open, perhaps in another account on this Mac. Quit it, or restart your Mac. Everything is saved here.",
       pair: "The link between your Mac and Kindle has ended. Check that the date is right on both. If it is, unpair and pair them again. Everything is saved here."
     }[state] || "Sync is off. Your work is saved here. To turn it on, " + (onMac ? "choose Pair a Kindle in the Quillperch menu." : canPair ? "pair this Kindle with your Mac." : "pair your Kindle and Mac."));
-    var paired = !!state && state !== "pair";
     line(when, state ? lastTime() : "");
     text(now, busy ? "Syncing" : "Sync now");
     now.disabled = busy;
@@ -168,7 +173,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       picture.style.display = connected() ? "" : "none";
       picture.disabled = busy;
     }
-    now.style.display = paired ? "" : "none";
+    now.style.display = canSync() ? "" : "none";
     line(told, result);
     more.style.display = left() ? "" : "none";
     if (!pad) return;
@@ -225,6 +230,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
   }
   now.onclick = function () {
     if (busy) return;
+    if (!canSync()) { wished = true; return; }
     generation++;
     busy = true;
     result = "";

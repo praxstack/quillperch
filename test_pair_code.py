@@ -34,6 +34,7 @@ class Helper:
         self.peer = {"peer": "", "last": 0, "done": False, "pair": True}
         self.pair = {"state": "", "paired": False, "digits": 9}
         self.after = None  # what the next question about progress finds
+        self.stopped = None  # what Cancel finds when it comes too late
         self.sent = []
         page.route("**/v2/peer", lambda route: route.fulfill(json=self.peer))
         page.route("**/v2/pair", self.answer)
@@ -50,6 +51,7 @@ class Helper:
             self.peer["peer"] = ""
         elif body == "stop":
             self.pair["state"] = "failed"
+            self.pair.update(self.stopped or {})
         route.fulfill(json=self.pair)
 
 
@@ -136,6 +138,17 @@ def pad(page, name):
     expect(page.locator("#peerWords")).to_be_visible()
     assert helper.sent[-1] == "stop"
 
+    # Cancel can come too late, after this Kindle was paired.
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    helper.stopped = {"reason": "unconfirmed", "paired": True, "message": "This Kindle is paired, but your Mac did not confirm it."}  # fmt: skip
+    go.click()
+    page.locator("#joinCancel").click()
+    expect(told).to_contain_text("your Mac did not confirm it")
+    helper.stopped = None
+    helper.pair.update(reason="", paired=False)
+    page.evaluate("page('home');el('peerSync').click()")
+
     # Success closes the pad and shows the shared desk.
     page.locator("#peerPair").click()
     press(page, "007123456")
@@ -147,6 +160,20 @@ def pad(page, name):
     expect(page.locator("#peerPair")).to_be_hidden()
     expect(page.locator("#peerWords")).to_contain_text("is connected")
     shot(page, f"pad-{name}-paired")
+
+    # Pairing that ends while another page is read leaves that page alone.
+    helper.pair.update(state="", paired=False)
+    helper.peer["peer"] = ""
+    page.evaluate("page('home');el('peerSync').click()")
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    page.evaluate("page('revise')")
+    page.evaluate("document.body.style.minHeight='3000px';scrollTo(0,400)")
+    helper.after = {"state": "paired", "reason": "", "paired": True}
+    page.wait_for_function("()=>!el('joinPad').offsetHeight&&!el('peerPanel').classList.contains('pairing')")
+    assert page.evaluate("scrollY") == 400
+    page.evaluate("document.body.style.minHeight='';scrollTo(0,0)")
 
     # Paired here, but the Mac did not confirm: say that and offer to unpair.
     helper.pair.update(state="", paired=False)
@@ -176,6 +203,12 @@ def pad(page, name):
     expect(part).to_have_text("Unpair this Kindle")
     expect(told).to_contain_text("Both desks are the same")
     assert "unpair" not in helper.sent
+    # The brightness panel offers the same, before the first news of the Mac.
+    page.evaluate("page('home')")
+    page.reload()
+    page.wait_for_function("window.state&&window.el&&el('peerNow')")
+    page.evaluate("el('peerSync').click();el('peerNow').click()")
+    expect(told).to_contain_text("Both desks are the same")
     part.click()
     part.click()
     expect(told).to_contain_text("Unpaired")

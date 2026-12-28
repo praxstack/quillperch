@@ -1,6 +1,7 @@
 // Pair this Kindle with a Mac: a code, ten digits and one button. The code
 // stays in this page until it is sent to the helper on this device.
 function deskPair(panel, ask, finished) {
+  var shared = "Paired. This desk is now shared with your Mac.";
   var most = 14, code = "", need = 0, working = false, open = false, timer, poll = 0;
   function make(parent, tag, id, words) {
     var item = document.createElement(tag);
@@ -58,7 +59,7 @@ function deskPair(panel, ask, finished) {
       wait();
     } else if (news.state === "paired" && before) {
       close();
-      finished("Paired. This desk is now shared with your Mac.");
+      finished(shared);
       return;
     } else if (before && news.reason === "unconfirmed") {
       close();
@@ -95,7 +96,11 @@ function deskPair(panel, ask, finished) {
   cancel.onclick = function () {
     var ended = working;
     close();
-    if (ended) ask("stop", function () { finished(""); });
+    // It can come too late. Then this Kindle is paired, and that has to be said.
+    if (ended) ask("stop", function (status, news) {
+      news = status === 200 && news || {};
+      finished(news.state === "paired" ? shared : news.reason === "unconfirmed" ? news.message : "");
+    });
     else finished("");
   };
   draw();

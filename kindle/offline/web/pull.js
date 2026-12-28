@@ -110,7 +110,7 @@ function deskPull(light, exit, finger) {
     }(i * 2));
     button(row, "+", step(1), "Brighter").className = "step";
     row = addNode(box, "div", "pullKeys");
-    button(row, "Sync now", function () { close(); el("peerSync").click(); if (el("peerNow").offsetHeight) el("peerNow").click(); });
+    button(row, "Sync now", function () { close(); el("peerSync").click(); el("peerNow").click(); });
     button(row, "Faces", function () { close(); page("watches"); });
     button(row, "Themes", function () { close(); page("themes"); });
     button(row, "Exit desk", function () { close(); exit(); });
