@@ -390,16 +390,36 @@ function paintArt(date) {
 // Old WebKit can send a mouse sequence and click 300 ms after touchend.
 // Keep the two deadlines separate so a mouseup cannot release a later touch.
 var illustratedTap = (function () {
-  var touch, mouse, wanted, pinned = [];
+  var touch, mouse, wanted, pinned = [], settled = {};
+  function set(room) {
+    if (document.body.getAttribute("data-room") !== room) document.body.setAttribute("data-room", room);
+  }
+  // Roomy rows stay while the page fits the screen. Words differ in width, so
+  // measure them, and keep the answer until the words or the screen change.
+  function fit() {
+    if (wanted !== "yes") return set(wanted);
+    var page = el("frame"), turned = state.rotation === "left" || state.rotation === "right";
+    // The Mac's Kindle layout is always one 600 by 800 sheet. Its window turns later.
+    var end = document.body.getAttribute("data-layout") === "kindle" ? (turned ? 600 : 800)
+      : turned ? innerWidth : innerHeight;
+    var words = [state.theme, state.rotation, end, el("rows").textContent,
+      el("message").textContent, el("agenda").textContent].join("\n");
+    set(settled.words === words ? settled.room : "yes");
+    if (settled.words === words || !el("home").offsetHeight) return;
+    var height = page.scrollHeight;
+    if (page.offsetTop + height <= end) return;
+    set("no");
+    // A short window has no roomy rows to give up.
+    if (page.scrollHeight >= height) set("yes");
+    settled = {words: words, room: document.body.getAttribute("data-room")};
+  }
   function apply() {
     if (touch || mouse) return;
     while (pinned.length) {
       var item = pinned.pop();
       item.style.height = item.style.overflow = "";
     }
-    var body = document.body;
-    if (wanted && body.getAttribute("data-room") !== wanted)
-      body.setAttribute("data-room", wanted);
+    if (wanted) fit();
   }
   function endTouch() { touch = null; apply(); }
   function endMouse() { mouse = null; apply(); }
@@ -440,7 +460,7 @@ var illustratedTap = (function () {
   };
 }());
 
-function paintFace(date, hm, msg, important, event) {
+function paintFace(date, hm, msg, important) {
   arrangeTheme(state.theme);
   paintSlot();
   var face = state.face || "digital", quote = important ? "" : quoteToday(), body = document.body;
@@ -457,9 +477,7 @@ function paintFace(date, hm, msg, important, event) {
   attr("data-length", size);
   paintArt(date);
   if (illustrated(state.theme)) {
-    // Roomy rows leave space for a few lines, shared by the quote and the
-    // next event. Up to 110 letters fit on the reader, even the widest ones.
-    illustratedTap.room(size !== "small" && (quote || msg).length + (event ? event.title.length : 0) <= 110);
+    illustratedTap.room(size !== "small");
     return;
   }
   if (face === "digital") return;

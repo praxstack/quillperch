@@ -978,7 +978,7 @@ def illustrated_taps(browser, url):
               window.hit=window.atClick=null;
               Object.assign(state,{theme,rotation:'portrait',tasks:['One','Two','Three','Four'],
                 done:[false,false,false,false],end:0,left:1500,quote:'mine',
-                myQuotes:[{id:'one',text:'W'.repeat(80),by:''}],
+                myQuotes:[{id:'one',text:'W'.repeat(100),by:''}],
                 events:[{time:offset(1)+'T12:00',title:'W'.repeat(60)}]});
               page('home');rows();tick();
               return positions();
@@ -1017,35 +1017,56 @@ def illustrated_taps(browser, url):
     page.close()
 
 
+def wide_words(letter, *lengths):
+    return " ".join(letter * n for n in lengths)
+
+
 def illustrated_space(browser, url):
-    """A usual day fills the reader and keeps the quote off the buttons."""
+    """The rows use the free space, and never push the page past the screen."""
     page = browser.new_page(viewport={"width": 600, "height": 800})
     page.goto(url, wait_until="networkidle")
-    for theme, rotation, busy in itertools.product(
+    short, long = ["Read", "Solve", "Draw", "Plan"], ["W" * 56] * 4
+    days = {
+        "usual": (
+            short,
+            "You only need the next step.",
+            "Quarterly research planning and review of open study questions",
+        ),
+        "busy": (long, "W" * 50, "W" * 60),
+        # Words that wrap badly need more lines than their length suggests.
+        "upright": (long, wide_words("W", 6, 34, 6, 34, 6), "W" * 20),
+        "turned": (long, wide_words("Œ", 24, 25), wide_words("Œ", 23, 17, 18)),
+        "full": (long, "W" * 90, "W" * 60),
+    }
+    for theme, rotation, day in itertools.product(
         ("shelf", "type", "blueprint", "botanical", "month"),
         ("portrait", "left", "right"),
-        (False, True),
+        days,
     ):
-        left, above = page.evaluate(
-            """([theme,rotation,busy])=>{
+        left, above, over, aside = page.evaluate(
+            """([theme,rotation,tasks,quote,title])=>{
           save=()=>{};
-          Object.assign(state,{theme,rotation,done:[true,false,false,false],end:0,left:1500,quote:'mine',
-            tasks:busy?Array(4).fill('W'.repeat(56)):['Read','Solve','Draw','Plan'],
-            myQuotes:[{id:'one',text:busy?'W'.repeat(50):'You only need the next step.',by:''}],
-            events:[{time:offset(1)+'T12:00',title:busy?'W'.repeat(60):'Quarterly research planning and review of open study questions'}]});
+          Object.assign(state,{theme,rotation,format:'12',done:[true,false,false,false],end:0,left:1500,
+            quote:'mine',tasks,myQuotes:[{id:'one',text:quote,by:''}],
+            events:[{time:offset(1)+'T12:00',title}]});
           page('home');rows();tick();
           // Page units, whichever way the sheet is turned.
           const across=rotation==='portrait'?['top','bottom']:rotation==='left'?['left','right']:['right','left'];
           const sign=rotation==='right'?-1:1, end=e=>sign*e.getBoundingClientRect()[across[1]];
           const words=document.createRange();words.selectNodeContents(el('message'));
           const bottom=rotation==='portrait'?innerHeight:rotation==='left'?innerWidth:0;
+          const root=document.documentElement, sheet=el('frame');
           return [bottom-Math.max(...[...document.querySelectorAll('#home button')].filter(e=>e.offsetWidth).map(end)),
-            sign*el('controls').getBoundingClientRect()[across[0]]-end(words)];
+            sign*el('controls').getBoundingClientRect()[across[0]]-end(words),
+            Math.max(root.scrollHeight-innerHeight,sheet.scrollHeight-sheet.clientHeight),
+            Math.max(root.scrollWidth-innerWidth,sheet.scrollWidth-sheet.clientWidth)];
         }""",
-            [theme, rotation, busy],
+            [theme, rotation, *days[day]],
         )
-        assert left >= 0 and above >= 8, (theme, rotation, busy, left, above)
-        assert busy or left <= 80, (theme, rotation, left)
+        where = (theme, rotation, day, left, above, over, aside)
+        assert left >= 0 and over <= 0 and aside <= 0, where
+        assert above >= 8 or day not in ("usual", "busy"), where
+        assert day != "usual" or left <= 80, where
     page.close()
 
 

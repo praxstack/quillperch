@@ -699,7 +699,7 @@ function tick() {
   if (!state.end && !mirror && count < 4 && !nextTask && !state.tomorrow)
     msg = "Tap a row to add a priority.";
   paintFace(d, hh, msg, state.end || mirror ||
-    (state.tomorrow && h >= 18 && msg === "Tomorrow’s plan is saved."), event);
+    (state.tomorrow && h >= 18 && msg === "Tomorrow’s plan is saved."));
   if (el("watches").style.display === "block") quotePreview();
   var horizon = document.body.hasAttribute("data-native-mac") ? "" : period;
   if (illustrated(state.theme) && !typed) {

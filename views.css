@@ -504,7 +504,7 @@ body.type:not([data-layout="wide"]):not([data-rotation="portrait"]) #home nav bu
   /* Turned, the quote needs clear space above the buttons, most of all in italics. */
   body:not(.type):not(.shelf):not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 3px 0 5px }
   body[data-room="yes"]:not(.type):not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 7px 0 10px }
-  body.shelf[data-room="yes"]:not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 2px 0 8px }
+  body.shelf[data-room="yes"]:not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 2px 0 10px }
 }
 /* Blueprint, Botanical and Month poster when turned, then on short screens:
    every part stands on one line and the month becomes this week. */
