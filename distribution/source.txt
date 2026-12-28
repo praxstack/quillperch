@@ -63,6 +63,11 @@ kindle/follow_test.go
 kindle/keys.go
 kindle/main.go
 kindle/main_test.go
+kindle/observe.go
+kindle/observe_linux.go
+kindle/observe_other.go
+kindle/observe_test.go
+kindle/observe_x.go
 kindle/offline/README.md
 kindle/offline/agenda.go
 kindle/offline/agenda_test.go
@@ -248,6 +253,7 @@ kindle/probe/README.md
 kindle/probe/main.go
 kindle/probe/main_test.go
 kindle/probe/probe.html
+kindle/probe/sleep-screen.sh
 kindle/probe/storage.go
 kindle/reader/OfflineDesk.sh
 kindle/reader/README.md

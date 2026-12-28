@@ -111,6 +111,17 @@ func run(action string, app bool) error {
 	return fmt.Errorf("no matching desk window")
 }
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "observe" {
+		seconds := observeSeconds(os.Args[2:])
+		if seconds == 0 {
+			fmt.Fprintln(os.Stderr, "usage: panel observe [1..180]")
+			os.Exit(2)
+		}
+		if observePanel(seconds) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "keyboard" {
 		if followKeyboard() != nil {
 			os.Exit(1)

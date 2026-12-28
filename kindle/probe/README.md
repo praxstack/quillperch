@@ -2,6 +2,48 @@
 
 This disposable test checks a browser hypothesis. It is separate from the hosted product. It never invokes the panel helper, changes sleep behavior, contacts a Mac or opens the normal desk. It writes one orientation marker under its own loopback browser key. It cannot prove durable file storage, full-screen behavior, migration or automatic sync.
 
+## Read-only sleep and window checks
+
+Use a separate executable test directory on an already awake Kindle. Put
+`sleep-screen.sh` and the ARM `panel` from this build there. Leave the installed
+copy alone. From that directory in a local shell run
+
+```sh
+sh ./sleep-screen.sh
+./panel observe 180
+```
+
+The first command prints at most 27 lines. `yes` means the check matched and
+`?` means it failed or could not be read. Discard results without `complete`.
+It needs BusyBox with `pipefail` and `timeout -s KILL SECONDS`. Each command
+gets one second and the whole check gets 15 seconds.
+
+* The three tool labels check file presence only. `firmware` checks 5.18.1.1.1.
+  `model_file` and `x_socket` check for a readable model file and local X socket.
+* The screen checks look for 8 bits per pixel, 608 bytes per row, zero pan,
+  a virtual size of 600 to 608 by at least 800, and a 600 by 800 mode.
+  Use `modes` when `mode_empty` is yes.
+* Power checks cover active state, Home, sleep prevention released, charge
+  above 15% and whether charging has stopped. Kernel version, the wake
+  capability bit and the two RTCs give clues only. `alarm` means readable,
+  `enabled` means wake enabled and `pending` means a numeric alarm was seen.
+
+The second command samples about twice a second. Use the power button yourself
+to sleep and wake within the observation period. Neither tool changes power
+or draws. The default is 60 seconds. Valid durations are 1 through 180.
+
+* `boot_ms` includes suspend and `active_ms` excludes it. Both count from boot.
+  `power` shows a state change, `unknown` for a failed read, or `other` and the
+  word itself for a state this tool does not know.
+* `window` shows an addition, change or disappearance with hexadecimal ID and
+  parent, position relative to that parent, pixel size, map state, window
+  manager override flag, filtered class and sibling stack (zero at bottom).
+  `gone` uses the last known details. Only the layer letters and selected fixed
+  names can appear from a title. A dash means withheld or absent.
+* `end` gives the reason. Wake, elapsed time including suspend, or the
+  2,048-line limit end a normal run. Clock and X errors or an X timeout
+  mean incomplete evidence. Closing output stops the observer.
+
 ## Desktop reproduction
 
 From the repository root run `uv run --with playwright==1.66.0 python test_probe.py` with Chromium and Go installed. This builds a temporary executable, verifies exclusive binding to IPv4 loopback port 8788, tests tap targets in three orientations at both heights, reloads the marker and restarts the process. For manual use run `cd kindle && go run ./probe`, then open the loopback URL printed by the process. Use an isolated browser profile.
