@@ -54,8 +54,10 @@ type oldText struct {
 	Text string `json:"text"`
 }
 
-// Enough to tell an edit from a second note after some lost answers.
-const maxOldTexts = 8
+// Enough to tell an edit from a second note after a long time apart. The bytes
+// keep a year of full notes, each with its earlier texts, under maxYear.
+const maxOldTexts = 64
+const maxOldBytes = 36 << 10
 
 // oldYears holds days by year.
 type oldYears map[string]oldYear
@@ -137,9 +139,10 @@ func (d dayNote) had(text string) bool {
 	return slices.ContainsFunc(d.was, func(old oldText) bool { return old.Text == text })
 }
 
-// replaces reports whether d is an edit of other.
+// replaces reports whether d is an edit of other. The same words can come back
+// later, and then an edit of the earlier ones does not replace them.
 func (d dayNote) replaces(other dayNote) bool {
-	return d.had(other.text) && (!other.had(d.text) || d.n() > other.n())
+	return slices.ContainsFunc(d.was, func(old oldText) bool { return old.Text == other.text && old.N >= other.n() })
 }
 
 // after makes d come after the given notes. The list is the same on both
@@ -159,10 +162,15 @@ func (d dayNote) after(notes ...dayNote) dayNote {
 		return cmp.Or(cmp.Compare(y.N, x.N), strings.Compare(x.Text, y.Text))
 	})
 	d.was = nil
+	size := 0
 	for _, old := range all {
-		if old.Text != d.text && !d.had(old.Text) && len(d.was) < maxOldTexts {
-			d.was = append(d.was, old)
+		if old.Text == d.text || d.had(old.Text) {
+			continue
 		}
+		if size += len(old.Text); len(d.was) == maxOldTexts || size > maxOldBytes {
+			break
+		}
+		d.was = append(d.was, old)
 	}
 	return d
 }
@@ -316,6 +324,16 @@ func (s fields) takeOld(last string) oldYears {
 	}
 	if len(taken) == 0 {
 		return taken
+	}
+	// The other device may hold these days without a block that counted here.
+	for _, b := range endedIn(s) {
+		day := deskDay(b.End)
+		if days, there := taken[day[:4]]; there && b.Counted && b.Credit > 0 && days.late(day)+b.Credit <= days.History[day] {
+			if days.Late[day] == nil {
+				days.Late[day] = map[string]int64{}
+			}
+			days.Late[day][b.ID] = b.Credit
+		}
 	}
 	if journal != nil {
 		s["journal"] = encoded(journal)

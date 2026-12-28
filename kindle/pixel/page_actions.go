@@ -120,7 +120,13 @@ func cmdParkedMove(x *tool, pos []string, _ map[string]string) (*answer, error) 
 			return nil, internal("The saved day cannot be read.")
 		}
 		next := plan{Date: day.AddDate(0, 0, 1).Format(dateLayout), Tasks: make([]string, 4)}
-		from := d.Tasks
+		// As on the page, tomorrow begins with what is still open today.
+		from := slices.Clone(d.Tasks)
+		for i := range from {
+			if i < len(d.Done) && d.Done[i] {
+				from[i] = ""
+			}
+		}
 		if d.Tomorrow != nil {
 			if d.Tomorrow.Date != next.Date {
 				return nil, refused("Your plan is for "+d.Tomorrow.Date+", not tomorrow.", "Check it with: pixel plan show")
@@ -286,7 +292,7 @@ func cmdCardReview(x *tool, pos []string, _ map[string]string) (*answer, error) 
 	var next cardReview
 	var chosen []string
 	var was cardReview
-	place := 0
+	place, equal, same := 0, 0, 0
 	rev, err := x.change(func(d *desk, now time.Time) ([]op, bool, error) {
 		alike := func() (at []int) {
 			for i, c := range d.Extra {
@@ -302,19 +308,19 @@ func cmdCardReview(x *tool, pos []string, _ map[string]string) (*answer, error) 
 				return nil, false, err
 			}
 			chosen, was = c, d.Reviews[name]
-			place = slices.Index(alike(), n-1)
 		}
-		// A sync in between can move, remove or grade the card. Among cards with
-		// the same words, the review tells which one was chosen, then its place.
+		// A sync in between can move, remove or grade the card. While as many
+		// cards as before have its words and its review, it is one of them.
 		cards := alike()
 		found := slices.DeleteFunc(slices.Clone(cards), func(i int) bool { return d.Reviews[strconv.Itoa(builtInCards+i)] != was })
+		if equal == 0 {
+			place, equal, same = slices.Index(found, n-1), len(cards), len(found)
+		}
 		at := 0
 		switch {
-		case place < len(cards) && slices.Contains(found, cards[place]):
-			at = cards[place]
-		case len(found) > 0:
-			at = found[0]
-		case len(cards) == 1:
+		case len(found) >= same:
+			at = found[place]
+		case equal == 1 && len(cards) == 1:
 			at = cards[0]
 		default:
 			return nil, false, refused("The cards changed in between.", "Look again with: pixel card due")

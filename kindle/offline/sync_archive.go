@@ -84,6 +84,7 @@ func (a *app) addYear(year string, days oldYear) (oldYear, error) {
 		return oldYear{}, errSave
 	}
 	if len(days.Journal)+len(days.History) > 0 {
+		before, _ := loadYear(a.dir, year)
 		err := storeYears(a.dir, oldYears{year: days})
 		a.years.Lock()
 		if a.years.unsure == nil {
@@ -94,6 +95,22 @@ func (a *app) addYear(year string, days oldYear) (oldYear, error) {
 		if err != nil {
 			return oldYear{}, err
 		}
+		after, err := loadYear(a.dir, year)
+		if err != nil {
+			return oldYear{}, err
+		}
+		// Someone who read an old note before this must look again.
+		if a.yearsEdited = a.yearsEdited || !maps.Equal(before.Journal, after.Journal); a.yearsEdited {
+			v := a.db.View()
+			r, ok := readRecord(v)
+			if !ok {
+				return oldYear{}, errSave
+			}
+			if _, err := a.commitLocked(v, r, r.State, nil); err != nil {
+				return oldYear{}, err
+			}
+		}
+		return after, nil
 	}
 	return loadYear(a.dir, year)
 }

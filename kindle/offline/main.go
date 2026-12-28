@@ -82,6 +82,7 @@ type app struct {
 	calendars            atomic.Uint64 // counts calendar copies taken or removed
 	capturesFull         atomic.Bool   // open thoughts do not fit together
 	years                yearCache
+	yearsEdited          bool                                  // a year file has an edit that the revision does not show yet
 	tidyNow              chan struct{}                         // the other device turned out to know the archive
 	peerArchives         atomic.Bool                           // both hold one desk, and the other device can read a trimmed one
 	timerHeld            atomic.Bool                           // a peer cannot read this timer

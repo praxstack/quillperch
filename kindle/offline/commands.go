@@ -176,17 +176,19 @@ func (a *app) command(w http.ResponseWriter, body []byte) {
 		w.WriteHeader(503)
 		return
 	}
-	state, _, err := a.fileOld(r.State, state)
+	state, filed, err := a.fileOld(r.State, state)
 	if err != nil {
 		w.WriteHeader(503)
 		return
 	}
-	result, data, err := r.advance(state, id, seq, digest, v.Generation)
+	a.yearsEdited = a.yearsEdited || filed
+	result, data, err := r.advance(state, id, seq, digest, v.Generation, a.yearsEdited)
 	if err != nil {
 		w.WriteHeader(422)
 		return
 	}
 	acknowledge := func() {
+		a.yearsEdited = false
 		a.announce()
 		if confirmsClock(ops) {
 			a.anchorClock(now)

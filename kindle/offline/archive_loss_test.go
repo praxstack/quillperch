@@ -329,10 +329,10 @@ func TestAnEditReplacesWhatItWasMadeFrom(t *testing.T) {
 	}
 	// A long line of edits still replaces the first text, and stays short.
 	d := noted("0")
-	for i := 1; i < 40; i++ {
+	for i := 1; i < 100; i++ {
 		d = dayNote{text: strconv.Itoa(i)}.after(d)
 	}
-	if len(d.was) != maxOldTexts || d.n() != 39 || joinDay(d, noted("38", "37")).text != "39" {
+	if len(d.was) != maxOldTexts || d.n() != 99 || joinDay(d, noted("98", "97")).text != "99" {
 		t.Fatal(d)
 	}
 }
@@ -604,5 +604,103 @@ func TestLateMinutesOfAnArchivedDay(t *testing.T) {
 	}
 	if p.mac.yearSums().digest() != p.reader.yearSums().digest() {
 		t.Error("the year files differ")
+	}
+}
+
+// Both writers read the same text. The second one has to look again, also when
+// the first edit came from the other device.
+func TestASecondWriterOfAnOldNoteLooksAgain(t *testing.T) {
+	p := oldPair(t, "start")
+	defer func() { p.stopHub() }()
+	edit(t, p.mac, set("pet", "owl"))
+	read, err := p.mac.current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.mac.applyTo(read.Revision, []fields{noteOp(oldDay, "start\nleft")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.mac.applyTo(read.Revision, []fields{noteOp(oldDay, "start\nright")}); err != errMoved {
+		t.Fatal("not refused", err)
+	}
+	p.meet()
+	if read, err = p.reader.current(); err != nil {
+		t.Fatal(err)
+	}
+	edit(t, p.mac, noteOp(oldDay, "start\nleft\nmore"))
+	p.meet()
+	if _, err := p.reader.applyTo(read.Revision, []fields{noteOp(oldDay, "start\nleft\nother")}); err != errMoved {
+		t.Fatal("not refused after a sync", err)
+	}
+	p.wantOld("start\nleft\nmore")
+}
+
+// Words that come back are a new edit. An edit of their first time does not
+// replace them.
+func TestAnOldNoteCanGoBackToEarlierWords(t *testing.T) {
+	p := oldPair(t, "north")
+	defer func() { p.stopHub() }()
+	edit(t, p.mac, noteOp(oldDay, "south"))
+	p.meet()
+	edit(t, p.mac, noteOp(oldDay, "north"))
+	p.meet()
+	p.wantOld("north")
+	edit(t, p.mac, noteOp(oldDay, "south"))
+	edit(t, p.reader, noteOp(oldDay, "west"))
+	p.meet()
+	for _, a := range []*app{p.mac, p.reader} {
+		if got := everything(t, a)["2019"].Journal[oldDay]; !strings.Contains(got, "south") || !strings.Contains(got, "west") {
+			t.Errorf("got %q", got)
+		}
+	}
+}
+
+func TestManyEditsOfAnOldNoteReplaceIt(t *testing.T) {
+	p := oldPair(t, "wrong")
+	defer func() { p.stopHub() }()
+	for i := range 40 {
+		edit(t, p.reader, noteOp(oldDay, fmt.Sprint("correct ", i)))
+	}
+	p.restartTwin()
+	p.meet()
+	p.wantOld("correct 39")
+}
+
+// Each device confirms another block while only one of them has moved the year.
+func TestLateMinutesWhileOneDeviceHasMovedTheYear(t *testing.T) {
+	for _, readerFirst := range []bool{false, true} {
+		var s fields
+		deskDecode(newDesk(time.Now()), &s)
+		s["history"] = encoded(map[string]int{oldDay: 25})
+		end := time.Date(2019, 3, 4, 12, 0, 0, 0, deskNow().Location()).UnixMilli()
+		s.keepEnded([]endedBlock{{"one", end, 30, false}, {"two", end + 60000, 10, false}})
+		p := newSyncPair(t, encoded(s), encoded(s))
+		p.linked()
+		p.meet()
+		moved, live := p.mac, p.reader
+		if readerFirst {
+			moved, live = live, moved
+		}
+		// What archiveOld does, without megabytes of other days.
+		if _, err := moved.update(func(state json.RawMessage) (json.RawMessage, error) {
+			var s fields
+			deskDecode(state, &s)
+			old := s.takeOld("2019-12-31")
+			s[archiveFeature] = encoded("2019-12-31")
+			return encoded(s), changeYears(moved.dir, old, true)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		edit(t, moved, confirmOp("one"))
+		edit(t, live, confirmOp("two"))
+		p.meet()
+		p.restartTwin()
+		p.meet()
+		for _, a := range []*app{p.mac, p.reader} {
+			if y := everything(t, a)["2019"]; y.History[oldDay] != 65 {
+				t.Errorf("reader first %t: %d minutes, want 25+30+10; %v", readerFirst, y.History[oldDay], y.Late)
+			}
+		}
+		p.stopHub()
 	}
 }

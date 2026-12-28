@@ -88,13 +88,22 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 	}
 	if filed {
 		defer a.announce() // the desk itself may stay the same
+		a.yearsEdited = true
 	}
-	if string(canonicalState(next)) == string(canonicalState(r.State)) {
+	if string(canonicalState(next)) == string(canonicalState(r.State)) && !a.yearsEdited {
 		return r.Revision, nil
 	}
+	rev, err := a.commitLocked(v, r, next, note)
+	if err == nil {
+		a.announce()
+	}
+	return rev, err
+}
+
+func (a *app) commitLocked(v store.Snapshot, r record, next json.RawMessage, note func(uint64, string) error) (uint64, error) {
 	seq := r.Sequence + 1
 	id := secret()[:32] + ":" + decimal(seq)
-	result, data, err := r.advance(next, id, seq, fingerprint(next), v.Generation)
+	result, data, err := r.advance(next, id, seq, fingerprint(next), v.Generation, a.yearsEdited)
 	if err != nil {
 		return 0, errEdit
 	}
@@ -115,13 +124,14 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 			return 0, errSave
 		}
 	}
-	a.announce()
+	a.yearsEdited = false
 	return result.Revision, nil
 }
 
-// advance builds the next stored record and its receipt.
-func (r *record) advance(state json.RawMessage, id string, seq uint64, digest string, generation uint64) (receipt, []byte, error) {
-	if string(canonicalState(r.State)) != string(canonicalState(state)) {
+// advance builds the next stored record and its receipt. An edit of an archived
+// day counts as one too, or a second writer would not notice it.
+func (r *record) advance(state json.RawMessage, id string, seq uint64, digest string, generation uint64, edited bool) (receipt, []byte, error) {
+	if edited || string(canonicalState(r.State)) != string(canonicalState(state)) {
 		r.Revision++
 		r.CapturedMs = time.Now().UnixMilli()
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,15 +16,20 @@ import (
 // chosen review, and never to one that was removed or graded meanwhile.
 func TestAGradeKnowsEqualCardsApart(t *testing.T) {
 	one := []string{"S", "Alpha", "A"}
+	was := map[string]cardReview{"7": {Days: 2, Due: 5}, "8": {Days: 4, Due: 9}}
 	for _, c := range []struct {
-		later map[string]cardReview
-		want  string
+		was, later   map[string]cardReview
+		chosen, want string
 	}{
-		{map[string]cardReview{"7": {Days: 4, Due: 9}, "8": {Days: 2, Due: 5}}, "8"},
-		{map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: cardOver}}, ""},
-		{map[string]cardReview{"7": {Days: 1, Due: 7}, "8": {Days: 4, Due: 9}}, ""},
+		{was, map[string]cardReview{"7": {Days: 4, Due: 9}, "8": {Days: 2, Due: 5}}, "1", "8"},
+		{was, map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: cardOver}}, "1", ""},
+		{was, map[string]cardReview{"7": {Days: 1, Due: 7}, "8": {Days: 4, Due: 9}}, "1", ""},
+		{was, map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: 9}}, "1", ""},
+		{nil, map[string]cardReview{"7": {Days: 2, Due: 5}}, "1", ""},
+		{nil, map[string]cardReview{"7": {Days: 2, Due: cardOver}}, "1", ""},
+		{nil, nil, "2", "8"},
 	} {
-		reviews, graded, tries := map[string]cardReview{"7": {Days: 2, Due: 5}, "8": {Days: 4, Due: 9}}, "", 0
+		reviews, graded, tries := c.was, "", 0
 		x := answering(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "GET" {
 				json.NewEncoder(w).Encode(map[string]any{"revision": "1", "state": seed(map[string]any{"extra": [][]string{one, one}, "reviews": reviews})})
@@ -39,7 +45,7 @@ func TestAGradeKnowsEqualCardsApart(t *testing.T) {
 			graded = ops[0].Name
 			io.WriteString(w, `{"revision":"2"}`)
 		})
-		if _, err := cmdCardReview(x, []string{"1", "good"}, nil); graded != c.want || (err == nil) != (c.want != "") {
+		if _, err := cmdCardReview(x, []string{c.chosen, "good"}, nil); graded != c.want || (err == nil) != (c.want != "") {
 			t.Error(c.later, graded, err)
 		}
 	}
@@ -50,7 +56,7 @@ func answering(t *testing.T, answer http.HandlerFunc) *tool {
 	t.Helper()
 	server := httptest.NewServer(answer)
 	t.Cleanup(server.Close)
-	c := newClient(filepath.Join(t.TempDir(), "none"))
+	c := newClient("none") // a temporary folder can be too long for a socket
 	c.http = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = "http", strings.TrimPrefix(server.URL, "http://")
 		return http.DefaultTransport.RoundTrip(r)
@@ -121,5 +127,42 @@ func TestJSONTellsOfMissingPictures(t *testing.T) {
 	a, err := cmdBackup(x, []string{filepath.Join(t.TempDir(), "a.json")}, nil)
 	if err != nil || a.data["missingPictures"] != 1 {
 		t.Fatal(a, err)
+	}
+}
+
+// What is done today does not take a place tomorrow. A plan that was saved
+// stays as it is.
+func TestAParkedThoughtFindsAPlaceTomorrow(t *testing.T) {
+	tasks := []string{"One", "Two", "Three", "Four"}
+	all := map[string]any{"day": "2026-03-04", "tasks": tasks, "done": []bool{true, true, false, true}, "captures": []map[string]any{{"id": "c1", "text": "Parked"}}}
+	for want, extra := range map[string]map[string]any{
+		"Parked,,Three,": {},
+		"":               {"tomorrow": map[string]any{"date": "2026-03-05", "tasks": tasks}},
+	} {
+		state, planned := maps.Clone(all), ""
+		maps.Copy(state, extra)
+		x := answering(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "GET" {
+				json.NewEncoder(w).Encode(map[string]any{"revision": "1", "state": seed(state)})
+				return
+			}
+			var ops []struct {
+				Kind  string
+				Value json.RawMessage
+			}
+			json.NewDecoder(r.Body).Decode(&ops)
+			for _, o := range ops {
+				if o.Kind == "PlanTomorrow" {
+					var next plan
+					json.Unmarshal(o.Value, &next)
+					planned = strings.Join(next.Tasks, ",")
+				}
+			}
+			io.WriteString(w, `{"revision":"2"}`)
+		})
+		x.now = func() time.Time { return time.Date(2026, 3, 4, 12, 0, 0, 0, time.Local) }
+		if _, err := cmdParkedMove(x, []string{"c1", "tomorrow"}, nil); planned != want || (err == nil) != (want != "") {
+			t.Errorf("planned %q, want %q: %v", planned, want, err)
+		}
 	}
 }

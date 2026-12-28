@@ -47,7 +47,7 @@ func openStore(dir string) (*store.Store, bool, error) {
 			return nil, store.ErrInvalid
 		}
 		seq := r.Sequence + 1
-		_, data, err := r.advance(r.State, secret()[:32]+":"+decimal(seq), seq, fingerprint(r.State), v.Generation)
+		_, data, err := r.advance(r.State, secret()[:32]+":"+decimal(seq), seq, fingerprint(r.State), v.Generation, false)
 		return data, err
 	})
 	if e != nil {
