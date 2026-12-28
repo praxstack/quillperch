@@ -74,24 +74,29 @@ func (l lead) and(m lead) lead { return lead{max(l.least, m.least), min(l.most, 
 // possible is false when one of the clocks was set between the messages.
 func (l lead) possible() bool { return l.least <= l.most }
 
-// likely is the smallest difference that explains every message. See skewed.
+// likely is no difference where every message allows that or it stays under a
+// second, see skewed. Otherwise it is the middle, which is never far off.
 func (l lead) likely() int64 {
-	if skewed(l.least) == 0 && skewed(l.most) == 0 {
+	if l.least <= 0 && l.most >= 0 || skewed(l.least) == 0 && skewed(l.most) == 0 {
 		return 0
 	}
-	return max(l.least, min(l.most, 0))
+	return (l.least + l.most) / 2
 }
 
 func (l lead) String() string {
 	return strconv.FormatInt(l.least, 10) + " " + strconv.FormatInt(l.most, 10)
 }
 
+// farOff is more milliseconds than any two clocks differ. Beyond it, sums of
+// what another device sent could overflow.
+const farOff = 1 << 53
+
 func readLead(text string) (l lead, ok bool) {
 	least, most, _ := strings.Cut(text, " ")
 	var bad, worse error
 	l.least, bad = strconv.ParseInt(least, 10, 64)
 	l.most, worse = strconv.ParseInt(most, 10, 64)
-	return l, bad == nil && worse == nil && l.possible()
+	return l, bad == nil && worse == nil && l.possible() && l.least > -farOff && l.most < farOff
 }
 
 const agendaUnread = "unread"
@@ -671,7 +676,7 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 			late = arrived - q.Now - skew
 		}
 	}
-	if max(skew, -skew, late) > maxSkew.Milliseconds() {
+	if q.Now < 0 || q.Now > farOff || max(skew, -skew, late) > maxSkew.Milliseconds() {
 		h.clocks(true)
 		w.WriteHeader(http.StatusTooEarly)
 		return
@@ -1220,11 +1225,12 @@ func (c *twin) round(ctx context.Context) error {
 		if !c.ahead.and(told).possible() || c.ahead.least-told.least >= clockSure.Milliseconds() {
 			// Late, or a clock was set during a long wait. Ask which. Without
 			// an answer, go by what is known: the desk itself has arrived.
+			// Sync now waits 4.5 seconds for all of this.
 			known := c.ahead
-			again, done := context.WithTimeout(ctx, 5*time.Second)
-			err := c.compareClocks(again)
+			again, done := context.WithTimeout(ctx, 2*time.Second)
+			_ = c.compareClocks(again)
 			done()
-			if err != nil || c.ahead == nil {
+			if c.ahead == nil {
 				c.ahead = known
 			}
 		}
@@ -1276,8 +1282,12 @@ func (c *twin) round(ctx context.Context) error {
 	return nil
 }
 
-// clockSure is how exactly the clocks must be compared. See skewed.
-const clockSure = time.Second
+// An answer later than clockSure is worth another question. Until the lead is
+// known within clockExact, so is the first one.
+const (
+	clockSure  = time.Second
+	clockExact = 200 * time.Millisecond
+)
 
 // compareClocks asks the Mac for its time. The first answer can be slow because
 // the radio or the connection had to wake, so it asks again until all answers
@@ -1303,7 +1313,7 @@ func (c *twin) compareClocks(ctx context.Context) error {
 			}
 		}
 		c.ahead = &found
-		if found.most-found.least < clockSure.Milliseconds() {
+		if found.most-found.least < clockExact.Milliseconds() {
 			break
 		}
 	}
