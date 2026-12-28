@@ -119,6 +119,14 @@ func TestAServiceForAnotherFolderIsNotStarted(t *testing.T) {
 			t.Fatal(folder, "was started the wrong way", err)
 		}
 	}
+	// Only a helper that answers can be closed again.
+	for stop := time.Now().Add(8 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, _, err := x.client.send("GET", "/status", nil, time.Second); err == nil {
+			break
+		} else if time.Now().After(stop) {
+			t.Fatal("the helper did not start", err)
+		}
+	}
 	if asked, _ := os.ReadFile(filepath.Join(bin, "asked")); strings.Count(string(asked), "start") != 1 {
 		t.Fatal(string(asked))
 	}
