@@ -339,12 +339,14 @@ func (k kindle) status(mac *client) (*answer, error) {
 		v["kindleSync"] = health.SyncState
 		line += " " + kindleSyncWords[health.SyncState]
 	}
-	// A saved error can survive a successful sync. Only show known categories.
+	// A saved sync error can survive a successful sync. Other problems have
+	// nothing to do with it. Only show known categories.
 	var report struct{ Error string }
 	v["savedError"] = ""
 	if json.Unmarshal([]byte(saved), &report) == nil && savedIssues[report.Error] != "" {
 		v["savedError"] = report.Error
-		if !live && v["macSync"] != "connected" {
+		synced := live || v["macSync"] == "connected"
+		if !synced || report.Error == "storage" || report.Error == "display" || report.Error == "lost" {
 			line += " The Kindle previously reported " + savedIssues[report.Error] + "."
 		}
 	}

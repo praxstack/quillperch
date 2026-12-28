@@ -119,7 +119,8 @@ case "$2" in state) echo active;; activeApp) echo Home;; battLevel) echo 72;; es
 			a.data["savedError"] != saved || strings.Contains(a.text, ", paired.") || strings.Contains(a.text+string(encode(a.data)), "private") {
 			t.Errorf("unexpected status %s %s", a.text, encode(a.data))
 		}
-		if strings.Contains(a.text, "previously reported") != (saved != "" && mac != "connected" && a.data["kindleSync"] == "unknown") {
+		own := saved == "storage" || saved == "display" || saved == "lost"
+		if strings.Contains(a.text, "previously reported") != (own || saved != "" && mac != "connected" && a.data["kindleSync"] == "unknown") {
 			t.Errorf("unexpected saved error visibility for %s: %q", mac, a.text)
 		}
 		for _, word := range words {
@@ -156,6 +157,15 @@ case "$2" in state) echo active;; activeApp) echo Home;; battLevel) echo 72;; es
 		a, err := x.run([]string{"kindle", "status"})
 		if err != nil || a.data["kindleSync"] != state || strings.Contains(a.text, "previously") {
 			t.Errorf("live state %s gave %v %v", state, a, err)
+		}
+	}
+	// Sync working says nothing about these.
+	for saved, words := range map[string]string{"storage": "a storage issue", "display": "a display issue", "lost": "a missing desk"} {
+		write("us/pixel-versions/status", `{"error":"`+saved+`"}`)
+		for mac, kindle := range map[string]string{"connected": "", "away": "connected"} {
+			x.client.http.Transport = macStatusReply(`{"peer":{"state":"` + mac + `"}}`)
+			t.Setenv("HEALTH", `{"build":"0.28.2","syncState":"`+kindle+`"}`)
+			check("onFile", mac, saved, "Kindle previously reported "+words)
 		}
 	}
 	write("pair/.new-pairing", "")
