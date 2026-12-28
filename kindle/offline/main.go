@@ -28,7 +28,7 @@ import (
 
 const host = "127.0.0.1:8788"
 const origin = "http://" + host
-const buildVersion = "0.28.1"
+const buildVersion = "0.28.2"
 
 //go:embed web
 var assets embed.FS

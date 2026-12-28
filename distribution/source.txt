@@ -146,6 +146,7 @@ kindle/offline/spake2_test.go
 kindle/offline/start_test.go
 kindle/offline/sync.go
 kindle/offline/sync_away_test.go
+kindle/offline/sync_delay_test.go
 kindle/offline/sync_find.go
 kindle/offline/clocks_test.go
 kindle/offline/sync_words_test.go
@@ -233,6 +234,7 @@ kindle/pixel/reader.tar
 kindle/pixel/screenshot.go
 kindle/pixel/setup.go
 kindle/pixel/setup_test.go
+kindle/pixel/setup_tile_test.go
 kindle/pixel/small_faults_test.go
 kindle/pixel/tasks.go
 kindle/pixel/timer.go
