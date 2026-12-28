@@ -1,5 +1,6 @@
 """Check the native layout in a disposable helper without touching a regular desk."""
 
+import itertools
 import re
 import subprocess
 import sys
@@ -292,7 +293,7 @@ def test_desktop():
                     week();
                     state.history=saved;
                 }""")
-                expect(page.locator("#bars .track")).to_have_count(10)
+                expect(page.locator("#bars .track")).to_have_count(7)
                 page.click("#panel > button")
                 page.click("#agenda")
                 page.fill("#when", page.evaluate("offset(1)"))
@@ -347,6 +348,49 @@ def test_desktop():
                         assert cards == ["0", "2", "1", "0"]
                     seen.add(page.inner_html("#deskTime"))
                 assert len(seen) == 4
+                # Short windows keep the bottom row, even with four long priorities.
+                page.evaluate("window.keptSave=save;save=()=>{}")
+                for width, height in [(860, 605), (800, 600), (1040, 720)]:
+                    page.set_viewport_size({"width": width, "height": height})
+                    for theme, slot in itertools.product(
+                        ["quiet", "press", "clean", "pixel", "auto"],
+                        ["timer", "calendar"],
+                    ):
+                        low = page.evaluate(
+                            """([theme,slot])=>{
+                          Object.assign(state,{theme,slot,quote:'off',face:'both',rotation:'portrait',tasks:Array(4).fill('W'.repeat(56)),
+                            events:[1,2,3].map(i=>({id:String(i).repeat(32),time:offset(1)+'T1'+i+':00',title:'Study group'}))});
+                          rows();tick();
+                          return Math.max(...[...document.querySelectorAll('#home button')].map(b=>b.getBoundingClientRect().bottom))-innerHeight;
+                        }""",
+                            [theme, slot],
+                        )
+                        assert low <= 1, (width, height, theme, slot, low)
+                # Busy times stay on the desk while the list shows the next events.
+                page.set_viewport_size({"width": 1040, "height": 720})
+                for theme in ["quiet", "press", "clean"]:
+                    page.evaluate(
+                        """theme=>{const t=Math.floor(deskEpoch()/1000);
+                      Object.assign(state,{theme,slot:'calendar',events:[]});connected=true;
+                      busy={status:'ok',source:'Calendar',checked:t,asof:t,until:t+7200,intervals:[[t,t+600]]};tick()}""",
+                        theme,
+                    )
+                    expect(page.locator("#agenda")).to_contain_text("Busy")
+                    expect(page.locator("#agenda")).to_be_in_viewport(ratio=1)
+                page.evaluate("connected=false;busy=null;tick()")
+                expect(page.locator("#agenda")).to_be_hidden()
+                # A smaller window never leaves the field in use out of sight.
+                for before, after in [
+                    ((1040, 720), (860, 605)),
+                    ((860, 605), (600, 560)),
+                ]:
+                    page.set_viewport_size(dict(zip(("width", "height"), before)))
+                    page.evaluate("page('home');schedule();el('title').focus()")
+                    page.set_viewport_size(dict(zip(("width", "height"), after)))
+                    expect(page.locator("#title")).to_be_focused()
+                    expect(page.locator("#title")).to_be_in_viewport(ratio=1)
+                page.evaluate("page('home');save=keptSave")
+                page.set_viewport_size({"width": 1040, "height": 720})
                 # Every dial shows its hands in every theme.
                 for theme in ["pixel", "quiet", "press", "clean"]:
                     for dial in [

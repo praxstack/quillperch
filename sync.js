@@ -99,6 +99,7 @@ function showFeeds(event, remote, manualLabel) {
   var detail = "", cal = "Mac disconnected",
     slots = [],
     timer = "Shared timer unavailable";
+  var taken = false;
   if (connected) {
     label = "Mac linked";
     if (alarm && alarm.status !== "unavailable") {
@@ -165,6 +166,7 @@ function showFeeds(event, remote, manualLabel) {
     // A calendar title says more than the busy time it caused.
     if (event && event.outside) manual--;
     if (next && (next[0] <= epoch || deskMillis(next[0]) <= manual)) {
+      taken = true;
       agendaLabel =
         (live ? "" : old ? "Stale · " : "Saved · ") +
         "Busy " +
@@ -177,6 +179,10 @@ function showFeeds(event, remote, manualLabel) {
   }
   var shared = window.readerDesk && window.readerDesk.agenda;
   if (shared && shared.off() && !event) agendaLabel = "Calendar access is off";
+  // The list of next events leaves busy times out, so the Mac keeps this
+  // button on screen when it holds one.
+  if (taken) el("agenda").setAttribute("data-busy", "");
+  else el("agenda").removeAttribute("data-busy");
   if (el("agenda").textContent !== agendaLabel) {
     if (agendaLabel.length > 40) el("agenda").setAttribute("data-long", "");
     else el("agenda").removeAttribute("data-long");
