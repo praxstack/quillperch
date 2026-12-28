@@ -240,7 +240,7 @@ func (h *withheld) limit(header string, known fields) {
 			continue
 		}
 		fallback := known[key]
-		if !deskEnum(fallback, baseChoices[key]...) {
+		if last, _ := deskString(fallback); !slices.Contains(baseChoices[key], last) && !slices.Contains(peer, key+"."+last) {
 			fallback = encoded(baseChoices[key][0])
 		}
 		h.choices = append(h.choices, heldChoice{key, value, fallback})

@@ -357,10 +357,9 @@ body.type #frame #home #priorities #message { position: relative; top: auto; lef
    its height marked. Finished work is hatched, as cut material is. */
 .blueprint #frame #home.illustrated #hero { background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M0 .5h24M.5 0v24' stroke='%23ddd'/%3E%3C/svg%3E"); border: 2px solid #333; border-bottom-width: 1px; height: 164px; box-sizing: border-box }
 .blueprint #home.illustrated #timeCard { top: 24px; left: 3%; width: 46%; height: 106px }
-.blueprint #frame #home #clock, .blueprint #home #date, .blueprint #home #remaining, .blueprint #home #priorities h2,
-.blueprint #frame #home #rows .mark + button, .blueprint #frame #home #message, .blueprint #home nav button {
-  font-family: Futura, "Avenir Next", "Century Gothic", Arial, sans-serif;
-}
+/* Futura is tall, so it letters the labels only. The rest must fit any text. */
+.blueprint #home #date, .blueprint #home #priorities h2, .blueprint #home nav button { font-family: Futura, "Avenir Next", "Century Gothic", Arial, sans-serif }
+.blueprint #frame #home #clock, .blueprint #home #remaining, .blueprint #frame #home #rows .mark + button, .blueprint #frame #home #message { font-family: Arial, sans-serif }
 .blueprint #frame #home #clock { background: white; border: 1px solid #333; border-width: 0 1px; margin: 0 }
 .blueprint #home #date {
   position: relative; margin-top: 6px; line-height: 26px; font-size: 17px; border: 1px solid #333; border-width: 0 1px;
@@ -399,7 +398,7 @@ body.type #frame #home #priorities #message { position: relative; top: auto; lef
 .botanical #home.illustrated #timeCard { top: 32px; left: 21%; width: 37%; padding: 4px 0; background: #fafafa; border: 1px solid #555; outline: 1px solid #aaa; outline-offset: 3px }
 .botanical #frame #home #clock { font-size: 46px; font-weight: normal; line-height: 60px; letter-spacing: -1px }
 .botanical #home #date { font-style: italic; border-top: 1px solid #aaa; margin: 0 12px; padding-top: 3px; font-size: 17px }
-.botanical #frame #home #counter { top: 50px; left: 61%; width: 18%; padding: 10px 0; background: #f3f3f3; border: 1px solid #555; border-radius: 4px 26px 26px 4px }
+.botanical #frame #home #counter { top: 50px; left: 60%; width: 21%; padding: 10px 0; background: #f3f3f3; border: 1px solid #555; border-radius: 4px 26px 26px 4px }
 .botanical #home #mode { font: italic 16px/18px Georgia, serif }
 .botanical #frame #home #pet { top: 36px; left: 82%; width: 17%; height: 98px }
 .botanical #home.illustrated #priorities h2 { font-weight: normal; font-style: italic; font-size: 23px; padding-left: 56px }

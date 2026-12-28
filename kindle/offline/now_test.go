@@ -329,6 +329,12 @@ func TestChoiceProjection(t *testing.T) {
 	if !same(result.State, own) || result.Edits.at("theme") != 1 || result.Edits.at("view") != 1 {
 		t.Fatal("lost local choice")
 	}
+	// A device that knows Bookshelf keeps it. One that does not gets the default.
+	for header, want := range map[string]string{"theme.shelf": `"shelf"`, "": `"pixel"`} {
+		h = withheld{}
+		h.limit(header, fields{"theme": encoded("shelf")})
+		expect(t, h.outgoing(own), map[string]string{"theme": want})
+	}
 }
 
 func TestSharedFiveMinutesFinishOffline(t *testing.T) {

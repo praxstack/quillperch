@@ -348,6 +348,20 @@ def test_desktop():
                         assert cards == ["0", "2", "1", "0"]
                     seen.add(page.inner_html("#deskTime"))
                 assert len(seen) == 4
+                # Blueprint has white ink, so the numbers on its white cards are blue.
+                blue = page.evaluate(
+                    """()=>{Object.assign(state,{digits:'flip',theme:'blueprint'});tick();
+                    return getComputedStyle(document.querySelector('#clock svg text')).fill}"""
+                )
+                assert blue == "rgb(23, 74, 128)"
+                for theme in ["blueprint", "pixel"]:
+                    chosen = page.evaluate(
+                        """t=>{state.theme=t;tick();page('watches');
+                        const ink=getComputedStyle(document.querySelector('.pick.art .selected .digitArt text')).fill;
+                        page('home');return ink}""",
+                        theme,
+                    )
+                    assert chosen == "rgb(255, 255, 255)", theme
                 # Short windows keep the bottom row, even with four long priorities.
                 page.evaluate("window.keptSave=save;save=()=>{}")
                 for width, height in [(860, 605), (800, 600), (1040, 720)]:
