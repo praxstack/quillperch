@@ -17,6 +17,10 @@ import (
 	"kindle-desk/panel/internal/store"
 )
 
+// How long a test desk lives without news. Its first file save can take over
+// 100 ms on a busy computer, and a desk that ran out by then never opens.
+const slowStart = time.Second
+
 func TestLeaseIsolation(t *testing.T) {
 	db, err := store.Create(filepath.Join(t.TempDir(), "desk"), newDesk(time.Now()))
 	if err != nil {
@@ -179,7 +183,7 @@ func TestWatchdogBoundaries(t *testing.T) {
 			defer r.Close()
 			defer w.Close()
 			go w.Write([]byte{1})
-			err := supervise(r, f, marker, 100*time.Millisecond, 5*time.Millisecond, time.Millisecond)
+			err := supervise(r, f, marker, slowStart, 5*time.Millisecond, time.Millisecond)
 			if !errors.Is(err, tc.want) || strings.Join(f.log, " ") != tc.log {
 				t.Fatalf("%v %v", err, f.log)
 			}
@@ -214,7 +218,7 @@ func TestScriptLauncherPasses(t *testing.T) {
 		marker := filepath.Join(t.TempDir(), "pending")
 		r, w := io.Pipe()
 		go w.Write([]byte{1})
-		err := supervise(r, f, marker, 100*time.Millisecond, 5*time.Millisecond, time.Millisecond)
+		err := supervise(r, f, marker, slowStart, 5*time.Millisecond, time.Millisecond)
 		r.Close()
 		w.Close()
 		if !errors.Is(err, tc.want) || strings.Join(f.log, " ") != tc.log {
