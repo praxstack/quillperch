@@ -61,7 +61,15 @@ func cmdNoteSet(x *tool, pos []string, opt map[string]string) (*answer, error) {
 	rev, err := x.change(func(d *desk, now time.Time) ([]op, bool, error) {
 		note := words
 		day, _ = dayOf(opt["date"], now)
-		if old := d.Journal[day]; add && old != "" {
+		old := d.Journal[day]
+		if add && old == "" && day <= d.Archived {
+			year, err := x.archivedYear(day[:4])
+			if err != nil && !errors.Is(err, errNoYear) {
+				return nil, false, err
+			}
+			old = year.Journal[day]
+		}
+		if add && old != "" {
 			var err error
 			if note, err = text("note with your addition", old+"\n"+words, noteLimit, true); err != nil {
 				return nil, false, err

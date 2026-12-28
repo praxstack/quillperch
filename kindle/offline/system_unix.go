@@ -42,6 +42,10 @@ func onlyMine(info os.FileInfo) bool {
 	return info.Mode().Perm() == want && ownedBy(info, uint32(os.Geteuid()))
 }
 
+// closeToOthers has nothing to do here. The folder is made with mode 0700, and
+// listenControl refuses any other.
+func closeToOthers(string) error { return nil }
+
 func closedToOthers(info os.FileInfo) bool { return info.Mode().Perm()&0077 == 0 }
 
 // bindControl makes the socket. The caller holds the lock, so an older one was

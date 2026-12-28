@@ -53,7 +53,7 @@ You can also build both files on a Mac or on Linux: add `--target windows/amd64`
 - **Pair** with `pixel.exe pair --code`. When Windows asks, allow `desk-server.exe` on private networks only.
 - **Start it when you sign in:** `pixel login` does not work on Windows. Press Windows+R, open `shell:startup` and put a shortcut to `pixel.exe` there, with `open` after the name under **Target**. It also shows the desk.
 - **Stop it** in Task Manager: end `desk-server.exe`. Saved changes are safe.
-- **Your desk** is in `%LocalAppData%\Quillperch`. Windows keeps other accounts out of that folder, and Quillperch relies on that: tokens and the pairing key are files there without further encryption. `QUILLPERCH_DATA` must therefore name a folder inside your own user folder.
+- **Your desk** is in `%LocalAppData%\Quillperch`. Each time it starts, the helper closes that folder to every other account except Windows itself and its administrators: tokens and the pairing key are files there without further encryption. `QUILLPERCH_DATA` must therefore name a folder inside your own user folder.
 - **A Markdown folder** cannot be linked on Windows yet.
 
 ## What needs a Mac
@@ -71,6 +71,6 @@ Everything is in `~/.local/share/quillperch`, or in `$XDG_DATA_HOME/quillperch`.
 | `keys` | Tokens and private calendar links. A Mac keeps these in its Keychain. Here they are files that only your account can read, without further encryption |
 | `helper.log` | Why the helper could not start, if `pixel open` started it |
 
-**Back up** with `pixel backup desk.json`. **Restore** with `pixel restore desk.json`, which first shows what is in the file and a code, and changes nothing. Run it again with `--confirm` and that code. The desk you had stays beside the restored one, in a folder named `Desk before` and the time.
+**Back up** with `pixel backup desk.json`. **Restore** with `pixel restore desk.json`, which first shows what is in the file and a code, and changes nothing. Run it again with `--confirm` and that code. The desk you had stays beside the restored one, in a folder named `Desk before` and the time. If the computer stops in the middle of a restore, the next start finishes it.
 
 If the helper says that it cannot open the desk safely, keep the folder and restore a backup in the same way.

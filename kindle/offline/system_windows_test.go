@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,5 +135,44 @@ func TestDataStaysInTheUserFolder(t *testing.T) {
 	}
 	if inUserFolder(filepath.Join(link, "desk")) || !inUserFolder(filepath.Join(home, "new", "desk")) {
 		t.Error("judged a folder by its name")
+	}
+}
+
+// A folder that was open to everyone is closed before anything is kept in it.
+func TestTheDataFolderIsClosedToOthers(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const everyone = "*S-1-1-0"
+	if out, err := exec.Command("icacls", folder, "/grant", everyone+":(OI)(CI)R").CombinedOutput(); err != nil {
+		t.Skip("no icacls here:", err, string(out))
+	}
+	rules := func(path string) string {
+		out, err := exec.Command("icacls", path).CombinedOutput()
+		if err != nil {
+			t.Fatal(err, string(out))
+		}
+		return string(out)
+	}
+	if out := rules(folder); strings.TrimSpace(out) == "" {
+		t.Skip("icacls says nothing here, as in Wine")
+	} else if !strings.Contains(out, "Everyone") {
+		t.Fatal("the folder was not open to begin with", out)
+	}
+	if err := closeToOthers(folder); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(folder, "control.sock")
+	if err := os.WriteFile(file, []byte("secret"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{folder, file} {
+		if out := rules(path); strings.Contains(out, "Everyone") {
+			t.Fatal("still open to everyone", out)
+		}
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != "secret" {
+		t.Fatal("closed to this user as well", err)
 	}
 }

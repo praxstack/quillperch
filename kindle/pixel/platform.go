@@ -91,6 +91,10 @@ func (x *tool) startHelper() error {
 	if err := os.Mkdir(folder, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
+	// The helper refuses such a folder too, but only after the log was emptied.
+	if info, err := os.Lstat(folder); err != nil || !info.IsDir() || !private(info) {
+		return refused("The folder "+folder+" is open to other accounts, or is a link.", "Close it with: chmod 700 \""+folder+"\"")
+	}
 	log, err := os.OpenFile(filepath.Join(folder, "helper.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
 		return err

@@ -31,3 +31,6 @@ func peerUser(from net.Conn) (uint32, bool) {
 	})
 	return cred.UID, err == nil && failed == 0 && cred.Version == 0 && size >= 8
 }
+
+// pageUser is asked only without the Mac app.
+func pageUser(string, string) (uint32, bool) { return 0, false }

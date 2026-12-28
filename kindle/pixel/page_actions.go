@@ -284,9 +284,23 @@ func cmdCardReview(x *tool, pos []string, _ map[string]string) (*answer, error) 
 		return saved(d.Revision, oneLine(c[1])+"\n      "+indent(c[2]), map[string]any{"number": n, "subject": c[0], "question": c[1], "answer": c[2]}), nil
 	}
 	var next cardReview
+	var chosen []string
 	rev, err := x.change(func(d *desk, now time.Time) ([]op, bool, error) {
-		if _, err := card(d); err != nil {
+		c, err := card(d)
+		if chosen == nil && err != nil {
 			return nil, false, err
+		}
+		if chosen == nil {
+			chosen = c
+		}
+		// A sync in between can move the card to another number.
+		if err != nil || !slices.Equal(c, chosen) {
+			same := func(other []string) bool { return slices.Equal(other, chosen) }
+			at := slices.IndexFunc(d.Extra, same)
+			if at < 0 || slices.IndexFunc(d.Extra[at+1:], same) >= 0 {
+				return nil, false, refused("The cards changed in between.", "Look again with: pixel card due")
+			}
+			n, name = at+1, strconv.Itoa(builtInCards+at)
 		}
 		// The page's own steps. Good doubles the wait, up to 90 days.
 		next = cardReview{Days: int64(grade)}

@@ -37,6 +37,51 @@ func ownedByUser(os.FileInfo) bool     { return true }
 func onlyMine(info os.FileInfo) bool   { return info.IsDir() || info.Mode().IsRegular() }
 func closedToOthers(os.FileInfo) bool  { return true }
 
+var security = syscall.NewLazyDLL("advapi32.dll")
+var readDescriptor = security.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
+var setFileSecurity = security.NewProc("SetFileSecurityW")
+
+// closeToOthers gives the folder, and what is made in it later, to this user,
+// Windows itself and its administrators. It is what mode 0700 is elsewhere. A
+// folder that someone shared before does not stay shared.
+func closeToOthers(folder string) error {
+	token, err := syscall.OpenCurrentProcessToken()
+	if err != nil {
+		return err
+	}
+	defer token.Close()
+	user, err := token.GetTokenUser()
+	if err != nil {
+		return err
+	}
+	id, err := user.User.Sid.String()
+	if err != nil {
+		return err
+	}
+	rules, err := syscall.UTF16PtrFromString("D:P(A;OICI;FA;;;" + id + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	if err != nil {
+		return err
+	}
+	name, err := syscall.UTF16PtrFromString(folder)
+	if err != nil {
+		return err
+	}
+	var descriptor uintptr
+	if ok, _, err := readDescriptor.Call(uintptr(unsafe.Pointer(rules)), 1, uintptr(unsafe.Pointer(&descriptor)), 0); ok == 0 {
+		return err
+	}
+	defer syscall.LocalFree(syscall.Handle(descriptor))
+	const accessList = 4
+	if ok, _, err := setFileSecurity.Call(uintptr(unsafe.Pointer(name)), accessList, descriptor); ok == 0 {
+		return err
+	}
+	return nil
+}
+
+// pageUser is not asked on Windows, where other accounts cannot read the
+// arguments of the browser.
+func pageUser(string, string) (uint32, bool) { return uint32(os.Getuid()), true }
+
 // bindControl listens on this computer only. Windows cannot say which user is
 // connected, so the file in the socket's place holds the address and a secret.
 // Only this user can read it, and every request has to bring the secret.

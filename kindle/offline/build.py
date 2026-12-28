@@ -73,6 +73,7 @@ def build(output, arm, desktop=False, target=None):
             "looks.go",
             "apply.go",
             "archive.go",
+            "adopt.go",
             "assets.go",
             "merge.go",
             "sync.go",

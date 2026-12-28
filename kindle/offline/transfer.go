@@ -505,6 +505,11 @@ func transfer(action, dir, file, digest string) error {
 		return json.NewEncoder(os.Stdout).Encode(p)
 	case "restore-current":
 		return restoreCurrent(file, dir, digest)
+	case "adopt": // file is the copy, digest the name for the desk it replaces
+		if filepath.Dir(file) != dir {
+			return store.ErrInvalid
+		}
+		return adopt(dir, adoption{filepath.Base(file), digest})
 	case "restore":
 		return restoreDesk(file, dir, digest)
 	}

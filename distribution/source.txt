@@ -64,6 +64,8 @@ kindle/keys.go
 kindle/main.go
 kindle/main_test.go
 kindle/offline/README.md
+kindle/offline/adopt.go
+kindle/offline/adopt_test.go
 kindle/offline/agenda.go
 kindle/offline/agenda_test.go
 kindle/offline/apply.go
@@ -263,6 +265,7 @@ kindle/pixel/quotes.go
 kindle/pixel/races_test.go
 kindle/pixel/reader.go
 kindle/pixel/reader.tar
+kindle/pixel/review_test.go
 kindle/pixel/screenshot.go
 kindle/pixel/setup.go
 kindle/pixel/setup_test.go

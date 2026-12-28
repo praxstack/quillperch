@@ -10,8 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"kindle-desk/panel/internal/store"
 )
 
 // backupInfo is what the helper reads from a backup after checking it.
@@ -62,7 +60,7 @@ func cmdBackup(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	if err := x.client.json("POST", "/backup", encode(map[string]string{"file": path}), 45*time.Second, &info); err != nil {
 		return nil, err
 	}
-	return &answer{map[string]any{"path": path, "code": info.Digest[:12], "day": info.Day}, "Saved " + path + "\n" + info.text() + "\nIt holds your notes without encryption. Keep it private."}, nil
+	return &answer{map[string]any{"path": path, "code": info.Digest[:12], "day": info.Day, "missingPictures": info.MissingPictures}, "Saved " + path + "\n" + info.text() + "\nIt holds your notes without encryption. Keep it private."}, nil
 }
 
 func helperTransfer(args ...string) ([]byte, error) {
@@ -100,7 +98,7 @@ func cmdRestore(x *tool, pos []string, opt map[string]string) (*answer, error) {
 	if _, err := os.Stat(filepath.Join(root, "Sync", "peer.pem")); err == nil {
 		paired = "\nA Kindle is paired. At the next sync its priorities and look win over the backup's, and notes from both are joined. To keep the backup as it is, unpair first: pixel pair remove"
 	}
-	data := map[string]any{"code": code, "day": info.Day, "restored": false}
+	data := map[string]any{"code": code, "day": info.Day, "restored": false, "missingPictures": info.MissingPictures, "kindlePaired": paired != ""}
 	if opt["confirm"] == "" {
 		return &answer{data, info.text() + paired + "\nNothing was changed. To restore it: pixel restore \"" + pos[0] + "\" --confirm " + code}, nil
 	}
@@ -124,16 +122,15 @@ func cmdRestore(x *tool, pos []string, opt map[string]string) (*answer, error) {
 		}
 	}
 	desk, before := filepath.Join(root, "desk"), filepath.Join(root, "Desk before "+stamp)
-	err = store.Rename(desk, before)
-	if err == nil || os.IsNotExist(err) {
-		if err = store.Rename(copied, desk); err != nil {
-			err = errors.Join(err, store.Rename(before, desk))
-		}
-	}
+	_, err = helperTransfer("adopt", "-store", root, "-file", copied, "-expected", filepath.Base(before))
+	_, there := os.Lstat(desk)
 	if running {
 		if again := x.launch(); err == nil && again != nil {
 			return nil, refused("The backup is restored, but the helper did not start.", "Start it with: pixel open")
 		}
+	}
+	if err != nil && there != nil {
+		return nil, refused("The restore was cut off.", "Nothing is lost. The helper finishes it when it starts: pixel open")
 	}
 	if err != nil {
 		return nil, refused("The desk's folder could not be changed.", "Your desk is as it was. The backup is in "+copied+".")

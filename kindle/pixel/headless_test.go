@@ -196,3 +196,33 @@ func TestHeadlessKeepsConnectorsFresh(t *testing.T) {
 	}
 	t.Fatal("no connector was looked at", said)
 }
+
+// An open folder can hold a link in the log's place.
+func TestStartingLeavesAnOpenFolderAlone(t *testing.T) {
+	f := headless(t)
+	folder := os.Getenv("QUILLPERCH_DATA")
+	log := filepath.Join(folder, "helper.log")
+	if os.Mkdir(folder, 0700) != nil || os.WriteFile(log, []byte("theirs"), 0600) != nil || os.Chmod(folder, 0777) != nil {
+		t.Fatal("no folder")
+	}
+	if info, err := os.Stat(folder); err != nil || private(info) {
+		t.Skip("this system keeps no such mode")
+	}
+	exe, _ := os.Executable()
+	beside := filepath.Join(filepath.Dir(exe), filepath.Base(server))
+	if _, err := os.Stat(beside); err != nil {
+		program, _ := os.ReadFile(server)
+		if err := os.WriteFile(beside, program, 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Remove(beside) })
+	}
+	x := &tool{client: newClient(f.socket), now: time.Now}
+	if err := x.startHelper(); err == nil {
+		x.client.send("POST", "/close", nil, time.Second)
+		t.Fatal("started there")
+	}
+	if raw, _ := os.ReadFile(log); string(raw) != "theirs" {
+		t.Fatal("emptied the file")
+	}
+}

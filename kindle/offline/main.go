@@ -46,6 +46,7 @@ func newDesk(t time.Time) []byte {
 }
 
 type app struct {
+	cookieMu             sync.Mutex
 	connectors           *registry
 	readerConnectors     atomic.Pointer[map[string]string]
 	notesMu              sync.Mutex
@@ -107,8 +108,23 @@ func newApp(db *store.Store) *app {
 
 func sameSecret(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
+// ownPage reports whether a program of this user, or of the system, asks.
+func (a *app) ownPage(from string) bool {
+	user, ok := pageUser(from, a.listenHost)
+	return ok && (user == uint32(os.Getuid()) || user == 0)
+}
+
+// newCookie ends every page that is open.
+func (a *app) newCookie() {
+	a.cookieMu.Lock()
+	defer a.cookieMu.Unlock()
+	a.cookie = secret()
+}
+
 func (a *app) hasCookie(r *http.Request) bool {
 	c, err := r.Cookie("pixel_session")
+	a.cookieMu.Lock() // not a.mu, which a slow save holds
+	defer a.cookieMu.Unlock()
 	return err == nil && sameSecret(c.Value, a.cookie)
 }
 
@@ -199,15 +215,24 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	default:
 	}
+	// Another page can have taken over while the body was on its way.
+	if path != "/v2/session" && !a.hasCookie(r) {
+		w.WriteHeader(403)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if path == "/v2/session" {
 		if key != "open" || a.grant == "" || !sameSecret(string(body), a.grant) || !time.Now().Before(a.expires) {
 			w.WriteHeader(403)
 			return
 		}
+		if a.headless && !a.ownPage(r.RemoteAddr) {
+			w.WriteHeader(403)
+			return
+		}
 		a.grant = ""
 		if a.headless { // the page before this one is locked now
-			a.cookie = secret()
+			a.newCookie()
 		}
 		http.SetCookie(w, &http.Cookie{Name: "pixel_session", Value: a.cookie, Path: "/v2/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		a.view(w)
@@ -266,7 +291,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/v2/exit":
 		http.SetCookie(w, &http.Cookie{Name: "pixel_session", Path: "/v2/", HttpOnly: true, MaxAge: -1})
 		if a.headless { // the page ends, the desk keeps syncing
-			a.cookie = secret()
+			a.newCookie()
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
