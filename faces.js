@@ -457,7 +457,9 @@ function paintFace(date, hm, msg, important, event) {
   attr("data-length", size);
   paintArt(date);
   if (illustrated(state.theme)) {
-    illustratedTap.room(!event && size !== "small");
+    // Roomy rows leave space for a few lines, shared by the quote and the
+    // next event. Up to 110 letters fit on the reader, even the widest ones.
+    illustratedTap.room(size !== "small" && (quote || msg).length + (event ? event.title.length : 0) <= 110);
     return;
   }
   if (face === "digital") return;

@@ -117,6 +117,9 @@ test("screens that repeat someone's words use the reader's rule", () => {
   }
 });
 
+// Too many words for roomy rows.
+const busy = {title:"W".repeat(110)};
+
 function illustrated(t) {
   t.mock.timers.enable({apis:["setTimeout"]});
   const events = {}, attrs = {}, writes = [];
@@ -133,6 +136,16 @@ function illustrated(t) {
   return {c, events, attrs, writes, paint, advance: ms=>t.mock.timers.tick(ms)};
 }
 
+test("a next event keeps the roomy rows until the words need the space", t => {
+  const {c, attrs, paint} = illustrated(t);
+  for (const [quote, title, room] of [["Read a page.", "Study group", "yes"], ["W".repeat(50), "W".repeat(60), "yes"],
+    ["W".repeat(51), "W".repeat(60), "no"], ["W".repeat(90), null, "yes"], ["W".repeat(91), null, "no"]]) {
+    c.quote = quote;
+    paint(title && {title});
+    assert.equal(attrs["data-room"], room, `${quote.length} and ${title && title.length}`);
+  }
+});
+
 test("illustrated spacing waits for the last finger and the delayed click", t => {
   const {c, events, attrs, writes, paint, advance} = illustrated(t);
   for (const theme of ["shelf","type","blueprint","botanical","month"]) {
@@ -144,7 +157,7 @@ test("illustrated spacing waits for the last finger and the delayed click", t =>
     paint(null,"12:01");
     assert.deepEqual(writes,[]);
     events.touchstart({touches:[{},{}]});
-    paint({title:"Meeting"});
+    paint(busy);
     events.touchend({touches:[{}]});
     advance(500);
     assert.equal(attrs["data-room"],"yes");
@@ -166,7 +179,7 @@ test("illustrated spacing waits for the last finger and the delayed click", t =>
     events.touchcancel({type:"touchcancel",touches:[]});
     assert.equal(attrs["data-room"],"yes");
     events.mousedown();
-    paint({title:"Meeting"});
+    paint(busy);
     assert.equal(attrs["data-room"],"yes");
     events.mouseup();
     advance(0);
@@ -177,7 +190,7 @@ test("illustrated spacing waits for the last finger and the delayed click", t =>
 test("quick taps replace earlier deadlines and a lost touchend recovers", t => {
   const {c, events, attrs, paint, advance} = illustrated(t);
   c.quote="Read";
-  paint({title:"Meeting"});
+  paint(busy);
   for (let i=0; i<3; i++) {
     events.touchstart({touches:[{}]});
     paint(null);
@@ -195,7 +208,7 @@ test("quick taps replace earlier deadlines and a lost touchend recovers", t => {
 test("changing notes and agenda keep their height through a tap", t => {
   const {c, events, paint, advance} = illustrated(t);
   c.quote="Read";
-  paint({title:"Meeting"});
+  paint(busy);
   c.put("agenda","Meeting");
   events.touchstart({touches:[{}]});
   c.quote="W".repeat(80);

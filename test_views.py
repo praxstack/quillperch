@@ -977,7 +977,8 @@ def illustrated_taps(browser, url):
             """theme=>{
               window.hit=window.atClick=null;
               Object.assign(state,{theme,rotation:'portrait',tasks:['One','Two','Three','Four'],
-                done:[false,false,false,false],end:0,left:1500,quote:'off',
+                done:[false,false,false,false],end:0,left:1500,quote:'mine',
+                myQuotes:[{id:'one',text:'W'.repeat(80),by:''}],
                 events:[{time:offset(1)+'T12:00',title:'W'.repeat(60)}]});
               page('home');rows();tick();
               return positions();
@@ -1013,6 +1014,38 @@ def illustrated_taps(browser, url):
         if target == "#due":
             expect(page.locator("#review")).to_be_visible()
         expect(page.locator("body")).to_have_attribute("data-room", "yes")
+    page.close()
+
+
+def illustrated_space(browser, url):
+    """A usual day fills the reader and keeps the quote off the buttons."""
+    page = browser.new_page(viewport={"width": 600, "height": 800})
+    page.goto(url, wait_until="networkidle")
+    for theme, rotation, busy in itertools.product(
+        ("shelf", "type", "blueprint", "botanical", "month"),
+        ("portrait", "left", "right"),
+        (False, True),
+    ):
+        left, above = page.evaluate(
+            """([theme,rotation,busy])=>{
+          save=()=>{};
+          Object.assign(state,{theme,rotation,done:[true,false,false,false],end:0,left:1500,quote:'mine',
+            tasks:busy?Array(4).fill('W'.repeat(56)):['Read','Solve','Draw','Plan'],
+            myQuotes:[{id:'one',text:busy?'W'.repeat(50):'You only need the next step.',by:''}],
+            events:[{time:offset(1)+'T12:00',title:busy?'W'.repeat(60):'Quarterly research planning and review of open study questions'}]});
+          page('home');rows();tick();
+          // Page units, whichever way the sheet is turned.
+          const across=rotation==='portrait'?['top','bottom']:rotation==='left'?['left','right']:['right','left'];
+          const sign=rotation==='right'?-1:1, end=e=>sign*e.getBoundingClientRect()[across[1]];
+          const words=document.createRange();words.selectNodeContents(el('message'));
+          const bottom=rotation==='portrait'?innerHeight:rotation==='left'?innerWidth:0;
+          return [bottom-Math.max(...[...document.querySelectorAll('#home button')].filter(e=>e.offsetWidth).map(end)),
+            sign*el('controls').getBoundingClientRect()[across[0]]-end(words)];
+        }""",
+            [theme, rotation, busy],
+        )
+        assert left >= 0 and above >= 8, (theme, rotation, busy, left, above)
+        assert busy or left <= 80, (theme, rotation, left)
     page.close()
 
 
@@ -1329,7 +1362,7 @@ def illustrated_desks(page, wide=False):
                             if(!mark.offsetHeight||!title.offsetHeight||!title.textContent.includes(state.tasks[i]))out.push('priority '+i);
                             if(type?!art.content.includes(state.done[i]?'[x]':'[ ]'):art.backgroundImage==='none')out.push('mark '+i);
                             if(!wide){
-                              const free=sample==='free';
+                              const free=['free','events','running'].includes(sample);
                               const month=state.theme==='month';
                               const expected=height===800?(turned?(free?62:56):month?(free?66:56):(free?78:64)):
                                 type?(turned?48:52):56;
@@ -1459,6 +1492,7 @@ def hosted(engine, handler):
             assert page.evaluate("getComputedStyle(el('watch')).display") != "flex"
             if engine.name == "chromium":
                 illustrated_taps(browser, page.url)
+            illustrated_space(browser, page.url)
             illustrated_desks(page)
         narrow_desks(page)
         for check in (library, pickers, views, quiet_screen, short_layout, writing):
