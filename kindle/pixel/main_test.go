@@ -701,7 +701,15 @@ func TestTextOutputIsSafe(t *testing.T) {
 	if x.main([]string{"--socket", f.socket, "show"}, &bad) != 0 || strings.ContainsAny(out.String(), "\x1b\x07\u202e") || !strings.Contains(out.String(), "evil") {
 		t.Fatalf("%q", out.String())
 	}
+	out.Reset()
+	if x.main([]string{"help"}, &bad) != 0 {
+		t.Fatal(bad.String())
+	}
+	all := out.String()
 	for name := range commands {
+		if !strings.Contains(all, "  pixel "+name+" ") {
+			t.Errorf("missing from pixel help: %s", name)
+		}
 		out.Reset()
 		if x.main(append([]string{"help"}, strings.Fields(name)...), &bad) != 0 || !strings.Contains(out.String(), name) {
 			t.Fatal(name)

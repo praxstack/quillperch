@@ -107,7 +107,9 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `notes dismiss` | Hide current notices about other copies. The files stay in the folder |
 | `notes pin <path>`, `notes unpin <path>` | Show or hide a note on the desk. Paths start in the linked folder |
 | `plan show`, `plan set` | Replaces tomorrow's four priorities |
-| `card list`, `card add` | Subject, question, answer |
+| `card list`, `card add <subject> <question> <answer>` | List your revision cards with IDs or add one |
+| `card remove <id>`, `card remove --subject <subject>` | Remove one card or every card with that exact subject |
+| `card import <file\|-> [--subject <subject>] [--dry-run]` | Read CSV, TSV or Anki notes in plain text. Use `-` for standard input |
 | `calendar status`, `calendar allow` | Check calendar access or ask macOS to enable it |
 | `calendar list` | All calendars on this Mac by account, with shared calendars ticked |
 | `calendar share <name or id>`, `calendar unshare <name or id>` | Tick or untick a calendar in the Mac app |
@@ -117,6 +119,85 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `connect add <id> [--name <name>] [--target <id>] [--folder <path>]`, `connect remove <id> [--target <id>]` | Connect or disconnect one. Give a token or private link on standard input, never as an argument |
 | `connect pick <id> --target <item>` | Use an item that `connect show` lists, as a priority or a revision card |
 | `mcp` | MCP server, below |
+
+### Revision cards
+
+```sh
+pixel card import cards.csv --dry-run
+pixel card import cards.csv
+printf 'What is 3 squared?\t9\n' | pixel card import - --subject Maths
+pixel card list
+pixel card remove --subject Maths
+```
+
+Give each CSV or TSV row a question and answer, or put the subject first.
+The default subject is `My revision`. An optional header can name the columns
+in any order. Keep the same number of columns throughout. Use double quotes
+around fields containing a separator, a line break or a double quote. Write
+each double quote inside the field twice.
+
+```csv
+subject,question,answer
+Maths,What is 2 cubed?,8
+Geography,"Which city is in Peru, Lima or Quito?",Lima
+```
+
+In Anki, choose **File > Export > Notes in Plain Text**. Keep the lines
+beginning with `#`. The importer reads the separator, HTML setting, column
+names and positions of the deck, note type, tags and GUID. It uses the deck
+as the subject and the front and back as the question and answer. Without
+those names it takes the first two fields left after the metadata. Use
+`--subject` to override the subject on every row.
+
+**Older Anki exports without headers** follow the same rules as plain CSV
+and TSV. Tags such as `<img>` and text such as `[sound:bell.mp3]` stay literal.
+To convert an older HTML export, add `#html:true` on a line at the top. If
+the third column holds tags, add `#tags column:3` on its own line too.
+
+Only `#html:true` turns simple HTML into plain text. Anki files with headers
+also treat `[sound:...]` as audio. If a side combines words and media, the
+importer keeps the words and reports the omitted media on that line.
+
+**Import limits**
+
+* Both files and standard input must be UTF-8 text, at most 8 MiB and
+  100,000 data rows, including skips and repeats.
+* One import can add up to 1,000 cards, including restorations.
+* The desk can hold up to 2,000 personal cards after an import. Removed cards
+  still count because they keep their place. Restoring one uses the same place.
+* Imports leave 256 KiB of the 4 MiB desk free for daily writing. The size
+  check includes existing desk contents and the space needed to encode each edit.
+
+The tool checks the whole file against the current desk before the first save.
+Broken quoting, inconsistent column counts, bad headers, invalid UTF-8 or an
+import limit stop the whole import. The message gives the line and reason.
+Use `--dry-run` to see the counts, warnings and skipped lines without saving.
+
+The importer skips cloze notes, empty rows or fields, sides containing only
+media and rows with a field over its limit. It never shortens a field to fit.
+The limits in UTF-16 units are 60 for the subject, 180 for the question and
+500 for the answer. Many emoji count as two units.
+
+`pixel card list` shows each card's ID in text and JSON. Give `pixel card remove`
+the full ID or a unique start of at least four characters. IDs follow the
+words when sync moves a card. Identical copies have separate IDs. Removing
+a card hides it from review. To remove a whole subject, use its exact name.
+
+Import matches the subject, question and answer exactly after trimming the
+fields. If any copy is still in review, the row counts as already there.
+A repeat in the file points to its first line. If all copies were removed,
+one comes back due now.
+
+**If an import stops**, run it again with the same file and options. Each
+save covers up to 64 edits. Earlier saves stand. The report counts only
+confirmed additions. If the last reply was lost, that batch may already be
+saved. The next run checks the desk again and adds only what remains.
+
+With `--json`, the report includes `added`, `restored`, `already`, `skipped`,
+`pending`, `dryRun` and a `rows` list with line numbers, outcomes, reasons and
+warnings. `restored` is part of `added`. If a save is uncertain, `unconfirmed`
+is the part of `pending` that may already be saved. On a dry run the counts
+show what would happen.
 
 ### Markdown and Obsidian
 
@@ -285,6 +366,8 @@ args = ["mcp"]
 ```
 
 The server offers `desk_show`, `desk_calendar`, `desk_calendar_show`, `desk_task`, `desk_next`, `desk_focus`, `desk_park`, `desk_timer`, `desk_look`, `desk_quote`, `desk_wallpaper`, `desk_event`, `desk_note`, `desk_notes`, `desk_plan`, `desk_card` and `desk_connect`. It checks every argument and tells agents to treat your saved text as data.
+
+`desk_card` can list cards, add one or remove one by ID. Importing files and removing a whole subject are only available from the command line.
 
 `desk_screenshot` saves the Mac page. `desk_kindle` accepts an `action` of `connect`, `status`, `open`, `close`, `wake`, `sleep`, `screenshot`, `pair` or `unpair`. An agent is refused `connect`, `pair` and `unpair`, and `link` and `unlink` in `desk_notes`: it is told to ask you, and you run them yourself with `pixel`. Both screenshots accept an optional absolute `path`, and Kindle screenshots accept `open` (boolean).
 

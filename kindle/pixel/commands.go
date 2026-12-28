@@ -110,6 +110,8 @@ func init() {
 		"plan set":     {"<text> [<text> ...]", "Replace tomorrow's priorities, up to four", nil, cmdPlanSet},
 		"card list":    {"", "Your own revision cards", nil, cmdCardList},
 		"card add":     {"<subject> <question> <answer>", "Add a revision card", nil, cmdCardAdd},
+		"card remove":  {"<id> | --subject <subject>", "Remove one card or all cards with this subject", map[string]bool{"subject": true}, cmdCardRemove},
+		"card import":  {"<file|-> [--subject <subject>] [--dry-run]", "Read CSV, TSV or Anki notes in plain text", map[string]bool{"subject": true, "dry-run": false}, cmdCardImport},
 	}
 }
 
