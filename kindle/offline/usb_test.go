@@ -308,6 +308,12 @@ func TestHealthTellsTheKindlesSyncState(t *testing.T) {
 	if got := state(); got != "pair" {
 		t.Fatal("refused:", got)
 	}
+	// The same words as on the sync page, which knows what is not shared.
+	a.peerStatus = func() (string, int64) { return "connected", 0 }
+	a.timerHeld.Store(true)
+	if got := state(); got != "timer" {
+		t.Fatal("without the timer:", got)
+	}
 	a.recovery = &recoveryNotice{Reason: "both"}
 	if got := state(); got != "" {
 		t.Fatal("told from a recovery page", got)

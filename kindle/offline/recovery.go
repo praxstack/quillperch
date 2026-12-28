@@ -60,7 +60,8 @@ func openStore(dir string) (*store.Store, bool, error) {
 	if _, ok := readRecord(fixed.View()); !ok {
 		return db, false, err
 	}
-	// A launch can end before anyone reads it, such as at the sleep check.
+	// A launch can end before anyone reads it, such as at the sleep check. If
+	// this cannot be saved, this launch still says it.
 	_ = replaceFile(filepath.Join(dir, rebuiltMark), nil)
 	return fixed, true, nil
 }

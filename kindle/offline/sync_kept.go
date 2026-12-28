@@ -188,6 +188,7 @@ func (a *app) serveKept(w http.ResponseWriter, name string) {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			return
 		}
+		a.rebuilt.Store(false)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

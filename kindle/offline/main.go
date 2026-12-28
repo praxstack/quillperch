@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -54,6 +55,7 @@ type app struct {
 	dailyWait, inboxWait noteWait
 	notesProblem         atomic.Pointer[string]
 	usb                  string
+	rebuilt              atomic.Bool // in this launch, and not told yet
 	restart              bool
 	native               chan string // private requests for the supervising Mac app
 	clockBase            time.Time
@@ -132,11 +134,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// Only one word, and only on the Kindle, where a file alone cannot tell
 			// whether the pairing is accepted.
 			if a.usb != "" && a.recovery == nil {
-				state := "off"
-				if status := a.link().status; status != nil {
-					state, _ = status()
-				}
-				health["syncState"] = state
+				health["syncState"] = cmp.Or(a.peerNews(), "off")
 			}
 			json.NewEncoder(w).Encode(health)
 			return
@@ -322,7 +320,7 @@ func (a *app) view(w http.ResponseWriter) {
 	_, offset := now.Zone()
 	_, e := os.Lstat(filepath.Join(a.dir, rebuiltMark))
 	json.NewEncoder(w).Encode(map[string]any{
-		"usb": a.usb != "", "previous": a.hasPrevious(), "repaired": e == nil,
+		"usb": a.usb != "", "previous": a.hasPrevious(), "repaired": e == nil || a.rebuilt.Load(),
 		"generation": decimal(v.Generation), "revision": decimal(r.Revision),
 		"sequence": decimal(r.Sequence), "prefix": secret()[:32],
 		"state": r.State, "pendingDrafts": pending, "draftNotice": draftErr != nil, "token": a.write, "display": a.display.rotate(), "watch": a.display.pipe != nil,
@@ -362,13 +360,14 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	}
 	conflict := usb != "" && bothDesks(usb)
 	var db *store.Store
+	rebuilt := false
 	if conflict {
 		err = store.ErrRecovery
 	} else if create {
 		db, err = store.Create(dir, newDesk(time.Now()))
 	} else if watch {
 		// On the Kindle the only other way out is a USB cable and a Mac.
-		db, _, err = openStore(dir)
+		db, rebuilt, err = openStore(dir)
 	} else {
 		db, err = store.Open(dir)
 	}
@@ -418,6 +417,7 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	a.dir = dir
 	a.recovery = warning
 	a.usb = usb
+	a.rebuilt.Store(rebuilt)
 	if warning != nil && warning.Reason != "first" {
 		a.recordStatus(warning.Reason, 0)
 	}
