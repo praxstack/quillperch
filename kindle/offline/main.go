@@ -53,6 +53,9 @@ type app struct {
 	readerConnectors     atomic.Pointer[map[string]string]
 	notesMu              sync.Mutex
 	dailyWait, inboxWait noteWait
+	ownWaits             map[string]*noteWait // notesMu guards all three waits
+	marks                highlightBox
+	replaced             replacedPriorities
 	notesProblem         atomic.Pointer[string]
 	usb                  string
 	rebuilt              atomic.Bool // in this launch, and not told yet

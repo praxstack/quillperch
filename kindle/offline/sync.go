@@ -573,6 +573,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "POST" && r.URL.Path == "/v2/sync/screen":
 		h.receiveScreen(w, r)
+	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == highlightsPath:
+		h.serveHighlights(w, r)
 	case r.Method == "POST" && r.URL.Path == "/v2/sync":
 		// TLS has verified the paired certificate. Only trust the socket address.
 		if remote, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
@@ -957,6 +959,9 @@ var errWake = errors.New("reader woke up")
 func (c *twin) run(ctx context.Context) {
 	defer c.link.CloseIdleConnections()
 	go c.noticeSleep(ctx)
+	if readerTarget() {
+		go c.sendHighlights(ctx, clippingsFile)
+	}
 	for ctx.Err() == nil {
 		began := time.Now()
 		err := c.round(ctx)

@@ -185,41 +185,43 @@ type desk struct {
 	Step0, Step1, Step2, Step3 nextStep
 	Captures                   []struct{ Done bool } `json:"captures"`
 
-	Revision   revision                       `json:"-"`
-	Raw        json.RawMessage                `json:"-"`
-	Offset     *int                           `json:"-"` // the app's seconds east of UTC
-	Day        string                         `json:"day"`
-	Tasks      []string                       `json:"tasks"`
-	Done       []bool                         `json:"done"` // null reads as not done
-	Duration   int64                          `json:"duration"`
-	Left       int64                          `json:"left"`
-	End        int64                          `json:"end"`
-	Rest       bool                           `json:"rest"`
-	Follow     json.RawMessage                `json:"follow"` // mirrored from another app
-	Count      int64                          `json:"count"`
-	History    map[string]int64               `json:"history"`
-	Journal    map[string]string              `json:"journal"`
-	Events     []event                        `json:"events"`
-	Extra      [][]string                     `json:"extra"`
-	Reviews    map[string]struct{ Due int64 } `json:"reviews"`
-	Tomorrow   *plan                          `json:"tomorrow"`
-	ClockHold  bool                           `json:"clockHold"`
-	Trusted    int64                          `json:"lastTrustedMs"`
-	Theme      string                         `json:"theme"`
-	Pet        string                         `json:"pet"`
-	Face       string                         `json:"face"`
-	Format     string                         `json:"format"`
-	Slot       string                         `json:"slot"`
-	Dial       string                         `json:"dial"`
-	Digits     string                         `json:"digits"`
-	Hide       string                         `json:"hide"`
-	Rotation   string                         `json:"rotation"`
-	View       string                         `json:"view"`
-	Quote      string                         `json:"quote"`
-	QuotePick  string                         `json:"quotePick"`
-	MyQuotes   []quote                        `json:"myQuotes"`
-	Wallpaper  string                         `json:"wallpaper"`
-	Wallpapers []wallpaper                    `json:"wallpapers"`
+	Revision    revision              `json:"-"`
+	Raw         json.RawMessage       `json:"-"`
+	Offset      *int                  `json:"-"` // the app's seconds east of UTC
+	Day         string                `json:"day"`
+	Tasks       []string              `json:"tasks"`
+	Done        []bool                `json:"done"` // null reads as not done
+	Duration    int64                 `json:"duration"`
+	Left        int64                 `json:"left"`
+	End         int64                 `json:"end"`
+	Rest        bool                  `json:"rest"`
+	Follow      json.RawMessage       `json:"follow"` // mirrored from another app
+	Count       int64                 `json:"count"`
+	History     map[string]int64      `json:"history"`
+	Journal     map[string]string     `json:"journal"`
+	Events      []event               `json:"events"`
+	Extra       [][]string            `json:"extra"`
+	Reviews     map[string]cardReview `json:"reviews"`
+	CardSources map[string]int        `json:"cardSources"`
+	Awake       string                `json:"awake"`
+	Tomorrow    *plan                 `json:"tomorrow"`
+	ClockHold   bool                  `json:"clockHold"`
+	Trusted     int64                 `json:"lastTrustedMs"`
+	Theme       string                `json:"theme"`
+	Pet         string                `json:"pet"`
+	Face        string                `json:"face"`
+	Format      string                `json:"format"`
+	Slot        string                `json:"slot"`
+	Dial        string                `json:"dial"`
+	Digits      string                `json:"digits"`
+	Hide        string                `json:"hide"`
+	Rotation    string                `json:"rotation"`
+	View        string                `json:"view"`
+	Quote       string                `json:"quote"`
+	QuotePick   string                `json:"quotePick"`
+	MyQuotes    []quote               `json:"myQuotes"`
+	Wallpaper   string                `json:"wallpaper"`
+	Wallpapers  []wallpaper           `json:"wallpapers"`
 }
 
 // at reads the time on the app's clock face. The app decides which day it is,

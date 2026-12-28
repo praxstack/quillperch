@@ -85,6 +85,7 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 	if string(canonicalState(next)) == string(canonicalState(r.State)) {
 		return r.Revision, nil
 	}
+	before := r.State
 	seq := r.Sequence + 1
 	id := secret()[:32] + ":" + decimal(seq)
 	result, data, err := r.advance(next, id, seq, fingerprint(next), v.Generation)
@@ -108,6 +109,7 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 			return 0, errSave
 		}
 	}
+	a.replaced.note(before, next)
 	a.announce()
 	return result.Revision, nil
 }

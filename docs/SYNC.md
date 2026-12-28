@@ -47,6 +47,12 @@ A code ends after one use, 5 minutes or 3 wrong tries. It also ends 15 seconds a
 
 The Mac app uses `POST /pair` on the private control socket with `{action, id, replace}`, where the action is `start`, `status`, `stop` or `unpair`. A `start` with `replace` unpairs the Mac, but only after it has a port to listen on. The Kindle page uses `POST /v2/pair` with an empty body, `code DIGITS`, `stop` or `unpair`. Neither the code nor a key is put in a log, an argument or a file on the USB drive.
 
+## Kindle highlights
+
+The Kindle asks `GET /v2/sync/highlights` over the same mutual TLS connection, once a minute while the desk is on its screen and connected. The Mac answers 404 while the connector is off, and an older Mac always does. The Kindle then asks again after five minutes. Otherwise the body is the tag of the Mac's copy, empty before the first one. The tag is the size and time of `My Clippings.txt`, or `none` when the Kindle has no such file.
+
+If the tag differs, the Kindle sends the file with `POST /v2/sync/highlights` and the new tag in `X-Pixel-Highlights`. The Mac answers 204. The body holds whole entries from the newest 4 MiB. The Mac keeps it as `highlights/clippings.txt` in the private desk folder until the connector is disconnected. Highlights are not part of the desk itself, so sync and desk exports leave them out.
+
 ## Try it with disposable data
 
 Run these commands at the repository root with Go, Python, uv and Playwright Chromium available. The [browser exercise](../test_link.py) sets up temporary identities, synthetic feeds and a local receiver. It makes no changes to your personal calendar or timer.

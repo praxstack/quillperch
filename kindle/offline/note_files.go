@@ -228,6 +228,10 @@ func (w noteWriter) writeNote(old noteFile, text string) (result error) {
 			}
 		}
 	}()
+	if w.unwanted() { // No words may reach the folder, not even in a hidden file.
+		f.Close()
+		return errDisconnected
+	}
 	_, err = f.WriteString(text)
 	if err == nil && old.exists {
 		err = copyNoteMetadata(path, f)
@@ -266,13 +270,16 @@ func (w noteWriter) writeNote(old noteFile, text string) (result error) {
 	if current != old {
 		return errAgain
 	}
+	if w.unwanted() {
+		return errDisconnected
+	}
 	if !old.exists {
 		// An editor can create today's file at any point, including after the check.
 		if err = os.Link(f.Name(), path); os.IsExist(err) {
 			return errAgain
 		}
 		if errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.EPERM) {
-			if err := createNote(path, text, old.mode); err != nil {
+			if err := createNote(path, text, old.mode, w.unwanted); err != nil {
 				return err
 			}
 		} else if err != nil {
@@ -285,7 +292,7 @@ func (w noteWriter) writeNote(old noteFile, text string) (result error) {
 }
 
 // Some removable drives have no hard links. Never truncate an editor's file.
-func createNote(path, text string, mode os.FileMode) error {
+func createNote(path, text string, mode os.FileMode, unwanted func() bool) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if os.IsExist(err) {
 		return errAgain
@@ -294,6 +301,13 @@ func createNote(path, text string, mode os.FileMode) error {
 		return errWritable
 	}
 	info, statErr := f.Stat()
+	if unwanted != nil && unwanted() {
+		f.Close()
+		if removeIncomplete(path, info, "") != nil {
+			return errRestore
+		}
+		return errDisconnected
+	}
 	n, writeErr := f.WriteString(text)
 	if errors.Join(statErr, writeErr, f.Sync(), f.Close()) == nil {
 		return nil
@@ -482,7 +496,7 @@ func keepOther(tmp, path string) (string, error) {
 			if statErr != nil || readErr != nil || !n.exists {
 				return "", errRead
 			}
-			err = createNote(name, n.text, n.mode)
+			err = createNote(name, n.text, n.mode, nil)
 			if err == errAgain {
 				continue
 			}

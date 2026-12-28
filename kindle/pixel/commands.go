@@ -94,10 +94,13 @@ func init() {
 
 		"connect add": {"<id> [--name <name>] [--target <id>] [--folder <path>]", "Connect using standard input for tokens and links", map[string]bool{"name": true, "target": true, "folder": true}, connectCommand("add")},
 
+		"connect pick": {"<id> --target <item>", "Use an item from connect show, as a priority or a revision card", map[string]bool{"target": true}, connectCommand("pick")},
+
 		"connect remove": {"<id> [--target <id>]", "Disconnect or remove a link", map[string]bool{"target": true}, connectCommand("remove")},
 
 		"notes link":   {"<folder> [--daily <format>] [--inbox <file>] [--into-daily]", "Link a Markdown folder", map[string]bool{"daily": true, "inbox": true, "into-daily": false}, notesCommand("link")},
 		"notes status": {"", "Check linked notes", nil, notesCommand("status")},
+		"notes weekly": {"<on|off>", "Write a note each week of what you did", nil, notesCommand("weekly")},
 		"notes unlink": {"", "Stop sharing with the folder", nil, notesCommand("unlink")},
 		"notes pin":    {"<path>", "Read a note on the desk", nil, notesCommand("pin")},
 		"notes unpin":  {"<path>", "Take a note off the desk", nil, notesCommand("unpin")},
@@ -107,6 +110,8 @@ func init() {
 		"plan set":     {"<text> [<text> ...]", "Replace tomorrow's priorities, up to four", nil, cmdPlanSet},
 		"card list":    {"", "Your own revision cards", nil, cmdCardList},
 		"card add":     {"<subject> <question> <answer>", "Add a revision card", nil, cmdCardAdd},
+		"card remove":  {"<id> | --subject <subject>", "Remove one card or all cards with this subject", map[string]bool{"subject": true}, cmdCardRemove},
+		"card import":  {"<file|-> [--subject <subject>] [--dry-run]", "Read CSV, TSV or Anki notes in plain text", map[string]bool{"subject": true, "dry-run": false}, cmdCardImport},
 	}
 }
 
