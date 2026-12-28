@@ -222,7 +222,11 @@ remove_old() (
             return 1
         done
     done
-    valid "$1" || return 1
+    # A damaged previous version cannot replace this one.
+    valid "$1" && valid "$previous" || return 1
+    # A newer launch may have changed the versions during those checks.
+    [ "$(cat "$versions/current")" = "$hash" ] &&
+        [ "$(cat "$versions/previous")" = "$previous" ] || return 1
     # If removal stops halfway, history clears the rest on the next tap.
     cd "$versions" || return 1
     trash=$(mktemp -d "$versions/new.XXXXXX") || return 1
@@ -231,12 +235,21 @@ remove_old() (
 # A stop after either save can leave an older folder without a pointer.
 sweep() {
     # A lost pointer can leave the only rollback copy looking unused.
-    kept "$previous" || return 0
+    [ "$previous" != "$hash" ] && kept "$previous" || return 0
     for dir in "$versions"/*; do
         old=${dir##*/}
         case "$old" in "$hash"|"$previous"|*[!0-9a-f]*) continue;; esac
         [ "${#old}" = 64 ] && [ -d "$dir" ] && remove_old "$old"
     done
+}
+# A new copy of the program ends an earlier choice to go back. A recopy changes
+# the manifest time even when the zip is identical.
+fresh() {
+    stamp=$versions/stamp
+    manifest=$PIXEL_USB/SHA256SUMS
+    if [ ! -f "$stamp" ] || [ "$manifest" -nt "$stamp" ] || [ "$stamp" -nt "$manifest" ]; then
+        rm -f "$versions/back" && touch -t 202001010000 "$stamp" "$manifest" || return 1
+    fi
 }
 # Version history is optional. Never discard an old copy if a write failed.
 history() {
@@ -245,12 +258,7 @@ history() {
         [ -d "$dir" ] && [ ! -L "$dir" ] || continue
         rm -rf "$dir" || return 1
     done
-    # A recopy changes the manifest time even when the zip is identical.
-    stamp=$versions/stamp
-    manifest=$PIXEL_USB/SHA256SUMS
-    if [ ! -f "$stamp" ] || [ "$manifest" -nt "$stamp" ] || [ "$stamp" -nt "$manifest" ]; then
-        rm -f "$versions/back" && touch -t 202001010000 "$stamp" "$manifest" || return 1
-    fi
+    fresh || return 1
     current=$(cat "$versions/current" 2>/dev/null) || [ ! -e "$versions/current" ] || return 1
     previous=$(cat "$versions/previous" 2>/dev/null) || [ ! -e "$versions/previous" ] || return 1
     # The copy this version keeps is read in full once the desk is open.
@@ -268,8 +276,13 @@ if [ -n "$whole" ]; then
     history
 else
     # Only a whole copy is kept as a version. A choice to go back still holds.
-    [ "$(cat "$versions/current" 2>/dev/null)" != "$hash" ] || previous=$(cat "$versions/previous" 2>/dev/null)
+    if [ "$from" != . ] || { [ ! -L "$versions" ] && [ -d "$versions" ] && fresh; }; then
+        previous=$(cat "$versions/current" 2>/dev/null)
+        [ "$previous" != "$hash" ] || previous=$(cat "$versions/previous" 2>/dev/null)
+    fi
 fi
+# An update stopped between its two saves can name this version twice.
+[ "$previous" != "$hash" ] || previous=
 if [ -n "$stage" ]; then rm -rf "$stage"; stage=; fi
 back=$(cat "$versions/back" 2>/dev/null)
 if [ -n "$previous" ] && [ "$back" = "$previous" ] && ! valid "$previous"; then

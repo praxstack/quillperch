@@ -1034,6 +1034,101 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         self.assertEqual((versions / "previous").read_text(), second)
         self.assertFalse(oldest.exists())
 
+    def test_cleanup_needs_another_sound_version(self):
+        for fault in ("same", "damaged", "current", "previous"):
+            with self.subTest(fault=fault):
+                self.tearDown()
+                self.setUp()
+                self.allow_tidy()
+                self.tile()
+                versions = self.us / "pixel-versions"
+                pilot = self.us / "pixel-offline/pilot"
+                pilot.write_text("two")
+                self.sign()
+                self.tile()
+                current = (versions / "current").read_text()
+                previous = versions / (versions / "previous").read_text()
+                good = self.snapshot("good")
+                pilot.write_text("two")
+                self.sign()
+                if fault == "same":
+                    # An update stopped between its two saves, then this
+                    # version was copied back.
+                    (versions / "previous").write_text(current)
+                elif fault == "damaged":
+                    (previous / "pixel-offline/pilot").write_text("bad")
+                else:
+                    # Another launch updates the desk while this one reads the
+                    # unused version in full.
+                    real = shutil.which("sha256sum", path=self.env["PATH"])
+                    hasher = self.root / "sha256sum"
+                    if Path(real) == hasher:
+                        real = self.root / "real-sum"
+                        hasher.rename(real)
+                    hasher.write_text(
+                        f'#!/bin/sh\ncase "$PWD $*" in *{good.name}*pilot*)\n'
+                        f'  printf %s {good.name} >"{versions}/{fault}";; esac\n'
+                        f'exec "{real}" "$@"\n'
+                    )
+                    hasher.chmod(0o755)
+                (self.root / "wait").touch()
+                self.tile()
+                self.assertTrue((good / "SHA256SUMS").is_file())
+                if fault == "same":
+                    self.assertNotIn(
+                        current, (self.root / "previous").read_text().splitlines()[-1:]
+                    )
+
+    def test_go_back_without_room_or_leaflets(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        old = (versions / "current").read_text()
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        sync = self.root / "sync"
+        sync.write_text("#!/bin/sh\nexit 1\n")
+        sync.chmod(0o755)
+        self.tile()
+        leaflet = self.us / "START-HERE.txt"
+        words = leaflet.read_text()
+        offered = self.root / "previous"
+        leaflet.unlink()
+        (versions / "back").write_text(old)
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwoone")
+        new = hashlib.sha256((self.us / "SHA256SUMS").read_bytes()).hexdigest()
+        self.assertEqual(offered.read_text().splitlines()[-1], new)
+        # Putting the leaflet back is not an update.
+        leaflet.write_text(words)
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwooneone")
+        # A new copy is one, even without its leaflet.
+        (self.us / "pixel-offline/pilot").write_text("three")
+        self.sign()
+        leaflet.unlink()
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwooneonethree")
+        self.assertEqual(offered.read_text().splitlines()[-1], old)
+        # So is one whose first launch had no leaflet.
+        (versions / "back").write_text(old)
+        leaflet.write_text(words)
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwooneonethreeone")
+        # Nor does an old choice hold if it cannot be cleared.
+        rm = self.root / "rm"
+        rm.write_text(
+            '#!/bin/sh\ncase "$*" in */back) exit 1;; esac\n'
+            f'exec {shutil.which("rm")} "$@"\n'
+        )
+        rm.chmod(0o755)
+        (self.us / "pixel-offline/pilot").write_text("four")
+        self.sign()
+        leaflet.unlink()
+        self.tile()
+        self.assertEqual(
+            (self.root / "opened").read_text(), "onetwooneonethreeonefour"
+        )
+
     def test_only_intact_unused_programs_are_removed(self):
         versions = self.us / "pixel-versions"
         self.allow_tidy()
