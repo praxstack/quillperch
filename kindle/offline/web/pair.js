@@ -2,7 +2,7 @@
 // stays in this page until it is sent to the helper on this device.
 function deskPair(panel, ask, finished) {
   var shared = "Paired. This desk is now shared with your Mac.";
-  var most = 14, code = "", need = 0, working = false, open = false, timer, poll = 0;
+  var most = 14, code = "", need = 0, working = false, open = false, timer, poll = 0, sending = 0, stopping;
   function make(parent, tag, id, words) {
     var item = document.createElement(tag);
     if (id) item.id = id;
@@ -63,7 +63,7 @@ function deskPair(panel, ask, finished) {
       return;
     } else if (before && news.reason === "unconfirmed") {
       close();
-      finished(news.message);
+      finished(news.message, true);
       return;
     } else if (before) {
       text(words, news.message || help);
@@ -75,7 +75,11 @@ function deskPair(panel, ask, finished) {
   function send(body) {
     var mine = ++poll;
     clearTimeout(timer);
-    ask(body, function (status, news) { if (mine === poll) take(status, news); });
+    if (body) sending++;
+    ask(body, function (status, news) {
+      if (body && !--sending && stopping) { stopping(); stopping = null; }
+      if (mine === poll) take(status, news);
+    });
   }
   function wait() { timer = setTimeout(function () { send(""); }, 1000); }
   go.onclick = function () {
@@ -97,11 +101,17 @@ function deskPair(panel, ask, finished) {
     var ended = working;
     close();
     // It can come too late. Then this Kindle is paired, and that has to be said.
-    if (ended) ask("stop", function (status, news) {
-      news = status === 200 && news || {};
-      finished(news.state === "paired" ? shared : news.reason === "unconfirmed" ? news.message : "");
-    });
-    else finished("");
+    if (!ended) { finished(""); return; }
+    function stop() {
+      ask("stop", function (status, news) {
+        news = status === 200 && news || {};
+        var unsure = news.reason === "unconfirmed";
+        finished(news.state === "paired" ? shared : unsure ? news.message : "", unsure);
+      });
+    }
+    // Overtaking the code would find nothing to stop, and pairing would begin.
+    if (sending) stopping = stop;
+    else stop();
   };
   draw();
   return {

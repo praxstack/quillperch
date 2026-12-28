@@ -36,14 +36,36 @@ class Helper:
         self.after = None  # what the next question about progress finds
         self.stopped = None  # what Cancel finds when it comes too late
         self.sent = []
-        page.route("**/v2/peer", lambda route: route.fulfill(json=self.peer))
+        self.slow = None  # holds the answer to a code
+        self.silent = None  # holds what the page asks about sync
+        self.asked = []
+        self.listening = []  # the page waits here for news
+        page.route("**/v2/peer", self.answer_peer)
         page.route("**/v2/pair", self.answer)
+        page.route("**/v2/changes", lambda route: self.listening.append(route))
+
+    def answer_peer(self, route):
+        self.asked.append(route.request.post_data or "")
+        if self.silent is not None:
+            self.silent.append(route)
+        else:
+            route.fulfill(json=self.peer)
+
+    def news(self, page, state):
+        """The program on the Kindle says that sync has another state."""
+        self.peer["peer"] = state
+        while not self.listening:
+            page.wait_for_timeout(20)
+        self.listening.pop().fulfill(json={"revision": "0", "peer": state})
 
     def answer(self, route):
         body = route.request.post_data or ""
         self.sent.append(body)
         if body.startswith("code "):
             self.pair = {**self.pair, "state": "working", "reason": ""}
+            if self.slow is not None:
+                self.slow.append((route, self.pair))
+                return
         elif body == "" and self.pair["state"] == "working" and self.after:
             self.pair, self.after = {**self.pair, **self.after}, None
         elif body == "unpair":
@@ -53,6 +75,12 @@ class Helper:
             self.pair["state"] = "failed"
             self.pair.update(self.stopped or {})
         route.fulfill(json=self.pair)
+
+
+def started(page):
+    # The page's own rules can refuse wait_for_function.
+    while not page.evaluate("!!(window.state&&window.el&&el('peerNow'))"):
+        page.wait_for_timeout(10)
 
 
 def press(page, digits):
@@ -145,7 +173,28 @@ def pad(page, name):
     go.click()
     page.locator("#joinCancel").click()
     expect(told).to_contain_text("your Mac did not confirm it")
-    helper.stopped = None
+    # Only news of the Mac itself settles that.
+    helper.news(page, "away")
+    expect(page.locator("#peerSync")).to_have_text("Mac away")
+    expect(told).to_contain_text("your Mac did not confirm it")
+    helper.news(page, "connected")
+    expect(told).to_be_hidden()
+    helper.news(page, "")
+    expect(page.locator("#peerPair")).to_be_visible()
+    # Cancel never overtakes the code. It would find nothing to stop.
+    helper.stopped, helper.slow = None, []
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    page.locator("#joinCancel").click()
+    page.wait_for_timeout(100)
+    assert helper.sent[-1].startswith("code "), helper.sent
+    route, answer = helper.slow.pop()
+    helper.slow = None
+    route.fulfill(json=answer)
+    expect(page.locator("#peerPair")).to_be_visible()
+    page.wait_for_timeout(100)
+    assert helper.sent[-1] == "stop", helper.sent
     helper.pair.update(reason="", paired=False)
     page.evaluate("page('home');el('peerSync').click()")
 
@@ -206,15 +255,27 @@ def pad(page, name):
     # The brightness panel offers the same, before the first news of the Mac.
     page.evaluate("page('home')")
     page.reload()
-    page.wait_for_function("window.state&&window.el&&el('peerNow')")
+    started(page)
     page.evaluate("el('peerSync').click();el('peerNow').click()")
     expect(told).to_contain_text("Both desks are the same")
+    # A wish that never got an answer ends with that visit.
+    helper.silent, helper.listening = [], []
+    page.reload()
+    started(page)
+    page.evaluate("el('peerSync').click();el('peerNow').click();page('home')")
+    helper.news(page, "away")
+    expect(page.locator("#peerSync")).to_have_text("Mac away")
+    helper.silent, helper.asked = None, []
+    page.evaluate("el('peerSync').click()")
+    expect(page.locator("#peerNow")).to_be_visible()
+    page.wait_for_timeout(700)
+    assert "now" not in helper.asked, helper.asked
     part.click()
     part.click()
     expect(told).to_contain_text("Unpaired")
     expect(page.locator("#peerPair")).to_be_visible()
     assert helper.sent.count("unpair") == 1
-    assert "007" not in page.evaluate("location.href+document.cookie")
+    assert "007123456" not in page.evaluate("location.href+document.cookie")
     assert not page.evaluate("Object.keys(localStorage).length")
 
     # Without Wi-Fi, and with an older helper that cannot pair.

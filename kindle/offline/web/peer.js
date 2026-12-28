@@ -40,7 +40,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     if (view.previous) deviceButton("peerBack", "Go back", "back", "Exit and open the desk again to use the previous version. Your work stays here.");
   }
   // Only a helper that can pair says so, and only on the reader.
-  var canPair = false, pad, join, part;
+  var canPair = false, pad, join, part, doubt = ""; // a pairing only the Mac can confirm
   // Unpairing waits for a second tap, for as long as this is on the page.
   var warning = "This ends the link with your Mac. Your work stays on both. Tap again to unpair.";
   if (pairAsk && !onMac) {
@@ -48,8 +48,9 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
     part = make("button", "peerUnpair");
     join.textContent = "Pair a Mac";
     join.style.display = part.style.display = "none";
-    pad = deskPair(panel, pairAsk, function (words) {
+    pad = deskPair(panel, pairAsk, function (words, unsure) {
       if (words) result = words;
+      doubt = unsure ? words : "";
       // Someone may be reading another page by now.
       if (panel.style.display === "block") {
         panel.parentNode.scrollTop = 0;
@@ -198,6 +199,7 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
   }
   button.onclick = function () {
     result = "";
+    wished = false;
     if (pad) pad.leave();
     page("peerPanel");
     draw();
@@ -245,7 +247,8 @@ function deskPeer(ask, left, unsaved, view, pairAsk) {
       var changed = value !== state;
       if (changed) generation++;
       change(value);
-      if (changed && !busy) result = "";
+      // Only news of the Mac itself answers that doubt.
+      if (changed && !busy && (!doubt || result !== doubt || connected())) result = "";
       draw();
       if (changed && panel.style.display === "block" && !busy) status();
     },
