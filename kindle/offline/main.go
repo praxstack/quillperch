@@ -72,7 +72,6 @@ type app struct {
 	db                   *store.Store
 	grant, cookie, write string
 	previousWriter       string
-	repaired             atomic.Bool // one damaged copy was rebuilt at this start
 	expires              time.Time
 	done                 chan struct{}
 	exiting              atomic.Bool // Exit was accepted and is cleaning up
@@ -312,9 +311,9 @@ func (a *app) view(w http.ResponseWriter) {
 	now := deskNow()
 	a.anchorClock(now)
 	_, offset := now.Zone()
-	repaired := a.repaired.Swap(false) // said once, not at every reload
+	_, e := os.Lstat(filepath.Join(a.dir, rebuiltMark))
 	json.NewEncoder(w).Encode(map[string]any{
-		"usb": a.usb != "", "previous": a.hasPrevious(), "repaired": repaired,
+		"usb": a.usb != "", "previous": a.hasPrevious(), "repaired": e == nil,
 		"generation": decimal(v.Generation), "revision": decimal(r.Revision),
 		"sequence": decimal(r.Sequence), "prefix": secret()[:32],
 		"state": r.State, "pendingDrafts": pending, "draftNotice": draftErr != nil, "token": a.write, "display": a.display.rotate(), "watch": a.display.pipe != nil,
@@ -354,14 +353,13 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	}
 	conflict := usb != "" && bothDesks(usb)
 	var db *store.Store
-	repaired := false
 	if conflict {
 		err = store.ErrRecovery
 	} else if create {
 		db, err = store.Create(dir, newDesk(time.Now()))
 	} else if watch {
 		// On the Kindle the only other way out is a USB cable and a Mac.
-		db, repaired, err = openStore(dir)
+		db, _, err = openStore(dir)
 	} else {
 		db, err = store.Open(dir)
 	}
@@ -411,7 +409,6 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 	a.dir = dir
 	a.recovery = warning
 	a.usb = usb
-	a.repaired.Store(repaired)
 	if warning != nil && warning.Reason != "first" {
 		a.recordStatus(warning.Reason, 0)
 	}
