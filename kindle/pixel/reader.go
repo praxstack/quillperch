@@ -47,10 +47,18 @@ app=$(front) || exit 1
 open=0
 [ -n "$reader" ] && open=1
 paired=0
-[ -f /var/local/pixel-companion/peer.pem ] && paired=1
+if [ -f /var/local/pixel-companion/peer.pem ]; then
+    paired=1
+    [ ! -e /var/local/pixel-companion/.new-pairing ] || paired=pending
+fi
 printf '%s\n' "$awake" "$app" "$open" "$(power battLevel)" "$paired"
 if [ "$open" = 1 ]; then
     wget -q -T 2 -O - http://127.0.0.1:8788/v2/health 2>/dev/null || :
+fi
+printf '\n'
+report=/mnt/us/pixel-versions/status
+if [ -f "$report" ] && [ ! -L "$report" ]; then
+    dd if="$report" bs=1024 count=1 2>/dev/null || :
 fi
 `
 

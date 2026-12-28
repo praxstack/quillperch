@@ -254,7 +254,7 @@ func kindleCommand(action string) func(*tool, []string, map[string]string) (*ans
 		}
 		switch action {
 		case "status":
-			return k.status()
+			return k.status(x.client)
 		case "pair", "unpair":
 			return x.pair(k, action)
 		case "wake":
@@ -277,7 +277,7 @@ func kindleCommand(action string) func(*tool, []string, map[string]string) (*ans
 	}
 }
 
-func (k kindle) status() (*answer, error) {
+func (k kindle) status(mac *client) (*answer, error) {
 	data, err := k.run(readerStatus)
 	if err != nil {
 		return nil, err
@@ -286,13 +286,25 @@ func (k kindle) status() (*answer, error) {
 	if len(lines) != 6 || lines[0] == "" || lines[1] == "" {
 		return nil, internal("The Kindle sent an incomplete status.")
 	}
-	var health struct{ Build string }
-	json.Unmarshal([]byte(lines[5]), &health)
-	if health.Build == "" {
+	live, saved, _ := strings.Cut(lines[5], "\n")
+	var health struct {
+		Build string
+		First bool
+	}
+	healthOK := json.Unmarshal([]byte(live), &health) == nil
+	if !healthOK || !versionPattern.MatchString(health.Build) {
 		health.Build = "unknown"
 	}
-	awake, front, open, paired := lines[0] == "active", lines[1], lines[2] == "1", lines[4] == "1"
-	v := map[string]any{"reachable": true, "awake": awake, "activeApp": front, "deskOpen": open, "paired": paired, "version": health.Build, "battery": nil}
+	awake, front, open := lines[0] == "active", lines[1], lines[2] == "1"
+	// Keep paired as the file check. Neither a file nor a ready page proves sync works.
+	pairing, words := "none", "no pairing on file"
+	switch lines[4] {
+	case "1":
+		pairing, words = "onFile", "pairing on file"
+	case "pending":
+		pairing, words = "pending", "pairing unfinished"
+	}
+	v := map[string]any{"reachable": true, "awake": awake, "activeApp": front, "deskOpen": open, "paired": pairing != "none", "version": health.Build, "battery": nil, "pairing": pairing}
 	battery := "unknown"
 	if n, e := strconv.Atoi(lines[3]); e == nil && n >= 0 && n <= 100 {
 		v["battery"] = n
@@ -304,6 +316,52 @@ func (k kindle) status() (*answer, error) {
 		}
 		return no
 	}
-	return &answer{v, fmt.Sprintf("Kindle reachable, %s, %s in front, desk %s (version %s), battery %s, %s.",
-		label(awake, "awake", "asleep"), oneLine(front), label(open, "open", "closed"), oneLine(health.Build), battery, label(paired, "paired", "not paired"))}, nil
+	line := fmt.Sprintf("Kindle reachable, %s, %s in front, desk %s (version %s), battery %s, %s.",
+		label(awake, "awake", "asleep"), oneLine(front), label(open, "open", "closed"), health.Build, battery, words)
+	if healthOK && health.First {
+		v["first"] = true
+		line += " The Kindle is showing “Start a new desk”."
+	}
+	// The Mac may be closed or paired with a different Kindle.
+	var s status
+	v["macSync"] = "unknown"
+	if mac.json("GET", "/status", nil, 2*time.Second, &s) == nil && macSyncWords[s.Peer.State] != "" {
+		v["macSync"] = s.Peer.State
+		line += " " + macSyncWords[s.Peer.State]
+	} else {
+		line += " Mac sync status unknown."
+	}
+	// A saved error can survive a successful sync. Only show known categories.
+	var report struct{ Error string }
+	v["savedError"] = ""
+	if json.Unmarshal([]byte(saved), &report) == nil && savedIssues[report.Error] != "" {
+		v["savedError"] = report.Error
+		if v["macSync"] != "connected" {
+			line += " The Kindle previously reported " + savedIssues[report.Error] + "."
+		}
+	}
+	return &answer{v, line}, nil
+}
+
+var macSyncWords = map[string]string{
+	"off":       "Sync is off on the Mac.",
+	"connected": "The Mac reports a connection.",
+	"away":      "The Mac reports the Kindle is away.",
+	"pair":      "The Mac cannot use its pairing.",
+	"clock":     "The Mac reports that the clocks disagree.",
+	"copy":      "The Mac reports that one desk could not save.",
+	"update":    "The Mac reports that the desks need an update.",
+	"deaf":      "The Mac cannot listen for the Kindle.",
+}
+
+var savedIssues = map[string]string{
+	"away":    "the Mac was away",
+	"pair":    "it could not use its pairing",
+	"clock":   "the clocks disagreed",
+	"copy":    "one desk could not save",
+	"update":  "the desks needed an update",
+	"timer":   "a timer issue",
+	"storage": "a storage issue",
+	"display": "a display issue",
+	"lost":    "a missing desk",
 }

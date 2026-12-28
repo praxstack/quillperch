@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -66,6 +67,96 @@ esac
 		t.Fatal(err)
 	}
 	return &fixture{t: t, dir: dir, socket: filepath.Join(dir, "control.sock")}
+}
+
+type macStatusReply string
+
+func (reply macStatusReply) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method != "GET" || r.URL.Path != "/status" {
+		return nil, fmt.Errorf("unexpected request")
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(reply)))}, nil
+}
+
+func TestKindleStatus(t *testing.T) {
+	f := fakeKindle(t)
+	x := &tool{client: newClient(f.socket)}
+	if err := x.saveConnection(kindle{Host: "root@reader"}); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, data string) {
+		t.Helper()
+		path := filepath.Join(f.dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ssh", `#!/bin/sh
+for script do :; done
+cd "$HOME" || exit 1
+printf '%s\n' "$script" | sed 's|/proc/|proc/|g;s|/mnt/us|us|g;s|/var/local/pixel-companion|pair|g' | /bin/sh
+`)
+	write("lipc-get-prop", `#!/bin/sh
+case "$2" in state) echo active;; activeApp) echo Home;; battLevel) echo 72;; esac
+`)
+	write("wget", "#!/bin/sh\necho \"$HEALTH\"\n")
+	write("pair/peer.pem", "private")
+	write("proc/31/status", "Name: reader\n")
+	if err := os.Symlink("us/pixel-offline/reader", filepath.Join(f.dir, "proc/31/exe")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HEALTH", `{"build":"0.28.2","ready":true,"extra":"private"}`)
+	check := func(pairing, mac, saved string, words ...string) {
+		t.Helper()
+		a, err := x.run([]string{"kindle", "status"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.data["paired"] != (pairing != "none") || a.data["pairing"] != pairing || a.data["macSync"] != mac ||
+			a.data["savedError"] != saved || strings.Contains(a.text, ", paired.") || strings.Contains(a.text+string(encode(a.data)), "private") {
+			t.Errorf("unexpected status %s %s", a.text, encode(a.data))
+		}
+		if strings.Contains(a.text, "previously reported") != (saved != "" && mac != "connected") {
+			t.Errorf("unexpected saved error visibility for %s: %q", mac, a.text)
+		}
+		for _, word := range words {
+			if !strings.Contains(a.text, word) {
+				t.Errorf("missing %q in %q", word, a.text)
+			}
+		}
+	}
+	check("onFile", "unknown", "", "pairing on file", "version 0.28.2")
+	write("us/pixel-versions/status", `{"error":"clock","paired":false,"address":"private"}`)
+	check("onFile", "unknown", "clock", "Mac sync status unknown", "clocks")
+	x.client.http.Transport = macStatusReply(`{"peer":{"state":"pair","held":["private"]}}`)
+	check("onFile", "pair", "clock", "Mac cannot use its pairing", "Kindle previously reported", "clocks")
+	x.client.http.Transport = macStatusReply(`{"peer":{"state":"connected"}}`)
+	check("onFile", "connected", "clock", "Mac reports a connection")
+	write("us/pixel-versions/status", `{"error":"pair"}`)
+	t.Setenv("HEALTH", `{"build":"0.28.2","first":true,"ready":false}`)
+	x.client.http.Transport = macStatusReply(`{"peer":{"state":"away"}}`)
+	check("onFile", "away", "pair", "Start a new desk", "Mac reports the Kindle is away")
+	write("pair/.new-pairing", "")
+	write("us/pixel-versions/status", `{"error":"private"}`)
+	x.client.http.Transport = macStatusReply(`{"peer":{"state":"private"}}`)
+	t.Setenv("HEALTH", `{"build":"private"}`)
+	check("pending", "unknown", "", "pairing unfinished", "version unknown")
+	write("us/pixel-versions/status", strings.Repeat("x", 20000))
+	t.Setenv("HEALTH", "")
+	x.client.http.Transport = macStatusReply(`{"peer":{"state":"deaf"}}`)
+	check("pending", "deaf", "", "Mac cannot listen", "version unknown")
+	if err := os.Remove(filepath.Join(f.dir, "proc/31/exe")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(f.dir, "pair")); err != nil {
+		t.Fatal(err)
+	}
+	write("us/pixel-versions/status", `{"error":"copy"}`)
+	x.client.http.Transport = macStatusReply(`{"peer":{"state":"off"}}`)
+	check("none", "off", "copy", "desk closed", "no pairing on file", "could not save")
 }
 
 func TestKindle(t *testing.T) {
