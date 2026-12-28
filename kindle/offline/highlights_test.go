@@ -175,6 +175,16 @@ func TestBookFile(t *testing.T) {
 	if raw := strings.ToLower(string(encoded(owners))); strings.Contains(raw, "a b") || strings.Contains(raw, "a: b") {
 		t.Error("the ledger names a book", raw)
 	}
+	// Every likely name can be taken.
+	id := fingerprint([]byte("A B"))[:32]
+	files = bookFiles([]highlight{{Title: "A: B"}, {Title: "A B " + id[:8]}, {Title: "A B " + id[:8] + " 2"}, {Title: "A B " + id}, {Title: "A B"}}, map[string]string{})
+	names := map[string]bool{}
+	for _, name := range files {
+		names[name] = true
+	}
+	if len(names) != 5 {
+		t.Error("books share a note", files)
+	}
 	// A book can be called what the second name of another one would be.
 	odd := strings.TrimSuffix(strings.TrimPrefix(files["A B"], "Pixel/Highlights/"), ".md")
 	files = bookFiles([]highlight{{Title: "A: B"}, {Title: odd}, {Title: "A B"}}, map[string]string{})

@@ -22,7 +22,11 @@ type replacedPriorities struct {
 }
 
 // A priority with a tick is only finished if that tick was saved with its day.
-type replacedPriority struct{ day, text, tick string }
+// One that is open again takes back what an earlier pass wrote down.
+type replacedPriority struct {
+	day, text, tick string
+	reopened        bool
+}
 
 // note compares the desk before and after a save. The edits of that save, where
 // known, show a tick that was taken back just before midnight.
@@ -45,7 +49,14 @@ func (p *replacedPriorities) note(before, after json.RawMessage, ops ...fields) 
 		i := slices.Index(tasks, text)
 		return i >= 0 && !done[i]
 	}
-	p.list = slices.DeleteFunc(p.list, func(e replacedPriority) bool { return e.day == today && open(e.text) })
+	p.list = slices.DeleteFunc(p.list, func(e replacedPriority) bool { return e.day == today && !e.reopened && open(e.text) })
+	for i, text := range tasks {
+		at := slices.Index(oldTasks, text)
+		e := replacedPriority{day: day, text: text, reopened: true}
+		if day == today && at >= 0 && oldDone[at] && !done[i] && text != "" && len(p.list) < 256 && !slices.Contains(p.list, e) {
+			p.list = append(p.list, e)
+		}
+	}
 	undone := map[int]bool{}
 	for _, op := range ops {
 		var i int
@@ -56,7 +67,7 @@ func (p *replacedPriorities) note(before, after json.RawMessage, ops ...fields) 
 	for i, text := range oldTasks {
 		// Still ticked in its place means that only its words were corrected.
 		if oldDone[i] && len(p.list) < 256 && (day != today && !undone[i] || day == today && !done[i] && !open(text)) {
-			e := replacedPriority{day, text, ""}
+			e := replacedPriority{day: day, text: text}
 			if day != today && open(text) {
 				// Either planned again, or unticked on the other device.
 				e.tick = tickID(day, i, text)
@@ -160,8 +171,8 @@ func (l *noteLink) readWeek(v noteFiles, monday time.Time) (bool, error) {
 		return false, err
 	}
 	_, block, _, err := splitDaily(file.text)
-	text, _, sealed := strings.Cut(block, weekMark)
-	if err != nil || !sealed || block != sealWeek(text) {
+	text := unsealed(block)
+	if err != nil || block != sealWeek(text) {
 		return false, nil
 	}
 	day := ""
@@ -247,8 +258,12 @@ func weekText(monday time.Time, today string, days map[string]weekDay, history m
 			body.WriteString(", " + spent(minutes) + " of focus")
 		}
 		body.WriteByte('\n')
-		for _, text := range done {
-			body.WriteString("- " + lineBreaks.ReplaceAllString(text, " ") + "\n")
+		var lines []string
+		for _, text := range done { // Words read back from a note have no line breaks.
+			if line := lineBreaks.ReplaceAllString(text, " "); !slices.Contains(lines, line) {
+				lines = append(lines, line)
+				body.WriteString("- " + line + "\n")
+			}
 		}
 	}
 	if body.Len() == 0 {
@@ -282,6 +297,8 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 	if !link.Weekly {
 		return nil
 	}
+	// Read before the desk. What leaves it from here on waits for the next pass.
+	gone := a.replaced.waiting()
 	r, err := a.current()
 	if err != nil {
 		return err
@@ -291,12 +308,17 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 	if early(s) || string(s["clockHold"]) == "true" {
 		return nil // The daily note already asks for the date check.
 	}
+	for _, p := range gone {
+		if d, ok := link.Days[p.day]; ok && p.reopened {
+			d.Done = slices.DeleteFunc(d.Done, func(text string) bool { return text == p.text })
+			link.Days[p.day] = d
+		}
+	}
 	link.noteDone(s)
-	gone := a.replaced.waiting() // before the ticks, which are saved first
 	ticks := append(a.savedTicks("ticks.json"), a.savedTicks("reader-ticks.json")...)
 	if len(gone) > 0 {
 		for _, p := range gone {
-			if p.tick == "" || slices.Contains(ticks, p.tick) {
+			if !p.reopened && (p.tick == "" || slices.Contains(ticks, p.tick)) {
 				link.finished(p.day, p.text)
 			}
 		}
@@ -343,6 +365,9 @@ func sealWeek(text string) string {
 	return text + weekMark + fingerprint([]byte(text)) + " -->\n"
 }
 
+// unsealed is a block without its digest. A priority can hold the same mark.
+func unsealed(block string) string { return block[:max(0, strings.LastIndex(block, weekMark))] }
+
 func (w ownNotes) week(monday time.Time, text string) error {
 	if dailyMarker.MatchString(text) || strings.Contains(text, "pixel:start") || strings.Contains(text, "pixel:end") {
 		return errBlock
@@ -360,7 +385,7 @@ func (w ownNotes) week(monday time.Time, text string) error {
 	theirs := false
 	err := w.write(weekPath(monday), func(old string) (string, error) {
 		prefix, block, suffix, err := splitDaily(old)
-		own, _, _ := strings.Cut(block, weekMark)
+		own := unsealed(block)
 		// A person who changed or removed this part keeps it that way.
 		theirs = err != nil || block == "" && w.link.Weeks[name] != "" || block != "" && block != sealWeek(own)
 		if nothing && block == "" {

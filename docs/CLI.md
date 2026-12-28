@@ -238,7 +238,8 @@ Switching it on again brings back a part you deleted this week, with what the de
 and your daily notes still know, but not one you changed. A priority that you wrote
 and finished on a Kindle away from the Mac until after midnight is not listed. If you
 tick or untick one on either device while they are apart over midnight, that day can
-miss it or still show it. Correct the note by hand and it stays as you wrote it.
+miss it or still show it. The same goes for one that you finish and replace in the
+last seconds before the Mac app quits. Correct the note by hand and it stays as you wrote it.
 
 ### Kindle highlights
 

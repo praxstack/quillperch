@@ -25,6 +25,10 @@ func TestWeekTextSaysOnlyWhatWasDone(t *testing.T) {
 	if got != want {
 		t.Fatalf("%q", got)
 	}
+	twice := map[string]weekDay{"2026-12-29": {Done: []string{"Read book", "Read\nbook"}}}
+	if text := weekText(mondayOf(noon("2026-12-30")), "2026-12-30", twice, nil); strings.Count(text, "Read book") != 1 {
+		t.Fatal(text)
+	}
 	if text := weekText(mondayOf(noon("2026-12-30")), "2026-12-30", map[string]weekDay{"2026-12-29": days["2026-12-29"]}, nil); text != "" {
 		t.Fatal("a week with nothing done needs no note", text)
 	}
@@ -255,7 +259,7 @@ func TestReplacedPrioritiesStayTrueAndInTheirFolder(t *testing.T) {
 	}
 	// Finished, and planned again for the next day.
 	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "Read", false))
-	if got := p.waiting(); len(got) != 1 || got[0] != (replacedPriority{"2026-12-28", "Read", tickID("2026-12-28", 0, "Read")}) {
+	if got := p.waiting(); len(got) != 1 || got[0] != (replacedPriority{day: "2026-12-28", text: "Read", tick: tickID("2026-12-28", 0, "Read")}) {
 		t.Fatal(got)
 	}
 	p.follow("/b")
@@ -309,5 +313,46 @@ func TestWeekAsksTheSavedTicksAboutRepeatedWords(t *testing.T) {
 		if !deskDecode(raw, &link) || (len(link.Days[yesterday].Done) == 1) != ticked {
 			t.Fatal(ticked, link.Days)
 		}
+	}
+}
+
+func TestWeekFollowsQuickChangesBetweenPasses(t *testing.T) {
+	a := liveApp(t)
+	root := t.TempDir()
+	path := filepath.Join(root, filepath.FromSlash(weekPath(mondayOf(deskNow()))))
+	notesCall(t, a, "link", root, true)
+	notesCall(t, a, "weekly", "on", true)
+	set := func(text string, done bool) {
+		edit(t, a, priority(text), fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(done), "day": encoded(deskToday())})
+	}
+	pass := func() string {
+		notesCall(t, a, "status", "", true)
+		return readMD(t, path)
+	}
+	// Its own mark inside a priority is no edit by a person.
+	set("Find <!-- pixel:week:", true)
+	pass()
+	set("Read", false)
+	set("Read", true)
+	if text := pass(); !strings.Contains(text, "- Read\n") || !strings.Contains(text, "- Find") {
+		t.Fatal(text)
+	}
+	// Unticked and replaced before the next pass.
+	set("Read", false)
+	other := priority("Other")
+	other["index"] = encoded(1)
+	edit(t, a, other)
+	set("Write", false)
+	if text := pass(); strings.Contains(text, "Read") || !strings.Contains(text, "- Find") {
+		t.Fatal(text)
+	}
+	// Unticked, ticked again and replaced: finished after all.
+	set("Write", true)
+	pass()
+	set("Write", false)
+	set("Write", true)
+	set("Next", false)
+	if text := pass(); strings.Count(text, "- Write\n") != 1 || strings.Contains(text, "Next") {
+		t.Fatal(text)
 	}
 }

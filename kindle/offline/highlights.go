@@ -449,13 +449,17 @@ func bookFiles(rows []highlight, owners map[string]string) map[string]string {
 			continue
 		}
 		owner, name := digest(h.Title), bookFile(h.Title)
-		for end := 8; ; end = 32 {
+		for n := 1; ; n++ {
 			key := digest(strings.ToLower(name))
-			if owners[key] == "" || owners[key] == owner || end > 32 {
+			if owners[key] == "" || owners[key] == owner {
 				owners[key], files[h.Title] = owner, name
 				break
 			}
-			name = strings.TrimSuffix(bookFile(h.Title), ".md") + " " + owner[:end] + ".md"
+			end := " " + owner[:8]
+			if n > 1 {
+				end += " " + strconv.Itoa(n)
+			}
+			name = strings.TrimSuffix(bookFile(h.Title), ".md") + end + ".md"
 		}
 	}
 	return files
