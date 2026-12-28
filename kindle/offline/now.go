@@ -236,6 +236,22 @@ func (l *syncLink) recoverChoices(agreed json.RawMessage) bool {
 	return changed
 }
 
+// agreedOrdinary reports whether one newer choice is all that sets this desk
+// apart from the agreed one. That choice was made here and never agreed.
+func (l syncLink) agreedOrdinary(state json.RawMessage) bool {
+	for key, values := range baseChoices {
+		var m fields
+		if !deskDecode(state, &m) || l.Last[key] == nil || deskEnum(m[key], values...) {
+			continue
+		}
+		m[key] = l.Last[key]
+		if d := shared(encoded(m)); d.ID == l.Base || withoutCaptures(d).ID == l.Base {
+			return true
+		}
+	}
+	return false
+}
+
 func hasExtensions(state json.RawMessage) bool {
 	var m fields
 	deskDecode(state, &m)

@@ -130,6 +130,38 @@ func TestOldLinkEvidence(t *testing.T) {
 	}
 }
 
+// A look tried while apart and dropped again must not reach the older Mac.
+func TestOldLinkDroppedLook(t *testing.T) {
+	_, reader := pairFixture(t)
+	for _, full := range []bool{false, true} {
+		var ops []fields
+		if full {
+			ops = append(ops, captureAdd(1, "thought"))
+		}
+		a := openDesk(t, filepath.Join(privateRoot(t), "desk"), deskWith(t, newDesk(mergeDay), append(ops, set("theme", "quiet"))...))
+		agreed := shared(a.db.View().Payload)
+		if full {
+			agreed = withoutCaptures(agreed) // each side kept its own full list
+		}
+		link := syncLink{Peer: fingerprint(reader.pinned), N: 1, Base: agreed.ID, Last: fields{"theme": encoded("quiet")}}
+		edit(t, a, set("theme", "shelf"))
+		tried := editLog{Desk: shared(a.db.View().Payload)}
+		for name, data := range map[string]any{"sync.json": syncFile{Version: 1, Link: link}, "edited.json": tried} {
+			if err := replaceFile(filepath.Join(a.dir, name), encoded(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		newTwin(a, reader, &syncStatus{a: a})
+		edit(t, a, set("theme", "quiet"))
+		a = openDesk(t, a.dir, nil)
+		c := newTwin(a, reader, &syncStatus{a: a})
+		edit(t, a, set("theme", "blueprint"))
+		var h withheld
+		h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
+		expect(t, h.outgoing(stateOf(t, a)), map[string]string{"theme": `"quiet"`})
+	}
+}
+
 func TestNowSteps(t *testing.T) {
 	base := deskWith(t, newDesk(mergeDay), set("view", "now"), set("nowIndex", 1))
 	task := func(i int, title string) fields {
