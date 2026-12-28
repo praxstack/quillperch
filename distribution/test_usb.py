@@ -29,10 +29,10 @@ BAD = "The copy did not finish. Copy the folder again."
 class USB(unittest.TestCase):
     def test_release_versions(self):
         for source, line in (
-            ("kindle/offline/main.go", 'const buildVersion = "0.28.1"'),
-            ("kindle/pixel/main.go", 'const version = "0.28.1"'),
+            ("kindle/offline/main.go", 'const buildVersion = "0.28.2"'),
+            ("kindle/pixel/main.go", 'const version = "0.28.2"'),
             ("mac/build.py", '"CFBundleVersion": "36"'),
-            ("mac/build.py", '"CFBundleShortVersionString": "0.28.1"'),
+            ("mac/build.py", '"CFBundleShortVersionString": "0.28.2"'),
         ):
             with self.subTest(source=source):
                 self.assertTrue(line in (ROOT / source).read_text(), line)
@@ -751,7 +751,7 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
                     check=True,
                     capture_output=True,
                 )
-                self.assertEqual(json.loads(result.stdout)["version"], "0.28.1")
+                self.assertEqual(json.loads(result.stdout)["version"], "0.28.2")
                 self.assertEqual((self.root / "messages").read_bytes(), messages)
                 self.assertEqual(marker.read_text(), note)
                 self.tile()

@@ -79,7 +79,7 @@ def build(destination, dmg):
         "CFBundleIdentifier": "org.pixelcompanion.offline-pilot",
         "CFBundleVersion": "36",
         "CFBundleIconFile": "Quillperch.icns",
-        "CFBundleShortVersionString": "0.28.1",
+        "CFBundleShortVersionString": "0.28.2",
         "CFBundlePackageType": "APPL",
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": MIN_OS,
