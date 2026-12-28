@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -132,7 +133,11 @@ func newConnectors(a *app) *registry {
 			name, flags, remove = "Claude Code", "--scope user --transport stdio ", "claude mcp remove --scope user pixel-desk"
 		}
 		c := add(id, name, "Use desk tools in "+name+".", "Local tool setup", "Nothing during setup", "Desk content you request through tools may go to "+name+".")
-		c.view.Command = id + " mcp add " + flags + `pixel-desk -- "$HOME/.local/bin/pixel" mcp`
+		pixel := `"$HOME/.local/bin/pixel"`
+		if runtime.GOOS == "windows" {
+			pixel = `"$env:LOCALAPPDATA\Programs\Quillperch\pixel.exe"`
+		}
+		c.view.Command = id + " mcp add " + flags + "pixel-desk -- " + pixel + " mcp"
 		c.view.Remove = remove
 		c.publish()
 	}

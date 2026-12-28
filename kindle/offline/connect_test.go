@@ -212,6 +212,18 @@ func TestConnectMCPSetup(t *testing.T) {
 			t.Fatal(v)
 		}
 	}
+	// A Windows path has backslashes and ends in .exe.
+	writeMD(t, filepath.Join(home, ".codex/config.toml"), "[mcp_servers.pixel-desk]\ncommand = 'C:\\Quillperch\\pixel.exe'\nargs = [\"mcp\"]\n")
+	writeMD(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"pixel-desk":{"command":"C:\\Quillperch\\pixel.exe","args":["mcp"]}}}`)
+	for _, id := range []string{"claude", "codex"} {
+		if v := connectCall(t, a, connectRequest{ID: id, Action: "check"}); v.Status != "connected" {
+			t.Error(id, v)
+		}
+	}
+	writeMD(t, filepath.Join(home, ".codex/config.toml"), "[mcp_servers.pixel-desk]\ncommand = \"/bin/notpixel\"\nargs = [\"mcp\"]\n")
+	if v := connectCall(t, a, connectRequest{ID: "codex", Action: "check"}); v.Status == "connected" {
+		t.Error("took another program for pixel")
+	}
 }
 
 func TestConnectTimerGate(t *testing.T) {

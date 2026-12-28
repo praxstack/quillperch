@@ -105,7 +105,8 @@ func (a *app) timerAllowed() bool {
 }
 
 var codexSection = regexp.MustCompile(`(?m)^\s*\[mcp_servers\.(?:"pixel-desk"|'pixel-desk'|pixel-desk)\]\s*(?:#.*)?$`)
-var codexPixel = regexp.MustCompile(`(?m)^\s*command\s*=\s*["'](?:[^"'\n]*/)?pixel["']\s*(?:#.*)?$`)
+var pixelProgram = regexp.MustCompile(`^(?:.*[/\\])?pixel(?:\.exe)?$`)
+var codexPixel = regexp.MustCompile(`(?m)^\s*command\s*=\s*["'](?:[^"'\n]*[/\\])?pixel(?:\.exe)?["']\s*(?:#.*)?$`)
 var codexArgs = regexp.MustCompile(`(?m)^\s*args\s*=\s*\[\s*["']mcp["']\s*,?\s*\]\s*(?:#.*)?$`)
 var codexDisabled = regexp.MustCompile(`(?m)^\s*enabled\s*=\s*false\b`)
 
@@ -138,7 +139,7 @@ func (c *connector) agentSetup() error {
 		if !ok {
 			return nil
 		}
-		c.cfg.Enabled = filepath.Base(server.Command) == "pixel" && slices.Equal(server.Args, []string{"mcp"})
+		c.cfg.Enabled = pixelProgram.MatchString(server.Command) && slices.Equal(server.Args, []string{"mcp"})
 	} else {
 		pos := codexSection.FindIndex(data)
 		if pos == nil {
