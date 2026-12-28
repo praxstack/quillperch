@@ -23,6 +23,9 @@ var baseChoices = map[string][]string{
 	"pet":   {"cat", "rabbit", "owl"},
 }
 
+// Builds up to 0.28.2 agreed on these but kept only the ordinary choice.
+var forgottenChoices = []string{"view.now", "theme.shelf", "theme.type", "pet.fox", "pet.bear", "pet.penguin", "pet.frog"}
+
 func deskChoice(key string, raw json.RawMessage) bool {
 	value, ok := deskString(raw)
 	return ok && (slices.Contains(baseChoices[key], value) || slices.Contains(deskFeatures, key+"."+value))
@@ -220,8 +223,8 @@ func (l syncLink) rememberChoices(state json.RawMessage) fields {
 	return choices
 }
 
-// Older links kept only ordinary choices. Fill gaps from an agreed desk
-// without replacing a choice already remembered on a newer link.
+// Older links kept only ordinary choices. Fill gaps from a desk that was
+// probably agreed, without replacing a choice already remembered.
 func (l *syncLink) recoverChoices(agreed json.RawMessage) bool {
 	if l.Last == nil {
 		l.Last = l.rememberChoices(agreed)
@@ -237,33 +240,46 @@ func (l *syncLink) recoverChoices(agreed json.RawMessage) bool {
 	return changed
 }
 
-// agreedDesk undoes newer choices made here while apart. If putting ordinary
-// ones back gives the agreed ID, the rebuilt desk is the one both sides had.
-// Otherwise the desk comes back as it is.
-func (l syncLink) agreedDesk(state json.RawMessage) json.RawMessage {
+// proveChoices looks for the agreed desk by undoing choices made here while
+// apart. A desk with the agreed ID is proof, so its choices replace a guess
+// saved earlier. The second result says whether there is proof.
+func (l *syncLink) proveChoices(state json.RawMessage) (changed, proven bool) {
 	var own fields
 	if !deskDecode(state, &own) {
-		return state
+		return false, false
 	}
-	var newer []string
-	for key, values := range baseChoices {
-		if l.Last[key] != nil && !deskEnum(own[key], values...) {
-			newer = append(newer, key)
+	// The agreed value is the one here, the last ordinary one, or one that
+	// earlier builds could agree on without remembering it.
+	tries := []fields{own}
+	for key := range baseChoices {
+		if own[key] == nil {
+			continue
 		}
-	}
-	// Try every combination. There are at most three such choices.
-	for undo := range 1 << len(newer) {
-		m := maps.Clone(own)
-		for i, key := range newer {
-			if undo&(1<<i) != 0 {
-				m[key] = l.Last[key]
+		values := []json.RawMessage{l.Last[key]}
+		for _, feature := range forgottenChoices {
+			if name, value, _ := strings.Cut(feature, "."); name == key {
+				values = append(values, encoded(value))
 			}
 		}
-		if d := shared(encoded(m)); d.ID == l.Base || withoutCaptures(d).ID == l.Base {
-			return d.State
+		for _, m := range slices.Clone(tries) {
+			for _, value := range values {
+				if value != nil && !same(value, own[key]) {
+					m = maps.Clone(m)
+					m[key] = value
+					tries = append(tries, m)
+				}
+			}
 		}
 	}
-	return state
+	for _, m := range tries {
+		if d := shared(encoded(m)); d.ID == l.Base || m["captures"] != nil && withoutCaptures(d).ID == l.Base {
+			last := l.rememberChoices(d.State)
+			changed = !maps.EqualFunc(l.Last, last, func(a, b json.RawMessage) bool { return same(a, b) })
+			l.Last = last
+			return changed, true
+		}
+	}
+	return false, false
 }
 
 func hasExtensions(state json.RawMessage) bool {

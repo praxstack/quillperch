@@ -792,13 +792,18 @@ func newTwin(a *app, p *peer, status *syncStatus) *twin {
 	// the look saved here. An earlier build would have sent it too, and a peer
 	// that does not know it gets an ordinary one.
 	if link := &c.s.file.Link; link.met() {
-		agreed := c.s.log.Desk
-		if agreed.ID != link.Base {
+		changed, proven := link.proveChoices(c.s.log.Desk.State)
+		if !proven {
 			if r, err := a.current(); err == nil {
-				agreed = shared(r.State)
+				if shared(r.State).ID != c.s.log.Desk.ID {
+					changed, proven = link.proveChoices(r.State)
+				}
+				if !proven {
+					changed = link.recoverChoices(r.State)
+				}
 			}
 		}
-		if agreed.ID != "" && link.recoverChoices(link.agreedDesk(agreed.State)) {
+		if changed {
 			_ = c.s.save(c.s.file)
 		}
 	}

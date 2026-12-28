@@ -105,10 +105,15 @@ func TestOldLinkEvidence(t *testing.T) {
 	for _, tc := range []struct{ base, saved, logged, more, want string }{
 		{"shelf", "shelf", "type", "", "shelf"}, // only the saved desk agrees
 		{"type", "shelf", "type", "", "type"},   // only the log agrees
-		{"shelf", "type", "type", "", "type"},   // no proof, so the last look chosen here
-		{"shelf", "month", "month", "", "quiet"},
+		{"shelf", "type", "type", "", "shelf"},  // rebuilt from a look that was dropped
+		{"shelf", "quiet", "quiet", "", "shelf"},
+		{"shelf", "month", "month", "", "shelf"},
+		{"quiet", "type", "type", "", "quiet"},
+		{"press", "type", "type", "", "type"}, // no proof, so the last look chosen here
+		{"press", "month", "month", "", "quiet"},
+		{"press", "shelf", "shelf", "type", "type"}, // a guess never replaces a remembered look
 		{"month", "month", "month", "", "quiet"},
-		{"shelf", "shelf", "shelf", "type", "type"},
+		{"shelf", "shelf", "shelf", "type", "shelf"}, // proof does
 	} {
 		a := openDesk(t, filepath.Join(privateRoot(t), "desk"), newDesk(mergeDay))
 		edit(t, a, set("theme", tc.saved))
@@ -159,6 +164,38 @@ func TestOldLinkDroppedLook(t *testing.T) {
 		var h withheld
 		h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
 		expect(t, h.outgoing(stateOf(t, a)), map[string]string{"theme": `"quiet"`})
+	}
+}
+
+// Agreed on one newer look, tried another while apart and went back.
+func TestOldLinkTriedAnother(t *testing.T) {
+	_, reader := pairFixture(t)
+	for _, tc := range [][2]string{{"shelf", "type"}, {"type", "shelf"}, {"shelf", "quiet"}, {"shelf", "clean"}} {
+		for _, guess := range []bool{false, true} {
+			a := openDesk(t, filepath.Join(privateRoot(t), "desk"), deskWith(t, newDesk(mergeDay), set("theme", tc[0])))
+			agreed := shared(a.db.View().Payload)
+			link := syncLink{Peer: fingerprint(reader.pinned), N: 1, Base: agreed.ID, Last: fields{"theme": encoded("quiet"), "pet": parts(t, agreed.State)["pet"]}}
+			if guess {
+				link.Last["theme.more"] = encoded(tc[1]) // saved by a build that guessed
+			}
+			edit(t, a, set("theme", tc[1]))
+			tried := editLog{Desk: shared(a.db.View().Payload)}
+			for name, data := range map[string]any{"sync.json": syncFile{Version: 1, Link: link}, "edited.json": tried} {
+				if err := replaceFile(filepath.Join(a.dir, name), encoded(data)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sends := func(c *twin) {
+				t.Helper()
+				var h withheld
+				h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
+				expect(t, h.outgoing(deskWith(t, stateOf(t, a), set("theme", "blueprint"))), map[string]string{"theme": string(encoded(tc[0]))})
+			}
+			sends(newTwin(a, reader, &syncStatus{a: a}))
+			edit(t, a, set("theme", tc[0]))
+			a = openDesk(t, a.dir, nil)
+			sends(newTwin(a, reader, &syncStatus{a: a}))
+		}
 	}
 }
 
