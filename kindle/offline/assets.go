@@ -167,11 +167,13 @@ func (a *app) tidyAssets(now time.Time) {
 }
 
 // keepTidy looks for pictures to remove now and once a day, and for old years
-// to move every hour. The other device may not have been met yet.
+// to move every hour, and as soon as the other device is known to read them.
 func (a *app) keepTidy() {
-	for hour := 0; ; hour++ {
-		if hour%24 == 0 {
-			a.tidyAssets(time.Now())
+	var tidied time.Time
+	for {
+		if time.Since(tidied) >= 24*time.Hour {
+			tidied = time.Now()
+			a.tidyAssets(tidied)
 		}
 		_ = a.archiveOld()
 		select {
@@ -179,6 +181,7 @@ func (a *app) keepTidy() {
 			return
 		case <-a.leaving:
 			return
+		case <-a.tidyNow:
 		case <-time.After(time.Hour):
 		}
 	}

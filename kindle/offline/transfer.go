@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,7 +107,7 @@ func exportRecord(dir string, state []byte, old oldYears, file string, at time.T
 			held[id] = data
 		}
 	}
-	data, err := backupBytes(state, at, held, old)
+	data, err := backupBytes(state, at, held, old.besides(state))
 	if err != nil {
 		return err
 	}
@@ -358,7 +359,7 @@ func restoreCurrent(file, dir, approval string) error {
 	fields["done"] = json.RawMessage("[]")
 	// A day that ran ahead may have moved the present into the archive.
 	if archivedTo(fields) >= p.Today[:4] {
-		delete(fields, archiveFeature)
+		record.Archive = bringBack(fields, record.Archive, p.Today[:4])
 	}
 	delete(fields, "clockHold")
 	delete(fields, "lastTrustedMs")
@@ -367,6 +368,36 @@ func restoreCurrent(file, dir, approval string) error {
 		return store.ErrInvalid
 	}
 	return restoreVerified(dir, updated, record)
+}
+
+// bringBack puts the years from this one on back into the desk. The older ones
+// stay in the archive, and the desk goes on knowing about them.
+func bringBack(s fields, archive oldYears, this string) oldYears {
+	present, older, last := s.takeOld("9999-12-31"), oldYears{}, ""
+	for year, days := range archive {
+		if year >= this {
+			present.join(oldYears{year: days})
+		} else {
+			older[year], last = days, max(last, year)
+		}
+	}
+	journal, history := map[string]string{}, map[string]int64{}
+	for _, days := range present {
+		maps.Copy(journal, days.Journal)
+		maps.Copy(history, days.History)
+	}
+	for day, note := range journal {
+		if deskUTF16Len(note) > maxNote { // joined from two, so it stays whole there
+			older.year(day).Journal[day] = note
+			delete(journal, day)
+		}
+	}
+	s["journal"], s["history"] = encoded(journal), encoded(history)
+	delete(s, archiveFeature)
+	if last != "" {
+		s[archiveFeature] = encoded(last + "-12-31")
+	}
+	return older
 }
 
 // Only an explicit desktop operation may stage a blank reader copy.
@@ -402,14 +433,33 @@ func emptyReaderCopy(dir string, at time.Time) error {
 	return createVerified(dir, raw)
 }
 
-// restoreVerified fills the new folder with the desk, its pictures and its old
-// years. A copy that lacks one of them is removed, so nobody opens it as complete.
+// restoreVerified makes a desk with its pictures and its old years. It gets its
+// name last, so nobody opens a copy that lacks some of them as complete.
 func restoreVerified(dir string, raw []byte, record transferRecord) error {
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		return store.ErrInvalid
+	}
+	parent := filepath.Dir(dir)
+	staged := filepath.Join(parent, ".restoring-"+secret()[:12])
+	if err := fillRestored(staged, raw, record); err != nil {
+		return errors.Join(err, os.RemoveAll(staged))
+	}
+	if err := store.Rename(staged, dir); err != nil {
+		return errors.Join(err, os.RemoveAll(staged))
+	}
+	d, err := os.Open(parent)
+	if err != nil {
+		return err
+	}
+	return errors.Join(syncFolder(d), d.Close())
+}
+
+func fillRestored(dir string, raw []byte, record transferRecord) error {
 	if err := createVerified(dir, raw); err != nil {
 		return err
 	}
 	if err := storeYears(dir, record.Archive); err != nil {
-		return errors.Join(err, os.RemoveAll(dir))
+		return err
 	}
 	for id, data := range record.Pictures {
 		saved, err := putAsset(dir, data)
@@ -420,7 +470,7 @@ func restoreVerified(dir string, raw []byte, record transferRecord) error {
 			_, err = getAsset(dir, id)
 		}
 		if err != nil {
-			return errors.Join(err, os.RemoveAll(dir))
+			return err
 		}
 	}
 	return nil

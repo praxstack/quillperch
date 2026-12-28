@@ -81,6 +81,7 @@ type app struct {
 	calendars            atomic.Uint64 // counts calendar copies taken or removed
 	capturesFull         atomic.Bool   // open thoughts do not fit together
 	years                yearCache
+	tidyNow              chan struct{}                         // the other device turned out to know the archive
 	peerArchives         atomic.Bool                           // the other device can read a trimmed desk
 	timerHeld            atomic.Bool                           // a peer cannot read this timer
 	looked               atomic.Pointer[time.Time]             // when the page last asked for news
@@ -99,7 +100,7 @@ type app struct {
 }
 
 func newApp(db *store.Store) *app {
-	a := &app{listenHost: host, db: db, grant: secret(), cookie: secret(), write: secret(), expires: time.Now().Add(5 * time.Minute), done: make(chan struct{}), leaving: make(chan struct{}), closing: make(chan struct{})}
+	a := &app{listenHost: host, db: db, grant: secret(), cookie: secret(), write: secret(), expires: time.Now().Add(5 * time.Minute), done: make(chan struct{}), leaving: make(chan struct{}), closing: make(chan struct{}), tidyNow: make(chan struct{}, 1)}
 	a.display.onWake = a.look
 	return a
 }

@@ -751,36 +751,37 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 
 // twin is the reader's side.
 type twin struct {
-	sending    atomic.Bool
-	capture    func(context.Context) ([]byte, error)
-	sync       asking
-	taken      int64     // the newest request to sync now that a round took up
-	yearsAfter time.Time // when to try the archive again
-	met        bool      // the current round reached the Mac and finished
-	a          *app
-	peer       *peer
-	s          *syncState
-	status     *syncStatus
-	client     *http.Client
-	link       *http.Transport
-	session    string
-	began      int64
-	turn       uint64
-	misses     atomic.Int32
-	full       bool         // the Mac asked for the whole desk
-	at         atomic.Value // the address that answered last
-	absent     map[string]time.Time
-	wake       chan struct{}
-	tried      atomic.Value // the desk the last attempt set out with
-	conn       atomic.Value // the newest *tls.Conn
-	doubt      time.Time
-	heard      int64 // when the last answer began to arrive, before its desk was read
-	asked      bool  // the Mac has answered since the last failure
-	awakeOK    bool
-	reads      bool // and knows every timer
-	knows      string
-	refused    string // a calendar copy that was not taken, until the time below
-	retry      time.Time
+	sending      atomic.Bool
+	capture      func(context.Context) ([]byte, error)
+	sync         asking
+	taken        int64     // the newest request to sync now that a round took up
+	betweenReads func()    // tests
+	yearsAfter   time.Time // when to try the archive again
+	met          bool      // the current round reached the Mac and finished
+	a            *app
+	peer         *peer
+	s            *syncState
+	status       *syncStatus
+	client       *http.Client
+	link         *http.Transport
+	session      string
+	began        int64
+	turn         uint64
+	misses       atomic.Int32
+	full         bool         // the Mac asked for the whole desk
+	at           atomic.Value // the address that answered last
+	absent       map[string]time.Time
+	wake         chan struct{}
+	tried        atomic.Value // the desk the last attempt set out with
+	conn         atomic.Value // the newest *tls.Conn
+	doubt        time.Time
+	heard        int64 // when the last answer began to arrive, before its desk was read
+	asked        bool  // the Mac has answered since the last failure
+	awakeOK      bool
+	reads        bool // and knows every timer
+	knows        string
+	refused      string // a calendar copy that was not taken, until the time below
+	retry        time.Time
 	// Stand-ins for the device: its date, how long it has been awake, and its
 	// place on the network.
 	now     func() int64
@@ -1059,6 +1060,9 @@ func (c *twin) round(ctx context.Context) error {
 	if err = ready(r.State); err != nil {
 		return err
 	}
+	if c.betweenReads != nil {
+		c.betweenReads()
+	}
 	own, edited, err := c.s.observe()
 	if err != nil {
 		return err
@@ -1078,7 +1082,8 @@ func (c *twin) round(ctx context.Context) error {
 			return err
 		}
 	}
-	if !readable(r.State, c.knows) {
+	// An archive pass can come between the two reads above.
+	if !readable(r.State, c.knows) || !readable(own.State, c.knows) {
 		return errRefused
 	}
 	reads, knows, awakeOK := c.reads, c.knows, c.awakeOK

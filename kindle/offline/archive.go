@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"kindle-desk/panel/internal/store"
 )
@@ -59,19 +61,50 @@ func (y oldYears) year(day string) oldYear {
 	return y[name]
 }
 
+// joinNotes keeps the text of both. A part, up to an empty line, that goes on
+// where the other one ends takes its place, so an edit that arrives twice is
+// kept once. Anything else that differs stays as a part of its own.
+func joinNotes(old, note string) string {
+	parts, more := strings.Split(old, "\n\n"), strings.Split(note, "\n\n")
+	within := func(some, all []string) bool {
+		return !slices.ContainsFunc(some, func(part string) bool {
+			return !slices.ContainsFunc(all, func(other string) bool { return goesOn(part, other) })
+		})
+	}
+	// Whole first, so both devices end with the same text in the same order.
+	if within(more, parts) {
+		return old
+	}
+	if within(parts, more) {
+		return note
+	}
+	for _, part := range more {
+		if slices.ContainsFunc(parts, func(other string) bool { return goesOn(part, other) }) {
+			continue
+		}
+		if i := slices.IndexFunc(parts, func(other string) bool { return goesOn(other, part) }); i >= 0 {
+			parts[i] = part
+		} else {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// goesOn reports whether text is start, or start and more words.
+func goesOn(start, text string) bool {
+	rest, ok := strings.CutPrefix(text, start)
+	next, _ := utf8.DecodeRuneInString(rest)
+	return ok && (rest == "" || start == "" || !unicode.IsLetter(next) && !unicode.IsDigit(next) && !unicode.IsMark(next))
+}
+
 // join adds days. Words that differ are all kept, and joining the same days
 // again changes nothing.
 func (y oldYears) join(more oldYears) {
 	for _, from := range more {
 		for day, note := range from.Journal {
 			kept := y.year(day).Journal
-			switch old := kept[day]; {
-			case strings.Contains(old, note) && old != "":
-			case strings.Contains(note, old):
-				kept[day] = note
-			default:
-				kept[day] = old + "\n\n" + note
-			}
+			kept[day] = joinNotes(kept[day], note)
 		}
 		for day, minutes := range from.History {
 			kept := y.year(day).History
@@ -199,6 +232,11 @@ func storeYears(dir string, more oldYears) error {
 		kept.join(oldYears{year: days})
 		after := yearBytes(year, kept[year])
 		if bytes.Equal(before, after) {
+			// An earlier try may have failed after the file got its name.
+			d, err := os.Open(folder)
+			if err != nil || errors.Join(syncFolder(d), d.Close()) != nil {
+				return errSave
+			}
 			continue
 		}
 		if len(after) > maxYear || replaceFile(yearPath(dir, year), after) != nil {
@@ -249,6 +287,31 @@ func allYears(dir string) (oldYears, error) {
 		all[year] = days
 	}
 	return all, nil
+}
+
+// besides leaves out what the desk itself still holds. A trim that was cut off,
+// or that ran between two reads, leaves days in both places.
+func (y oldYears) besides(state json.RawMessage) oldYears {
+	var s fields
+	deskDecode(state, &s)
+	live, rest := s.takeOld("9999-12-31"), oldYears{}
+	for name, days := range y {
+		kept := oldYear{map[string]string{}, map[string]int64{}}
+		for day, note := range days.Journal {
+			if now, ok := live[name].Journal[day]; !ok || joinNotes(now, note) != now {
+				kept.Journal[day] = note
+			}
+		}
+		for day, minutes := range days.History {
+			if now, ok := live[name].History[day]; !ok || now < minutes {
+				kept.History[day] = minutes
+			}
+		}
+		if len(kept.Journal)+len(kept.History) > 0 {
+			rest[name] = kept
+		}
+	}
+	return rest
 }
 
 // trimmed moves the oldest years out of a desk until it is small enough.
@@ -325,7 +388,14 @@ func (a *app) archiveOld() error {
 }
 
 // meets notes whether the other device can read a trimmed desk.
-func (a *app) meets(features string) { a.peerArchives.Store(understands(features, archiveFeature)) }
+func (a *app) meets(features string) {
+	if now := understands(features, archiveFeature); a.peerArchives.Swap(now) != now && now {
+		select {
+		case a.tidyNow <- struct{}{}:
+		default:
+		}
+	}
+}
 
 func understands(features, name string) bool {
 	return slices.ContainsFunc(strings.Split(features, ","), func(one string) bool { return strings.TrimSpace(one) == name })

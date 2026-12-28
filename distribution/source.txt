@@ -69,6 +69,7 @@ kindle/offline/agenda_test.go
 kindle/offline/apply.go
 kindle/offline/apply_test.go
 kindle/offline/archive.go
+kindle/offline/archive_loss_test.go
 kindle/offline/archive_test.go
 kindle/offline/assets.go
 kindle/offline/backup_pictures_test.go

@@ -377,26 +377,28 @@ func TestArchivingSurvivesFaults(t *testing.T) {
 	}
 }
 
+// olderHub makes the computer answer as a version that knows no archive.
+func (p *syncPair) olderHub() {
+	p.stopHub()
+	server := p.hub.server()
+	inner := server.Handler
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(featuresHeader, strings.ReplaceAll(r.Header.Get(featuresHeader), archiveFeature, "older"))
+		inner.ServeHTTP(olderAnswer{w}, r)
+	})
+	p.address, p.stopHub = serveFixture(p.t, server, p.address)
+	if err := saveAddresses(p.readerPeer.home, []string{p.address}); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
 // An older version would take the missing years for its own to put back.
 func TestAnOlderDeviceNeverSeesATrimmedDesk(t *testing.T) {
 	raw := bigDesk(7)
-	strip := func(p *syncPair) {
-		p.stopHub()
-		server := p.hub.server()
-		inner := server.Handler
-		server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Header.Set(featuresHeader, strings.ReplaceAll(r.Header.Get(featuresHeader), archiveFeature, "older"))
-			inner.ServeHTTP(olderAnswer{w}, r)
-		})
-		p.address, p.stopHub = serveFixture(p.t, server, p.address)
-		if err := saveAddresses(p.readerPeer.home, []string{p.address}); err != nil {
-			p.t.Fatal(err)
-		}
-	}
 	p := newSyncPair(t, raw, newDesk(time.Now()))
 	defer func() { p.stopHub() }()
 	p.linked()
-	strip(p)
+	p.olderHub()
 	p.meet()
 	for _, a := range []*app{p.mac, p.reader} {
 		if err := a.archiveOld(); err != nil || boundary(t, a) != "" {
@@ -412,7 +414,7 @@ func TestAnOlderDeviceNeverSeesATrimmedDesk(t *testing.T) {
 		if err := a.archiveOld(); err != nil || boundary(t, a) == "" {
 			t.Fatal(err)
 		}
-		strip(q)
+		q.olderHub()
 		if q.twin.round(context.Background()) == nil {
 			t.Fatal("a trimmed desk was shared with an older device")
 		}

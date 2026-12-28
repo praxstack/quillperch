@@ -251,7 +251,7 @@ func deskJournal(r json.RawMessage) bool {
 		return false
 	}
 	for k, v := range m {
-		if !deskDate(k) || !deskBoundedString(v, 1500) {
+		if !deskDate(k) || !deskBoundedString(v, maxNote) {
 			return false
 		}
 	}
