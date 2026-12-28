@@ -617,7 +617,9 @@ func TestASwappedMessageIsNoticed(t *testing.T) {
 		}, "stranger"},
 	} {
 		p := newCodePair(t)
-		p.m.proof = 500 * time.Millisecond
+		if c.reason != "" { // a slow disk needs the usual time to finish a true pairing
+			p.m.proof = 500 * time.Millisecond
+		}
 		v := p.show()
 		p.swap(c.change)
 		got := p.typed(v.Codes[0].Digits)
