@@ -206,8 +206,14 @@ func (l syncLink) rememberChoices(state json.RawMessage) fields {
 	for key, values := range baseChoices {
 		if deskEnum(m[key], values...) {
 			choices[key] = m[key]
-		} else if l.Last[key] != nil {
+			continue
+		}
+		if l.Last[key] != nil {
 			choices[key] = l.Last[key]
+		}
+		// A choice that only some versions know is kept beside it.
+		if m[key] != nil {
+			choices[key+".more"] = m[key]
 		}
 	}
 	return choices
@@ -240,7 +246,9 @@ func (h *withheld) limit(header string, known fields) {
 			continue
 		}
 		fallback := known[key]
-		if last, _ := deskString(fallback); !slices.Contains(baseChoices[key], last) && !slices.Contains(peer, key+"."+last) {
+		if last, _ := deskString(known[key+".more"]); last != "" && slices.Contains(peer, key+"."+last) {
+			fallback = known[key+".more"]
+		} else if !deskEnum(fallback, baseChoices[key]...) {
 			fallback = encoded(baseChoices[key][0])
 		}
 		h.choices = append(h.choices, heldChoice{key, value, fallback})

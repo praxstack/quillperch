@@ -544,6 +544,16 @@ body[data-writing="edit"] #frame #home.illustrated #focus,
 body[data-writing="edit"] #frame #home.illustrated #message,
 body[data-writing="edit"] #frame #home.illustrated nav { display: none }
 
+/* A phone has room for the clock and the timer, not for the drawing too. */
+@media (max-width: 479px) {
+  body.blueprint #frame #home.illustrated #lookArt, body.botanical #frame #home.illustrated #lookArt, body.month #frame #home.illustrated #lookArt,
+  body.blueprint #frame #home.illustrated #pet, body.botanical #frame #home.illustrated #pet, body.month #frame #home.illustrated #pet,
+  body.blueprint #home #date:before, body.blueprint #home #date:after { display: none }
+  body.blueprint #frame #home.illustrated #timeCard, body.botanical #frame #home.illustrated #timeCard, body.month #frame #home.illustrated #timeCard { left: 2%; width: 58% }
+  body.blueprint #frame #home.illustrated #counter, body.botanical #frame #home.illustrated #counter, body.month #frame #home.illustrated #counter { left: 66%; width: 31%; text-align: center }
+  body.blueprint #frame #home.illustrated #date, body.botanical #frame #home.illustrated #date, body.month #frame #home.illustrated #date { font-size: 16px; margin-left: 0; margin-right: 0; background: none }
+}
+
 /* Desk controls, for every theme except the illustrated ones. One
    filled button for the main action, soft gray for choices, plain words for the
    rest. Amazon Ember is on every Kindle, and Avenir Next on every Mac. */

@@ -1016,10 +1016,76 @@ def illustrated_taps(browser, url):
     page.close()
 
 
+def short_editing(page, theme):
+    """An open editor scrolls in a short window. It never covers a priority."""
+    for event in (False, True):
+        found = page.evaluate(
+            """event=>{
+          Object.assign(state,{end:0,events:event?lookEvents:[],tasks:Array(4).fill('W'.repeat(56))});
+          rows();tick();openPriority(0,state.tasks[0]);
+          const box=id=>el(id).getBoundingClientRect();
+          const save=document.querySelector('#edit button'), out=[];
+          if(box('edit').top<el('rows').lastChild.getBoundingClientRect().bottom-1)out.push('editor over a priority');
+          for(const e of [el('task'),save]){
+            e.scrollIntoView({block:'nearest'});
+            const r=e.getBoundingClientRect();
+            if(!e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))out.push(e.tagName+' covered');
+          }
+          show('edit',false);
+          el('work').scrollTop=0;
+          return out;
+        }""",
+            event,
+        )
+        assert not found, (theme, page.viewport_size, event, found)
+
+
+def narrow_desks(page):
+    """A phone's width keeps the clock, the date and the timer apart."""
+    before = page.viewport_size
+    page.set_viewport_size({"width": 320, "height": 540})
+    page.evaluate(
+        "closeView();page('home');window.beforeNarrow={now,save,state};save=()=>{}"
+    )
+    for theme, digits, form in itertools.product(
+        ("blueprint", "botanical", "month"), ("plain", "flip"), ("12", "24")
+    ):
+        found = page.evaluate(
+            """([theme,digits,format])=>{
+          now=()=>new Date('2026-12-30T12:58:00Z');
+          state=Object.assign({},beforeNarrow.state,{theme,digits,format,face:'both',view:'desk',
+            rotation:'portrait',end:0,duration:25,left:1500});
+          rows();tick();
+          const out=[], range=document.createRange(), edge=el('hero').getBoundingClientRect();
+          const box=id=>el(id).getBoundingClientRect();
+          for(const id of ['date','remaining']){
+            range.selectNodeContents(el(id));
+            const tops=Array.from(range.getClientRects()).filter(r=>r.width).map(r=>Math.round(r.top));
+            if(Math.max(...tops)-Math.min(...tops)>8)out.push(id+' wraps');
+          }
+          for(const id of ['clock','date','remaining','mode']){
+            const r=box(id);
+            if(r.left<edge.left-1||r.right>edge.right+1||r.top<edge.top-1||r.bottom>edge.bottom+1)out.push(id+' outside header');
+          }
+          for(const a of ['clock','date'])for(const b of ['remaining','mode']){
+            const p=box(a), q=box(b);
+            if(Math.min(p.right,q.right)-Math.max(p.left,q.left)>1 && Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>1)out.push(a+' over '+b);
+          }
+          return out;
+        }""",
+            [theme, digits, form],
+        )
+        assert not found, (theme, digits, form, found)
+    page.evaluate(
+        "({now,save,state}=beforeNarrow);delete window.beforeNarrow;rows();tick()"
+    )
+    page.set_viewport_size(before)
+
+
 def illustrated_desks(page, wide=False):
     """Stress the live controls in both layouts, including the 2011 CSS path."""
     sizes = (
-        [(1100, 760), (1440, 900), (860, 605), (600, 760), (600, 550)]
+        [(1100, 760), (1440, 900), (860, 605), (800, 550), (600, 760), (600, 550)]
         if wide
         else [(600, 800), (600, 680)]
     )
@@ -1118,7 +1184,22 @@ def illustrated_desks(page, wide=False):
                               const r=el(id).getBoundingClientRect();
                               if(Math.min(r.right,box.right)-Math.max(r.left,box.left)>1&&Math.min(r.bottom,box.bottom)-Math.max(r.top,box.top)>1)out.push('drawing under '+id);
                             }
-                            if(state.theme==='month' && art.querySelector('.today').textContent!==String(now().getUTCDate()))out.push('today');
+                            if(state.theme==='month'){
+                              const today=art.querySelector('.today'), r=today.getBoundingClientRect();
+                              if(today.textContent!==String(now().getUTCDate()) || !r.width || !r.height)out.push('today');
+                            }
+                            if(state.theme==='botanical'){
+                              const drawn=Array.from(art.querySelectorAll('path')).filter(p=>{
+                                const c=getComputedStyle(p), r=p.getBoundingClientRect();
+                                return c.stroke!=='none' && r.width+r.height>0;
+                              });
+                              if(!drawn.length)out.push('no fern');
+                              const mark=el('rows').querySelector('.mark'), was=mark.getAttribute('aria-pressed');
+                              const leaf=()=>getComputedStyle(mark,'::before').backgroundImage, one=leaf();
+                              mark.setAttribute('aria-pressed',String(was!=='true'));
+                              if(leaf()===one)out.push('finished leaf looks the same');
+                              mark.setAttribute('aria-pressed',was);
+                            }
                           }
                           const events=!['free','quote'].includes(sample);
                           if(state.events.length!==(events?3:0))out.push('event count');
@@ -1269,24 +1350,34 @@ def illustrated_desks(page, wide=False):
                         )
                         assert not issues, (tag, issues)
                         png = base64.b64encode(page.screenshot()).decode()
-                        dark = page.evaluate(
+                        dark, light = page.evaluate(
                             """async png=>{
                           const img=new Image(); img.src='data:image/png;base64,'+png; await img.decode();
                           const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
                           canvas.width=img.width;canvas.height=img.height;ctx.drawImage(img,0,0);
                           const pixels=ctx.getImageData(0,0,img.width,img.height).data;
-                          let n=0;
-                          for(let i=0;i<pixels.length;i+=4)
-                            if(.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2]<128)n++;
-                          return n/(img.width*img.height);
+                          let n=0, light=0;
+                          for(let i=0;i<pixels.length;i+=4){
+                            const v=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
+                            if(v<128)n++;
+                            if(v>200)light++;
+                          }
+                          return [n,light].map(v=>v/(img.width*img.height));
                         }""",
                             png,
                         )
                         # The Mac draws Blueprint on blue paper. E-ink keeps it white.
-                        assert dark < 0.15 or wide and theme == "blueprint", (
-                            tag,
-                            dark,
-                        )
+                        if wide and theme == "blueprint" and width >= 800:
+                            assert light > 0.02, (tag, light)
+                        else:
+                            assert dark < 0.15, (tag, dark)
+            if (
+                wide
+                and height <= 605
+                and width >= 800
+                and theme not in ("shelf", "type")
+            ):
+                short_editing(page, theme)
     page.evaluate(
         "fallback.remove();delete window.lookEvents;state=beforeLooks;save=beforeSave;rows();tick()"
     )
@@ -1314,6 +1405,7 @@ def hosted(engine, handler):
             if engine.name == "chromium":
                 illustrated_taps(browser, page.url)
             illustrated_desks(page)
+        narrow_desks(page)
         for check in (library, pickers, views, quiet_screen, short_layout, writing):
             check(page)
         every_line_fits(page)

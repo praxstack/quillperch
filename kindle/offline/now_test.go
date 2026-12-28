@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -119,8 +120,8 @@ func (p *syncPair) legacyDesk(features string) {
 		if features == "" && !readableBy6b4d9c7(msg.State) {
 			p.t.Error("desk rejected by 6b4d9c7")
 		}
-		if deskEnum(m["theme"], "shelf", "type") {
-			p.t.Error("unsupported theme on wire")
+		if theme, _ := deskString(m["theme"]); !slices.Contains(baseChoices["theme"], theme) && !slices.Contains(strings.Split(features, ","), "theme."+theme) {
+			p.t.Error("unsupported theme on wire", theme)
 		}
 
 		if deskEnum(m["view"], "now") {
@@ -329,10 +330,11 @@ func TestChoiceProjection(t *testing.T) {
 	if !same(result.State, own) || result.Edits.at("theme") != 1 || result.Edits.at("view") != 1 {
 		t.Fatal("lost local choice")
 	}
-	// A device that knows Bookshelf keeps it. One that does not gets the default.
-	for header, want := range map[string]string{"theme.shelf": `"shelf"`, "": `"pixel"`} {
+	// A device that knows Bookshelf keeps it. One that does not gets the look before it.
+	last := syncLink{Last: fields{"theme": encoded("quiet")}}.rememberChoices(deskFrom(t, map[string]any{"theme": "shelf"}))
+	for header, want := range map[string]string{"theme.shelf": `"shelf"`, "": `"quiet"`} {
 		h = withheld{}
-		h.limit(header, fields{"theme": encoded("shelf")})
+		h.limit(header, last)
 		expect(t, h.outgoing(own), map[string]string{"theme": want})
 	}
 }
