@@ -103,6 +103,7 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `note show [date]`, `note set <text>` | `--append` keeps the existing text. `-` reads stdin. 1500 characters |
 | `notes link <folder> [--daily <format>] [--inbox <file>] [--into-daily]` | Link a Markdown folder. The default inbox is `Inbox.md` |
 | `notes status`, `notes unlink` | Check the folder now or stop using it |
+| `notes weekly <on\|off>` | Keep a note each week of what you did. Off by default |
 | `notes dismiss` | Hide current notices about other copies. The files stay in the folder |
 | `notes pin <path>`, `notes unpin <path>` | Show or hide a note on the desk. Paths start in the linked folder |
 | `plan show`, `plan set` | Replaces tomorrow's four priorities |
@@ -114,6 +115,7 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `calendar today` | Today's events from the shared calendars |
 | `connect list`, `show <id>`, `check <id>` | Connectors and what each one reads, writes and shares |
 | `connect add <id> [--name <name>] [--target <id>] [--folder <path>]`, `connect remove <id> [--target <id>]` | Connect or disconnect one. Give a token or private link on standard input, never as an argument |
+| `connect pick <id> --target <item>` | Use an item that `connect show` lists, as a priority or a revision card |
 | `mcp` | MCP server, below |
 
 ### Markdown and Obsidian
@@ -139,6 +141,43 @@ The Mac remembers delivered thoughts even if you delete their inbox lines.
 At 100 thoughts the oldest ticked one makes room for the next. Pin up to eight notes of 20 KB each.
 Put `Q:: What bends light?` and `A:: A change in refractive index.` on adjacent
 lines to add a revision card. The card stays when you unpin the note.
+
+#### Weekly note
+
+Run `pixel notes weekly on`, or use the button on the Obsidian page under
+**Connectors**. The Mac keeps one note a week, such as `Pixel/Weekly/2026-W53.md`.
+It lists the priorities you finished and the minutes you focused, day by day.
+It never mentions a day without either, or a priority you left open. A week
+with nothing done gets no note.
+
+Write around the two Pixel comments as you like. If you change or delete the
+part between them, the desk leaves that week alone from then on.
+
+### Kindle highlights
+
+Run `pixel connect add highlights`. While the desk is open on a paired Kindle, the
+Mac asks once a minute whether `documents/My Clippings.txt` changed, and fetches
+it if it did. Both sides need a version with this feature. Nothing on the Kindle
+is changed.
+
+With a folder linked, the Mac adds each new highlight and note to one file for
+each book in `Pixel/Highlights`. It only ever adds. Edit, move or delete what is
+there and it does not come back.
+
+`pixel connect show highlights` lists the newest 30 that can become revision
+cards. Nothing becomes a card until you choose it:
+
+```sh
+pixel connect pick highlights --target <item>
+```
+
+A note you wrote on the Kindle becomes the question. Without one, the card shows
+the first words and asks for the rest.
+
+- The Kindle keeps a highlight in that file after you delete it from the book, so it still arrives.
+- Books that limit copying leave some highlights out of the file.
+- Only the newest 4 MB of the file are read.
+- `pixel connect remove highlights` deletes the Mac's copy. Your notes and cards stay.
 
 Every command takes `--json` and `--socket <path>`. `PIXEL_SOCKET` sets the socket too. Use full calendar IDs. Other IDs can be shortened to a unique start of four or more characters. Put `--` before text that starts with two dashes.
 
