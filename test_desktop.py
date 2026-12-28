@@ -370,6 +370,16 @@ def test_desktop():
                     box.remove();return ink}"""
                 )
                 assert plaque == "rgb(255, 255, 255)"
+                # A page button that cannot be used can still be read.
+                worn = page.evaluate(
+                    """()=>{state.theme='blueprint';tick();wallpapers();
+                    const b=document.querySelector('.turn button:disabled'), c=getComputedStyle(b);
+                    let paper=b,bg;do{bg=getComputedStyle(paper).backgroundColor.match(/[\\d.]+/g).map(Number);paper=paper.parentElement}while(bg[3]===0&&paper);
+                    const lum=v=>v.slice(0,3).map(x=>(x/=255)<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)).reduce((n,x,i)=>n+x*[.2126,.7152,.0722][i],0);
+                    const ink=c.color.match(/[\\d.]+/g).map(Number).slice(0,3).map((x,i)=>x*c.opacity+bg[i]*(1-c.opacity));
+                    const [a,d]=[lum(ink),lum(bg)].sort((x,y)=>y-x);page('home');return (a+.05)/(d+.05)}"""
+                )
+                assert worn >= 4.5, worn
                 # Short windows keep the bottom row, even with four long priorities.
                 page.evaluate("window.keptSave=save;save=()=>{}")
                 for width, height in [(860, 605), (800, 600), (1040, 720)]:
@@ -405,6 +415,9 @@ def test_desktop():
                     expect(page.locator("#soonList .soonNote")).to_be_in_viewport(
                         ratio=1
                     )
+                    first = page.locator("#soonList p").first
+                    expect(first).to_contain_text("Study group")
+                    expect(first).to_be_in_viewport(ratio=1)
                     expect(page.locator("#soonList .soonExtra")).to_be_hidden()
                 page.evaluate("readerDesk.agenda=freshAgenda;tick()")
                 # Busy times stay on the desk while the list shows the next events.

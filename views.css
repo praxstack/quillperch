@@ -553,7 +553,8 @@ body[data-writing="edit"] #frame #home.illustrated nav { display: none }
   body.blueprint[data-rotation="portrait"] #home #date:before, body.blueprint[data-rotation="portrait"] #home #date:after { display: none }
   body.blueprint[data-rotation="portrait"] #frame #home.illustrated #timeCard, body.botanical[data-rotation="portrait"] #frame #home.illustrated #timeCard, body.month[data-rotation="portrait"] #frame #home.illustrated #timeCard { left: 2%; width: 58% }
   body.blueprint[data-rotation="portrait"] #frame #home.illustrated #counter, body.botanical[data-rotation="portrait"] #frame #home.illustrated #counter, body.month[data-rotation="portrait"] #frame #home.illustrated #counter { left: 66%; width: 31%; text-align: center }
-  body.blueprint[data-rotation="portrait"] #frame #home.illustrated #remaining, body.botanical[data-rotation="portrait"] #frame #home.illustrated #remaining, body.month[data-rotation="portrait"] #frame #home.illustrated #remaining { font-size: 21px; white-space: nowrap }
+  /* Turned or not, two hours must stay on one line. */
+  body.blueprint #frame #home.illustrated #remaining, body.botanical #frame #home.illustrated #remaining, body.month #frame #home.illustrated #remaining { font-size: 21px; white-space: nowrap }
   body.blueprint[data-rotation="portrait"] #frame #home.illustrated #date, body.botanical[data-rotation="portrait"] #frame #home.illustrated #date, body.month[data-rotation="portrait"] #frame #home.illustrated #date { font-size: 16px; margin-left: 0; margin-right: 0; background: none }
   body.month:not([data-rotation="portrait"]) #frame #home.illustrated #date { font-size: 16px; padding-left: 6px; white-space: nowrap }
   body.month[data-rotation="portrait"] #frame #home.illustrated #hero { height: 134px }

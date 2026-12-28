@@ -1053,12 +1053,14 @@ def narrow_desks(page):
         ("plain", "flip", "segment", "pixel"),
         ("12", "24"),
     ):
+        # The longest timer goes with the longest clock.
+        minutes = 120 if form == "12" else 25
         page.set_viewport_size({"width": width, "height": height})
         found = page.evaluate(
-            """([rotation,theme,digits,format])=>{
+            """([rotation,theme,digits,format,minutes])=>{
           now=()=>new Date('2026-12-30T12:58:00Z');
           state=Object.assign({},beforeNarrow.state,{theme,digits,format,face:'both',view:'desk',
-            rotation,end:0,duration:25,left:1500});
+            rotation,end:0,duration:minutes,left:minutes*60});
           rows();tick();
           const out=[], range=document.createRange(), edge=el('hero').getBoundingClientRect();
           const box=id=>el(id).getBoundingClientRect();
@@ -1070,6 +1072,16 @@ def narrow_desks(page):
           for(const id of ['clock','date','remaining','mode']){
             const r=box(id);
             if(r.left<edge.left-1||r.right>edge.right+1||r.top<edge.top-1||r.bottom>edge.bottom+1)out.push(id+' outside header');
+          }
+          // Measure the drawn digits themselves, not only the box around them.
+          const over=(p,q)=>Math.min(p.right,q.right)-Math.max(p.left,q.left)>1 && Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>1;
+          const drawn=el('digits').querySelector('svg');
+          if((digits!=='plain')!==!!drawn)out.push('digits not drawn');
+          if(drawn){
+            const r=drawn.getBoundingClientRect(), after=box('meridiem');
+            if(r.left<edge.left-1||r.right>edge.right+1||r.top<edge.top-1||r.bottom>edge.bottom+1)out.push('digits outside header');
+            if(after.width && over(r,after))out.push('digits over '+el('meridiem').textContent);
+            for(const id of ['date','remaining','mode'])if(over(r,box(id)))out.push('digits over '+id);
           }
           for(const a of ['clock','date'])for(const b of ['remaining','mode']){
             const p=box(a), q=box(b);
@@ -1086,7 +1098,7 @@ def narrow_desks(page):
           }
           return out;
         }""",
-            [rotation, theme, digits, form],
+            [rotation, theme, digits, form, minutes],
         )
         assert not found, (width, height, rotation, theme, digits, form, found)
     page.evaluate(
@@ -1277,6 +1289,7 @@ def illustrated_desks(page, wide=False):
                               const past=el('meridiem').getBoundingClientRect();
                               for(const r of past.width?[drawn,past]:[drawn])
                                 if(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1)out.push(style+' digits outside card');
+                              if(past.width&&Math.min(drawn.right,past.right)-Math.max(drawn.left,past.left)>1&&Math.min(drawn.bottom,past.bottom)-Math.max(drawn.top,past.top)>1)out.push(style+' digits over '+suffix);
                               for(const id of ['remaining','mode',type?'score':'pet']){
                                 const s=el(id).getBoundingClientRect();
                                 if(!s.width)continue;
