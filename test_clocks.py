@@ -215,6 +215,42 @@ def test_clocks():
                     assert page.evaluate(
                         "()=>{const b=el('viewBox').getBoundingClientRect();return b.bottom<=innerHeight+1&&b.right<=innerWidth+1&&el('viewBox').scrollWidth<=innerWidth+1}"
                     ), (view, digits, dial)
+            # The flip clock keeps four cards, so 6:11 reads 06 11 and nothing jumps at ten.
+            for turn in ["portrait", "left"]:
+                for size, words in [("12", "6:11"), ("24", "06:11")]:
+                    for hour, cards in [("06", "0611"), ("10", "1011")]:
+                        page.evaluate(
+                            """v=>{const at=new Date(day()+'T'+v.hour+':11:00Z');window.now=()=>at;
+                            Object.assign(state,v.look);useView('clock');tick()}""",
+                            {
+                                "hour": hour,
+                                "look": {
+                                    "rotation": turn,
+                                    "format": size,
+                                    "digits": "flip",
+                                    "face": "both",
+                                },
+                            },
+                        )
+                        for place in ["#viewBox", "#watchTime"]:
+                            seen = page.locator(place + " .digitArt text")
+                            assert "".join(seen.all_text_contents()) == cards, (
+                                place,
+                                turn,
+                                size,
+                                hour,
+                            )
+                            # Tight type would push a digit off the middle of its card.
+                            assert (
+                                seen.first.evaluate(
+                                    "e=>parseFloat(getComputedStyle(e).letterSpacing)||0"
+                                )
+                                == 0
+                            ), place
+                        if hour == "06":
+                            # Read aloud, the time stays as people say it.
+                            label = page.get_attribute("#watchTime", "aria-label")
+                            assert label.split(" ")[0] == words
         browser.close()
         assert not errors, errors
 

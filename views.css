@@ -466,7 +466,7 @@ body:not(.shelf):not(.type):not([data-layout="wide"]) #frame #panel input, body:
 
 .digitArt { display: inline-block; height: .8em; vertical-align: -.06em }
 #watchTime .digitArt { font-size: 1.2em }
-.digitArt svg { display: block }
+.digitArt svg { display: block; letter-spacing: 0 }
 #digits[data-time], #watchTime[data-time] { letter-spacing: 0 }
 #watchTime[data-time] { white-space: nowrap }
 #frame #watchTime[data-time] small { display: inline; font: bold .42em "Amazon Ember", "Avenir Next", Arial, sans-serif; margin-left: .3em }

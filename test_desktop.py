@@ -333,6 +333,9 @@ def test_desktop():
                     )
                     assert page.get_attribute("#deskTime", "aria-label") == "2:10 PM"
                     assert page.locator("#deskTime svg").count() == (digits != "plain")
+                    if digits == "flip":
+                        cards = page.locator("#deskTime svg text").all_text_contents()
+                        assert cards == ["0", "2", "1", "0"]
                     seen.add(page.inner_html("#deskTime"))
                 assert len(seen) == 4
                 # Every dial shows its hands in every theme.
