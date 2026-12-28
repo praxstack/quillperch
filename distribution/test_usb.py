@@ -776,6 +776,41 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         self.assertEqual((self.root / "runs").read_text(), ran + "current\n")
         self.assertEqual(state.read_text(), "saved words")
 
+    def test_go_back_without_room_for_the_new_version(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        old = (versions / "current").read_text()
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        new = hashlib.sha256((self.us / "SHA256SUMS").read_bytes()).hexdigest()
+        sync = self.root / "sync"
+        sync.write_text("#!/bin/sh\nexit 1\n")
+        sync.chmod(0o755)
+        back = versions / "back"
+        offered = self.root / "previous"
+        for choose, program, other in (
+            (False, "two", old),
+            (False, "two", old),
+            (True, "one", new),
+            (False, "one", new),
+            (True, "two", old),
+        ):
+            if choose:
+                back.write_text(offered.read_text().splitlines()[-1])
+            self.tile()
+            self.assertEqual((self.root / "opened").read_text()[-3:], program)
+            self.assertEqual(offered.read_text().splitlines()[-1], other)
+            self.assertEqual((versions / "current").read_text(), old)
+            self.assertFalse((versions / new).exists())
+        self.assertFalse(back.exists())
+        # If room returns on the next tap, keep the choice through the save.
+        back.write_text(old)
+        sync.unlink()
+        self.tile()
+        self.assertEqual((self.root / "opened").read_text(), "onetwotwooneonetwoone")
+        self.assertEqual((versions / "current").read_text(), new)
+        self.assertEqual(offered.read_text().splitlines()[-1], new)
+
     def test_full_version_storage(self):
         self.tile()
         versions = self.us / "pixel-versions"
@@ -793,6 +828,10 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
                 self.tile()
                 blocked.rmdir()
                 self.assertTrue((oldest / "SHA256SUMS").is_file())
+                self.assertEqual(
+                    (self.root / "previous").read_text().splitlines()[-1],
+                    (versions / "current").read_text(),
+                )
         self.assertEqual((self.root / "opened").read_text(), "onetwothreethree")
         self.assertNotIn(BAD, (self.root / "messages").read_text())
 
@@ -813,10 +852,22 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         self.assertEqual((self.root / "opened").read_text(), "one")
         self.assertNotIn(BAD, (self.root / "messages").read_text())
 
+    def snapshot(self, text):
+        (self.us / "pixel-offline/pilot").write_text(text)
+        self.sign()
+        name = hashlib.sha256((self.us / "SHA256SUMS").read_bytes()).hexdigest()
+        return shutil.copytree(
+            self.us,
+            self.us / "pixel-versions" / name,
+            ignore=shutil.ignore_patterns("pixel-versions"),
+        )
+
     def test_a_tap_reads_each_program_once_before_opening(self):
         """Reading them all takes a Kindle 0.8 seconds. The copy that is kept
         is read once the desk is open."""
         self.tile()
+        damaged = self.snapshot("old")
+        (damaged / "pixel-offline/pilot").write_text("odd")
         (self.us / "pixel-offline/pilot").write_text("two")
         self.sign()
         self.tile()
@@ -835,6 +886,7 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         count.chmod(0o755)
         self.tile()
         self.assertEqual((self.root / "opened").read_text(), "one" + "two" * 2)
+        self.assertEqual((damaged / "pixel-offline/pilot").read_text(), "odd")
         self.assertEqual(len((self.root / "read").read_text().splitlines()), 1)
         versions = self.us / "pixel-versions"
         previous = (versions / "previous").read_text()
@@ -897,6 +949,16 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         (self.us / "SHA256SUMS").unlink()
         self.tile(False)
         self.assertEqual((self.root / "opened").read_text(), "one" * 2)
+
+    def allow_tidy(self):
+        reader = self.us / "pixel-offline/reader"
+        reader.write_text(
+            reader.read_text() + f'\n[ ! -f "$HOME/wait" ] || {REAL_SLEEP} 2\n'
+        )
+        self.sign()
+        quick = self.root / "sleep"
+        quick.write_text(f'#!/bin/sh\n[ "$1" = 30 ] || exec {REAL_SLEEP} "$@"\n')
+        quick.chmod(0o755)
 
     def test_snapshot_repair(self):
         self.tile()

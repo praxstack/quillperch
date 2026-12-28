@@ -218,15 +218,16 @@ history() {
     if [ ! -f "$stamp" ] || [ "$manifest" -nt "$stamp" ] || [ "$stamp" -nt "$manifest" ]; then
         rm -f "$versions/back" && touch -t 202001010000 "$stamp" "$manifest" || return 1
     fi
-    current=$(cat "$versions/current" 2>/dev/null)
-    previous=$(cat "$versions/previous" 2>/dev/null)
+    current=$(cat "$versions/current" 2>/dev/null) || [ ! -e "$versions/current" ] || return 1
+    old=$(cat "$versions/previous" 2>/dev/null) || [ ! -e "$versions/previous" ] || return 1
+    previous=$old
     # The copy this version keeps is read in full once the desk is open.
     if [ "$current" = "$hash" ] && kept "$hash"; then later=1; return 0; fi
+    # Until the new copy fits, current is still the one to go back to.
+    [ "$current" = "$hash" ] || previous=$current
     snapshot || return 1
     [ "$current" != "$hash" ] || return 0
-    old=$previous
-    previous=$current
-    rm -f "$versions/back" && save previous "$previous" && save current "$hash" || return 1
+    save previous "$previous" && save current "$hash" || return 1
     # Only remove our own files in an intact obsolete snapshot.
     if [ "$old" != "$hash" ] && [ "$old" != "$previous" ] && valid "$old"; then
         for name in $(listed "$versions/$old") SHA256SUMS; do rm -f "$versions/$old/$name"; done
@@ -236,11 +237,11 @@ history() {
 }
 export PIXEL_PREVIOUS=
 later=
+previous=
 if [ -n "$whole" ]; then
-    history || previous=
+    history
 else
     # Only a whole copy is kept as a version. A choice to go back still holds.
-    previous=
     [ "$(cat "$versions/current" 2>/dev/null)" != "$hash" ] || previous=$(cat "$versions/previous" 2>/dev/null)
 fi
 if [ -n "$stage" ]; then rm -rf "$stage"; stage=; fi
