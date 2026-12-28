@@ -787,8 +787,10 @@ type twin struct {
 
 func newTwin(a *app, p *peer, status *syncStatus) *twin {
 	c := &twin{capture: a.captureScreen, sync: asking{a: a}, a: a, peer: p, s: openSync(a, p), status: status, absent: map[string]time.Time{}, wake: make(chan struct{}, 1)}
-	// The reader kept only the agreed ID. Recover before the next edit
-	// can replace either copy, and never trust an unsent edit as the base.
+	// The reader kept only the agreed ID. Recover before the next edit can
+	// replace either copy. If neither is the agreed desk, use the look saved
+	// here. An earlier build would have sent it too, and a peer that does not
+	// know it still gets an ordinary one.
 	if link := &c.s.file.Link; link.met() {
 		agreed := c.s.log.Desk
 		if agreed.ID != link.Base {
@@ -796,7 +798,7 @@ func newTwin(a *app, p *peer, status *syncStatus) *twin {
 				agreed = shared(r.State)
 			}
 		}
-		if agreed.ID == link.Base && link.recoverChoices(agreed.State) {
+		if agreed.ID != "" && link.recoverChoices(agreed.State) {
 			_ = c.s.save(c.s.file)
 		}
 	}

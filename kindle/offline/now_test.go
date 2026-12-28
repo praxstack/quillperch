@@ -16,8 +16,9 @@ import (
 func TestOldLinkLook(t *testing.T) {
 	const features = "captures,pins,cardSources,step0,step1,step2,step3,restartDay,nowIndex,keepGoing,view.now,theme.shelf,theme.type,slot,dial,digits,hide,pet.fox,pet.bear,pet.penguin,pet.frog,agendaMore"
 	for _, role := range []string{"hub", "reader"} {
-		for _, theme := range []string{"shelf", "type"} {
-			t.Run(role+"/"+theme, func(t *testing.T) {
+		for _, tc := range [][2]string{{"shelf"}, {"type"}, {"shelf", "edited"}, {"type", "full"}} {
+			theme, since := tc[0], tc[1]
+			t.Run(role+"/"+theme+since, func(t *testing.T) {
 				p := &syncPair{t: t, macDir: filepath.Join(privateRoot(t), "mac"), rDir: filepath.Join(privateRoot(t), "reader")}
 				p.macPeer, p.readerPeer = pairFixture(t)
 				open := func(initial []byte, header string) {
@@ -42,12 +43,32 @@ func TestOldLinkLook(t *testing.T) {
 						return resp, err
 					})
 				}
-				open(newDesk(mergeDay), announced)
+				var thoughts []fields
+				if since == "full" {
+					for i := range 99 {
+						thoughts = append(thoughts, captureAdd(i+1, "thought"))
+					}
+				}
+				open(deskWith(t, newDesk(mergeDay), thoughts...), announced)
 				edit(t, p.mac, set("theme", "quiet"))
 				p.meet()
 				edit(t, p.mac, set("theme", theme))
-				agreed := p.meet()
-				m := parts(t, agreed.State)
+				if since == "full" {
+					// Each keeps its own hundredth, so neither desk is the agreed one.
+					edit(t, p.mac, captureAdd(100, "Mac"))
+					edit(t, p.reader, captureAdd(101, "reader"))
+					p.rounds(3)
+				} else {
+					p.meet()
+				}
+				m := parts(t, stateOf(t, p.reader))
+				if !same(m["theme"], encoded(theme)) {
+					t.Fatal("no agreement on the look")
+				}
+				if since == "edited" {
+					edit(t, p.reader, setTask(1, "Offline", "2024-01-01"))
+					p.twin.s.observe()
+				}
 				// 31da4dd kept only ordinary choices. Keep the actual save
 				// marks and IDs. Only the hub stored Sent and Seen.
 				for _, s := range []*syncState{p.hub.s, p.twin.s} {
@@ -66,7 +87,11 @@ func TestOldLinkLook(t *testing.T) {
 				edit(t, holder, set("theme", "blueprint"), setTask(0, "Shared", "2024-01-01"))
 				p.rounds(2)
 				expect(t, stateOf(t, holder), map[string]string{"theme": `"blueprint"`})
-				expect(t, stateOf(t, older), map[string]string{"theme": string(encoded(theme)), "tasks": `["Shared","","",""]`})
+				tasks := `["Shared","","",""]`
+				if since == "edited" {
+					tasks = `["Shared","Offline","",""]`
+				}
+				expect(t, stateOf(t, older), map[string]string{"theme": string(encoded(theme)), "tasks": tasks})
 			})
 		}
 	}
@@ -80,7 +105,8 @@ func TestOldLinkEvidence(t *testing.T) {
 	for _, tc := range []struct{ base, saved, logged, more, want string }{
 		{"shelf", "shelf", "type", "", "shelf"}, // only the saved desk agrees
 		{"type", "shelf", "type", "", "type"},   // only the log agrees
-		{"shelf", "type", "type", "", "quiet"},  // both are unsent
+		{"shelf", "type", "type", "", "type"},   // no proof, so the last look chosen here
+		{"shelf", "month", "month", "", "quiet"},
 		{"month", "month", "month", "", "quiet"},
 		{"shelf", "shelf", "shelf", "type", "type"},
 	} {
