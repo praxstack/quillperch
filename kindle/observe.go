@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -30,15 +31,39 @@ func observeSeconds(args []string) int {
 
 type stamp struct{ boot, active int64 }
 
-// Only the printable, filtered fields enter the comparison between polls.
+// Keep the digest for comparisons even after the numbering table fills.
+type label struct {
+	text string
+	key  [sha256.Size]byte
+}
+
+type labelSet map[[sha256.Size]byte]int
+
+func (s *labelSet) other(raw []byte) label {
+	key := sha256.Sum256(raw)
+	n := (*s)[key]
+	if n == 0 {
+		if len(*s) >= 64 {
+			return label{text: "other", key: key}
+		}
+		if *s == nil {
+			*s = make(labelSet)
+		}
+		n = len(*s) + 1
+		(*s)[key] = n
+	}
+	return label{text: "other" + strconv.Itoa(n), key: key}
+}
+
 type windowInfo struct {
-	id, parent         x.Window
-	x, y               int16
-	width, height      uint16
-	mapped             byte
-	override           bool
-	class, layer, name string
-	stack              int
+	id, parent    x.Window
+	x, y          int16
+	width, height uint16
+	mapped        byte
+	override      bool
+	class         label
+	layer, name   string
+	stack         int
 }
 
 type observationSource interface {
@@ -62,7 +87,10 @@ func observePanel(seconds int) error {
 	return o.run(&readerObserver{}, seconds)
 }
 
-type readerObserver struct{ conn *xgb.Conn }
+type readerObserver struct {
+	conn    *xgb.Conn
+	classes labelSet
+}
 
 // Bound even a broken getter that streams output until its deadline.
 type powerReply struct{ strings.Builder }
@@ -77,6 +105,7 @@ func (p *powerReply) Write(data []byte) (int, error) {
 func (*readerObserver) power(ctx context.Context) (string, error) {
 	var out powerReply
 	cmd := exec.CommandContext(ctx, "lipc-get-prop", "com.lab126.powerd", "state")
+	cmd.SysProcAttr = getterAttrs()
 	cmd.WaitDelay = 100 * time.Millisecond
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -85,26 +114,24 @@ func (*readerObserver) power(ctx context.Context) (string, error) {
 	return strings.TrimSpace(out.String()), nil
 }
 
-func powerLabel(state string, err error) string {
+func sleepState(state string) bool {
+	switch state {
+	case "screenSaver", "Screen Saver", "screensaver", "readyToSuspend", "suspended", "sleep", "suspend":
+		return true
+	}
+	return false
+}
+
+func (s *labelSet) powerLabel(state string, err error) label {
 	if err != nil || state == "" || state == "unknown" {
-		return "unknown"
+		return label{text: "unknown"}
 	}
 	// Preserve the spelling of recognized states. A fixture's "Screen Saver"
 	// is not evidence that the reader reports "screenSaver".
-	switch state {
-	case "active", "screenSaver", "Screen Saver", "screensaver", "readyToSuspend", "suspended", "sleep", "suspend", "wakeup":
-		return state
+	if state == "active" || state == "wakeup" || sleepState(state) {
+		return label{text: state}
 	}
-	// powerd words its own states. Show a new one if it is short and plain.
-	for _, c := range []byte(state) {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == ' ') {
-			return "other"
-		}
-	}
-	if len(state) > 24 {
-		return "other"
-	}
-	return "other:" + state
+	return s.other([]byte(state))
 }
 
 const maxObserveLines = 2048
@@ -133,7 +160,7 @@ func (o *observer) window(at stamp, action string, w windowInfo) error {
 		state = "viewable"
 	}
 	return o.line(at, "window=%s id=%#x parent=%#x x=%d y=%d w=%d h=%d map=%s override=%t class=%s stack=%d layer=%s name=%s",
-		action, w.id, w.parent, w.x, w.y, w.width, w.height, state, w.override, w.class, w.stack, w.layer, w.name)
+		action, w.id, w.parent, w.x, w.y, w.width, w.height, state, w.override, w.class.text, w.stack, w.layer, w.name)
 }
 
 func (o *observer) changes(at stamp, before, after []windowInfo) error {
@@ -166,7 +193,40 @@ func (o *observer) changes(at stamp, before, after []windowInfo) error {
 }
 
 func (o *observer) run(src observationSource, seconds int) error {
-	reason, err := o.poll(src, seconds)
+	start := o.now()
+	end := start.boot + int64(seconds)*1000
+	stop := make(chan struct{})
+	defer close(stop)
+	go o.hardLimit(start.boot, end, stop)
+	return o.observeUntil(src, start, end)
+}
+
+// Even the final line can block. The ticker only paces boot clock reads.
+// Never wait for stdout, X, or a child on this path.
+func (o *observer) hardLimit(start, end int64, stop <-chan struct{}) {
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	var forceAt int64
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			boot := o.now().boot
+			// If the deadline passed in suspend, allow a normal poll to
+			// print end= after resume. Another suspend counts toward grace.
+			if boot >= end && forceAt == 0 {
+				forceAt = boot + 750
+			}
+			if start < 0 || boot < start || (forceAt != 0 && boot >= forceAt) {
+				os.Exit(1)
+			}
+		}
+	}
+}
+
+func (o *observer) observeUntil(src observationSource, start stamp, end int64) error {
+	reason, err := o.poll(src, start, end)
 	if err == lineLimit {
 		reason, err = "line-limit", nil
 	}
@@ -180,9 +240,7 @@ func (o *observer) run(src observationSource, seconds int) error {
 	return err
 }
 
-func (o *observer) poll(src observationSource, seconds int) (string, error) {
-	start := o.now()
-	end := start.boot + int64(seconds)*1000
+func (o *observer) poll(src observationSource, start stamp, end int64) (string, error) {
 	// Either read can span a suspend. Check the boot clock again before
 	// reporting a result or starting the next read.
 	at := start
@@ -202,30 +260,31 @@ func (o *observer) poll(src observationSource, seconds int) (string, error) {
 	tick := time.NewTicker(o.period)
 	defer tick.Stop()
 	var previous []windowInfo
-	var last string
+	var states labelSet
+	var last label
 	var asleep bool
 	for {
 		if reason, err := check(); reason != "" || err != nil {
 			return reason, err
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(min(500, end-at.boot))*time.Millisecond)
-		power := powerLabel(src.power(ctx))
+		power := states.powerLabel(src.power(ctx))
 		cancel()
 		if reason, err := check(); reason != "" || err != nil {
 			return reason, err
 		}
 		if power != last {
-			if err := o.line(at, "power=%s", power); err != nil {
+			if err := o.line(at, "power=%s", power.text); err != nil {
 				return "", err
 			}
 			last = power
 		}
 		// The whole sleep may have fallen between two active readings.
 		suspended := at.boot-start.boot-(at.active-start.active) > 100
-		if suspended || (power != "unknown" && power != "active") {
+		if suspended || sleepState(power.text) {
 			asleep = true
 		}
-		woke := asleep && power == "active"
+		woke := asleep && power.text == "active"
 		// A stalled X connection, even during setup, must not own the deadline.
 		// Only one scan is outstanding. This command exits if it cannot finish.
 		type scan struct {

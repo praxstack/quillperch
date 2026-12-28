@@ -14,9 +14,9 @@ sh ./sleep-screen.sh
 ```
 
 The first command prints at most 27 lines. `yes` means the check matched and
-`?` means it failed or could not be read. Discard results without `complete`.
+`?` means it failed or could not be read. A run without `complete` gives no result.
 It needs BusyBox with `pipefail` and `timeout -s KILL SECONDS`. Each command
-gets one second and the whole check gets 15 seconds.
+gets one second and the whole check gets 15 seconds, including suspend.
 
 * The three tool labels check file presence only. `firmware` checks 5.18.1.1.1.
   `model_file` and `x_socket` check for a readable model file and local X socket.
@@ -33,16 +33,22 @@ to sleep and wake within the observation period. Neither tool changes power
 or draws. The default is 60 seconds. Valid durations are 1 through 180.
 
 * `boot_ms` includes suspend and `active_ms` excludes it. Both count from boot.
-  `power` shows a state change, `unknown` for a failed read, or `other` and the
-  word itself for a state this tool does not know.
+  `power` shows a state change. A failed read gives `unknown`.
 * `window` shows an addition, change or disappearance with hexadecimal ID and
   parent, position relative to that parent, pixel size, map state, window
   manager override flag, filtered class and sibling stack (zero at bottom).
   `gone` uses the last known details. Only the layer letters and selected fixed
   names can appear from a title. A dash means withheld or absent.
+* Only the class `Mesquite` can appear by name. Unrecognized classes and power
+  states get separate numbers in order of first sight, `other1` through `other64`
+  for each run. Further values print as `other`. A change between two of those
+  values still produces a line.
 * `end` gives the reason. Wake, elapsed time including suspend, or the
   2,048-line limit end a normal run. Clock and X errors or an X timeout
-  mean incomplete evidence. Closing output stops the observer.
+  mean incomplete evidence. Closing output stops the observer. An independent
+  check reads the boot clock every 50 ms. Once it sees the time limit, it
+  allows 750 ms of boot time for a normal exit. If still stuck, the observer
+  exits with status 1, possibly without an `end` line.
 
 ## Desktop reproduction
 

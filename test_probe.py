@@ -150,6 +150,7 @@ def test_sleep_screen_probe():
     script = re.sub(r"""(?<=[\s=":])/(?!dev/null\b)""", "./", source)
     # Starting the stand-in tools can alone use up the real limits on a busy
     # computer. Only the hanging case is about time, so only it keeps them.
+    # The clock cases read a made-up clock.
     patient = script
     for limit, longer in (("KILL 15 ", "KILL 150 "), ("KILL 1 ", "KILL 30 ")):
         assert script.count(limit) == 1
@@ -212,6 +213,22 @@ if program != "busybox":
     os.execvp(program, [program, *args])
 cmd, *args = args
 assert cmd == "sh" or not any(a.startswith("/") for a in args)
+case = os.environ["CASE"]
+def clock(value):
+    with open("proc/uptime", "w") as f:
+        f.write(value + " 0.00\\n")
+if cmd == "grep":
+    if args[-1].endswith("/stride") and case == "backwards":
+        clock("101.20")
+    if args[-1].endswith("/virtual_size"):
+        if case == "midway":
+            clock("116.00")
+        elif case == "backwards":
+            clock("101.19")
+        elif case == "last":
+            clock("115.89")
+    if args[-1].endswith("/rtc1/wakealarm") and case == "last":
+        clock("115.90")
 if cmd == "test" and args[0] == "-S":
     args[0] = "-f"
 exe = {{"sh": {bash!r}, "grep": {shutil.which("grep")!r},
@@ -237,10 +254,23 @@ else:
         if executable:
             target.chmod(0o700)
 
-    for case in ("present", "missing", "private", "hang"):
+    # Last result before each failure. The last case reaches exactly 15.00s
+    # in the final command, after a valid reading at 14.99s.
+    clock_cases = {
+        "midway": ["size=yes"],
+        "last": ["rtc1_pending=yes"],
+        "unreadable": [],
+        "backwards": ["size=yes"],
+        "malformed": [],
+    }
+    failures = []
+    for case in (*clock_cases, "present", "missing", "private", "hang"):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             put(root / "probe.sh", script if case == "hang" else patient)
+            if case != "unreadable":
+                uptime = private if case == "malformed" else "100.90 0.00\n"
+                put(root / "proc/uptime", uptime)
             put(root / "bin/busybox", busybox, True)
             forbidden = "#!/bin/sh\necho called >> forbidden\n"
             put(root / "bin/lipc-set-prop", forbidden, True)
@@ -259,12 +289,21 @@ else:
                 timeout=20 if case == "hang" else 160,
                 check=False,
             )
-            # The limit for the whole run may come first on a busy computer.
-            stopped = case == "hang" and run.returncode == -signal.SIGALRM
-            assert run.returncode == 0 or stopped, run
             assert not (root / "forbidden").exists()
             assert not run.stderr and "PRIVATE" not in run.stdout
             lines = run.stdout.splitlines()
+            assert len(lines) <= 27
+            if case in clock_cases:
+                if (
+                    run.returncode == 0
+                    or "complete" in lines
+                    or lines[-1:] != clock_cases[case]
+                ):
+                    failures.append((case, run.returncode, lines[-1:]))
+                continue
+            # The limit for the whole run may come first on a busy computer.
+            stopped = case == "hang" and run.returncode == -signal.SIGALRM
+            assert run.returncode == 0 or stopped, run
             if stopped:
                 assert "complete" not in lines
                 assert not {p + "=yes" for p in props} & set(lines)
@@ -281,6 +320,7 @@ else:
                 assert positive == checks - {"mode"} - (
                     props if case == "hang" else set()
                 )
+    assert not failures, failures
 
 
 if __name__ == "__main__":

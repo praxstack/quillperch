@@ -5,6 +5,11 @@ import (
 	"unsafe"
 )
 
+// A hard exit cannot wait for CommandContext to cancel a pending read.
+func getterAttrs() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+}
+
 func observeClock() stamp {
 	const monotonic, boottime = 1, 7
 	ms := func(id uintptr) int64 {

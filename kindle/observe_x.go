@@ -30,21 +30,19 @@ func layerName(title []byte) (string, string) {
 	return layer, "-"
 }
 
-func safeClass(raw []byte) string {
+func (s *labelSet) safeClass(raw []byte) label {
 	// WM_CLASS normally contains instance NUL class NUL. Ignore the instance.
 	value, rest, _ := bytes.Cut(raw, []byte{0})
 	if len(rest) > 0 {
 		value, _, _ = bytes.Cut(rest, []byte{0})
 	}
-	if len(value) == 0 {
-		return "-"
+	switch string(value) {
+	case "":
+		return label{text: "-"}
+	case "Mesquite": // Desk WM_CLASS pair in main_test.go.
+		return label{text: "Mesquite"}
 	}
-	for _, c := range value {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
-			return "-"
-		}
-	}
-	return string(value[:min(24, len(value))])
+	return s.other(value)
 }
 
 func (s *readerObserver) tree() ([]windowInfo, error) {
@@ -114,7 +112,7 @@ nextWindow:
 		}
 		w.x, w.y, w.width, w.height = g.X, g.Y, g.Width, g.Height
 		w.mapped, w.override = a.MapState, a.OverrideRedirect
-		w.class = safeClass(cl.Value)
+		w.class = s.classes.safeClass(cl.Value)
 		w.layer, w.name = layerName(t.Value)
 		windows = append(windows, w)
 		if err := enqueue(w.id, branch.Children); err != nil {
