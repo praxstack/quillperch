@@ -172,3 +172,27 @@ func TestRestore(t *testing.T) {
 		t.Fatal("the earlier desk is gone", err)
 	}
 }
+
+// Connected apps are asked again in the background, with no page and no command
+// to set it off. An assistant's settings file shows it without a network.
+func TestHeadlessKeepsConnectorsFresh(t *testing.T) {
+	f := headless(t)
+	t.Setenv("HOME", f.dir)
+	t.Setenv("USERPROFILE", f.dir)
+	if err := os.Mkdir(filepath.Join(f.dir, ".codex"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	settings := "[mcp_servers.pixel-desk]\ncommand = \"pixel\"\nargs = [\"mcp\"]\n"
+	if err := os.WriteFile(filepath.Join(f.dir, ".codex", "config.toml"), []byte(settings), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.start()
+	said := ""
+	for stop := time.Now().Add(8 * time.Second); time.Now().Before(stop); time.Sleep(50 * time.Millisecond) {
+		body, _, err := newClient(f.socket).send("POST", "/connect", []byte(`{"action":"list"}`), time.Second)
+		if said = string(body); err == nil && strings.Contains(said, `"connected"`) {
+			return
+		}
+	}
+	t.Fatal("no connector was looked at", said)
+}

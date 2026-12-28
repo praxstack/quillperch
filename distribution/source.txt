@@ -152,6 +152,8 @@ kindle/offline/spake2.go
 kindle/offline/spake2_test.go
 kindle/offline/start_test.go
 kindle/offline/sync.go
+kindle/offline/sync_archive.go
+kindle/offline/sync_archive_test.go
 kindle/offline/sync_away_test.go
 kindle/offline/sync_delay_test.go
 kindle/offline/sync_find.go

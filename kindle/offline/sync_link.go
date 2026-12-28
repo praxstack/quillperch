@@ -415,6 +415,7 @@ type syncReply struct {
 	Agenda       string          `json:"agenda"`
 	Want         []string        `json:"want,omitempty"`
 	Addresses    []string        `json:"addresses,omitempty"`
+	Archive      string          `json:"archive,omitempty"` // names the years beside the Mac's desk
 }
 
 // answer is the desk both devices hold from here on.

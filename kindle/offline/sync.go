@@ -528,6 +528,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer h.visit()()
 	id, picture := strings.CutPrefix(r.URL.Path, "/v2/sync/asset/")
 	name, kept := strings.CutPrefix(r.URL.Path, "/v2/sync/kept/")
+	year, archive := strings.CutPrefix(r.URL.Path, "/v2/sync/archive/")
 	switch {
 	case r.Method == "POST" && r.URL.Path == "/v2/sync/screen":
 		h.receiveScreen(w, r)
@@ -553,6 +554,10 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(data)
+	case r.Method == "GET" && r.URL.Path == "/v2/sync/archive":
+		h.listYears(w)
+	case archive && r.Method == "PUT":
+		h.joinYear(w, r, year)
 	case kept && r.Method == "GET":
 		items, err := h.a.readKept(name)
 		if err != nil {
@@ -713,7 +718,7 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 		// an identical answer must end the wait once that list fits.
 		if last || got.ID != q.Base || agenda != q.Agenda {
 			reply := syncReply{CapturesFull: got.CapturesFull, Now: time.Now().UnixMilli(), N: got.N, ID: got.ID, Edits: got.Edits, Agenda: agenda,
-				Want: lacking(h.a.dir, got.State), Addresses: h.addresses(), Kept: h.a.keptFiles("kept-")}
+				Want: lacking(h.a.dir, got.State), Addresses: h.addresses(), Kept: h.a.keptFiles("kept-"), Archive: h.a.yearSums().digest()}
 			if got.ID != q.ID {
 				reply.State = got.State
 			}
@@ -746,35 +751,36 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 
 // twin is the reader's side.
 type twin struct {
-	sending atomic.Bool
-	capture func(context.Context) ([]byte, error)
-	sync    asking
-	taken   int64 // the newest request to sync now that a round took up
-	met     bool  // the current round reached the Mac and finished
-	a       *app
-	peer    *peer
-	s       *syncState
-	status  *syncStatus
-	client  *http.Client
-	link    *http.Transport
-	session string
-	began   int64
-	turn    uint64
-	misses  atomic.Int32
-	full    bool         // the Mac asked for the whole desk
-	at      atomic.Value // the address that answered last
-	absent  map[string]time.Time
-	wake    chan struct{}
-	tried   atomic.Value // the desk the last attempt set out with
-	conn    atomic.Value // the newest *tls.Conn
-	doubt   time.Time
-	heard   int64 // when the last answer began to arrive, before its desk was read
-	asked   bool  // the Mac has answered since the last failure
-	awakeOK bool
-	reads   bool // and knows every timer
-	knows   string
-	refused string // a calendar copy that was not taken, until the time below
-	retry   time.Time
+	sending    atomic.Bool
+	capture    func(context.Context) ([]byte, error)
+	sync       asking
+	taken      int64     // the newest request to sync now that a round took up
+	yearsAfter time.Time // when to try the archive again
+	met        bool      // the current round reached the Mac and finished
+	a          *app
+	peer       *peer
+	s          *syncState
+	status     *syncStatus
+	client     *http.Client
+	link       *http.Transport
+	session    string
+	began      int64
+	turn       uint64
+	misses     atomic.Int32
+	full       bool         // the Mac asked for the whole desk
+	at         atomic.Value // the address that answered last
+	absent     map[string]time.Time
+	wake       chan struct{}
+	tried      atomic.Value // the desk the last attempt set out with
+	conn       atomic.Value // the newest *tls.Conn
+	doubt      time.Time
+	heard      int64 // when the last answer began to arrive, before its desk was read
+	asked      bool  // the Mac has answered since the last failure
+	awakeOK    bool
+	reads      bool // and knows every timer
+	knows      string
+	refused    string // a calendar copy that was not taken, until the time below
+	retry      time.Time
 	// Stand-ins for the device: its date, how long it has been awake, and its
 	// place on the network.
 	now     func() int64
@@ -1212,6 +1218,7 @@ func (c *twin) round(ctx context.Context) error {
 			}
 		}
 	}
+	c.years(ctx, reply.Archive)
 	c.met = true
 	return nil
 }

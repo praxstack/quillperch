@@ -40,7 +40,9 @@ Notes and focus minutes are never deleted, so a desk grows until it reaches the 
 
 **Reading.** The evening page has a button for each old year under the past notes. `pixel archive list`, `pixel archive show 2024` and `pixel note show 2024-03-05` read them too.
 
-**Backups.** A desk backup file holds the archive as well (format 3), and restoring brings it back. Three copies hold the desk alone: the backups that a second Mac receives, the copy made before two devices first meet, and the desk that a newly paired device receives. A device that is paired later therefore does not have the older years. Export a desk backup to keep everything in one file.
+**Backups.** A desk backup file holds the archive as well (format 3), and restoring brings it back. Two copies hold the desk alone: the backups that a second Mac receives, and the copy made before two devices first meet. Export a desk backup to keep everything in one file. An archive folder that cannot be read stops a backup.
+
+**Sync.** The files travel beside the desk, as pictures do. After a round the Kindle compares the years on both devices and joins each one that differs, so a device that is paired later, or that lost a file, gets them too. Joining only adds. If it fails, the desk still syncs, and the Kindle tries the files again a minute later.
 
 ## File transfers
 

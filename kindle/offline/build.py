@@ -78,6 +78,7 @@ def build(output, arm, desktop=False, target=None):
             "sync.go",
             "screen.go",
             "sync_link.go",
+            "sync_archive.go",
             "sync_find.go",
             "sync_kept.go",
             "control.go",

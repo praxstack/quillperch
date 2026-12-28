@@ -146,7 +146,6 @@ func soundYear(year string, days oldYear) bool {
 
 // loadYear reports ErrInvalid only for a file that was read and found wrong.
 func loadYear(dir, year string) (oldYear, error) {
-	var file yearFile
 	f, err := os.Open(yearPath(dir, year))
 	if err != nil {
 		return oldYear{}, err
@@ -155,6 +154,11 @@ func loadYear(dir, year string) (oldYear, error) {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return oldYear{}, err
 	}
+	return parseYear(year, raw)
+}
+
+func parseYear(year string, raw []byte) (oldYear, error) {
+	var file yearFile
 	if len(raw) > maxYear || json.Unmarshal(raw, &file) != nil || file.Year != year || !soundYear(year, file.Record) || !bytes.Equal(raw, yearBytes(year, file.Record)) {
 		return oldYear{}, store.ErrInvalid
 	}
@@ -207,9 +211,17 @@ func storeYears(dir string, more oldYears) error {
 	return nil
 }
 
-// archivedYears lists the years beside a desk, newest first.
-func archivedYears(dir string) []string {
-	entries, _ := os.ReadDir(filepath.Join(dir, "archive"))
+// archivedYears lists the years beside a desk, newest first. Only a missing
+// folder means that there are none.
+func archivedYears(dir string) ([]string, error) {
+	folder := filepath.Join(dir, "archive")
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		// Windows also says "not found" about a file in the folder's place.
+		if _, there := os.Lstat(folder); !os.IsNotExist(there) {
+			return nil, err
+		}
+	}
 	years := []string{}
 	for _, entry := range entries {
 		if year, ok := strings.CutSuffix(entry.Name(), ".json"); ok && yearName.MatchString(year) {
@@ -218,14 +230,18 @@ func archivedYears(dir string) []string {
 	}
 	slices.Sort(years)
 	slices.Reverse(years)
-	return years
+	return years, nil
 }
 
 // allYears reads the whole archive. A backup must not leave a year out without
 // a word, so one unreadable year fails it.
 func allYears(dir string) (oldYears, error) {
 	all := oldYears{}
-	for _, year := range archivedYears(dir) {
+	years, err := archivedYears(dir)
+	if err != nil {
+		return nil, fmt.Errorf("archive: %w", err)
+	}
+	for _, year := range years {
 		days, err := loadYear(dir, year)
 		if err != nil {
 			return nil, fmt.Errorf("archive year %s: %w", year, err)
@@ -326,7 +342,12 @@ func readable(state json.RawMessage, features string) bool {
 func (a *app) serveArchive(w http.ResponseWriter, year string) {
 	w.Header().Set("Content-Type", "application/json")
 	if year == "" {
-		json.NewEncoder(w).Encode(map[string]any{"years": archivedYears(a.dir)})
+		years, err := archivedYears(a.dir)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"years": years})
 		return
 	}
 	if !yearName.MatchString(year) {

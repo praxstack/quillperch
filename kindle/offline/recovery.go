@@ -117,7 +117,8 @@ func salvage(dir, file string, at time.Time) error {
 	}
 	// Save what can be read. The damaged originals stay where they are.
 	old := oldYears{}
-	for _, year := range archivedYears(dir) {
+	years, _ := archivedYears(dir)
+	for _, year := range years {
 		if days, err := loadYear(dir, year); err == nil {
 			old[year] = days
 		}

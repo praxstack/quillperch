@@ -77,9 +77,10 @@ type app struct {
 	dir                  string      // holds the pictures beside the desk
 	noticeMu             sync.Mutex
 	notice               chan struct{}
-	keptMu               sync.Mutex                            // held while a kept file is renamed or rewritten
-	calendars            atomic.Uint64                         // counts calendar copies taken or removed
-	capturesFull         atomic.Bool                           // open thoughts do not fit together
+	keptMu               sync.Mutex    // held while a kept file is renamed or rewritten
+	calendars            atomic.Uint64 // counts calendar copies taken or removed
+	capturesFull         atomic.Bool   // open thoughts do not fit together
+	years                yearCache
 	peerArchives         atomic.Bool                           // the other device can read a trimmed desk
 	timerHeld            atomic.Bool                           // a peer cannot read this timer
 	looked               atomic.Pointer[time.Time]             // when the page last asked for news
@@ -474,7 +475,7 @@ func run(dir string, create, supervised, watch, recoveryUI, isolated bool, peerH
 			defer stop()
 		}
 		if a.connectors != nil {
-			if a.connectors.desktop {
+			if a.connectors.desktop || headless {
 				a.connectors.start()
 			} else {
 				go a.runNotes()

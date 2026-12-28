@@ -37,6 +37,15 @@ func pastDays(raw json.RawMessage) oldYears {
 	return s.takeOld("9999-12-31")
 }
 
+func yearsBeside(t *testing.T, a *app) []string {
+	t.Helper()
+	years, err := archivedYears(a.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return years
+}
+
 // everything is all days that a device can show, on the desk or beside it.
 func everything(t *testing.T, a *app) oldYears {
 	t.Helper()
@@ -113,7 +122,7 @@ func TestASmallDeskIsLeftAlone(t *testing.T) {
 	if err := a.archiveOld(); err != nil {
 		t.Fatal(err)
 	}
-	if boundary(t, a) != "" || len(archivedYears(a.dir)) != 0 {
+	if boundary(t, a) != "" || len(yearsBeside(t, a)) != 0 {
 		t.Fatal("moved too early")
 	}
 }
@@ -175,7 +184,7 @@ func TestADamagedYearIsSetAside(t *testing.T) {
 	if raw, _ := os.ReadFile(kept[0]); !bytes.Equal(raw, broken) {
 		t.Fatal("the damaged file changed")
 	}
-	if years := archivedYears(a.dir); len(years) != 1 {
+	if years := yearsBeside(t, a); len(years) != 1 {
 		t.Fatal(years)
 	}
 }
@@ -438,7 +447,7 @@ func TestABackupCarriesTheArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, _, err := inspectDesk(file)
-	if err != nil || p.ArchivedYears != len(archivedYears(a.dir)) || p.ArchivedYears == 0 {
+	if err != nil || p.ArchivedYears != len(yearsBeside(t, a)) || p.ArchivedYears == 0 {
 		t.Fatal(p, err)
 	}
 	entries := 0
