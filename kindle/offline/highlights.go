@@ -56,7 +56,9 @@ type highlightBox struct {
 	done   string // the folder and tag last written out in full
 }
 
-func (a *app) highlightsFile() string { return filepath.Join(a.dir, "highlights.txt") }
+// The copy has a folder of its own, so that removing it also takes whatever a
+// crash left of it, and nothing else.
+func (a *app) highlightsFile() string { return filepath.Join(a.dir, "highlights", "clippings.txt") }
 
 func (a *app) highlightsAccepted() bool {
 	a.marks.mu.Lock()
@@ -71,21 +73,20 @@ func (a *app) highlightsOn(on bool) error {
 		b.mu.Lock()
 		b.on = false
 		b.mu.Unlock()
-		a.notesMu.Lock()
-		defer a.notesMu.Unlock()
+		// A folder that does not answer must not keep the copy here.
+		for range 100 {
+			if a.notesMu.TryLock() {
+				defer a.notesMu.Unlock()
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !on {
-		// A crash while the copy was being saved can have left a part of it.
-		// Another file may be on its way right now, so only old ones go.
-		parts, _ := filepath.Glob(filepath.Join(a.dir, ".new-*"))
-		for _, part := range parts {
-			if info, err := os.Lstat(part); err == nil && time.Since(info.ModTime()) > time.Minute {
-				os.Remove(part)
-			}
-		}
-		if err := os.Remove(a.highlightsFile()); err != nil && !os.IsNotExist(err) {
+		if os.RemoveAll(filepath.Dir(a.highlightsFile())) != nil {
+			b.on = true // The connector still says that it is on.
 			return errSave
 		}
 		b.loaded, b.tag, b.at, b.rows, b.done = false, "", 0, nil, ""
@@ -134,6 +135,9 @@ func (a *app) takeHighlights(tag string, data []byte) error {
 		return errMoved
 	}
 	text := strings.ToValidUTF8(string(data), "?") // never longer than it was
+	if os.MkdirAll(filepath.Dir(a.highlightsFile()), 0700) != nil {
+		return errSave
+	}
 	if err := replaceFile(a.highlightsFile(), []byte(tag+"\n"+text)); err != nil {
 		return err
 	}
@@ -303,11 +307,11 @@ func readClippings(text string) []highlight {
 		h := highlight{Title: strings.TrimSpace(lines[0]), Text: strings.TrimSpace(visibleText(lines[2])), order: order}
 		// A bookmark has no words. In place of the words past a book's
 		// copying limit the Kindle writes one sentence in angle brackets.
-		if h.Title == "" || h.Text == "" || strings.HasPrefix(h.Text, "<") && strings.Index(h.Text, ">") == len(h.Text)-1 {
+		if h.Title == "" || h.Text == "" || limitText(h.Text) {
 			continue
 		}
 		h.place(lines[1])
-		h.ID = fingerprint(encoded([]any{h.Title, h.from, h.to, h.Text}))[:32]
+		h.ID = fingerprint(encoded([]any{h.Title, h.page, h.from, h.to, h.Text}))[:32]
 		if seen[h.ID] {
 			continue
 		}
@@ -344,6 +348,12 @@ func readClippings(text string) []highlight {
 	}
 	slices.SortStableFunc(rows, func(a, b highlight) int { return a.order - b.order })
 	return rows
+}
+
+// limitText tells that sentence from a marked <stdio.h>.
+func limitText(text string) bool {
+	return strings.HasPrefix(text, "<") && strings.Index(text, ">") == len(text)-1 &&
+		strings.ContainsFunc(text, func(r rune) bool { return r == ' ' || r > unicode.MaxASCII })
 }
 
 func visibleText(text string) string {
@@ -417,23 +427,24 @@ func bookFile(title string) string {
 
 // bookFiles names one note for each book. Two titles that end up with the same
 // name, or differ only in case, stay apart, also when the first of them has
-// left the part of the file that is sent.
-func bookFiles(rows []highlight, known map[string]string) map[string]string {
-	files, taken := map[string]string{}, map[string]bool{}
-	for title, name := range known {
-		if markdownName(name) {
-			files[title], taken[strings.ToLower(name)] = name, true
-		}
-	}
+// left the part of the file that is sent. The owners are digests of names and
+// titles, so that what a person reads is not kept after a disconnect.
+func bookFiles(rows []highlight, owners map[string]string) map[string]string {
+	digest := func(s string) string { return fingerprint([]byte(s))[:32] }
+	files := map[string]string{}
 	for _, h := range rows {
 		if files[h.Title] != "" {
 			continue
 		}
-		name := bookFile(h.Title)
-		if taken[strings.ToLower(name)] {
-			name = strings.TrimSuffix(name, ".md") + " " + fingerprint([]byte(h.Title))[:8] + ".md"
+		owner, name := digest(h.Title), bookFile(h.Title)
+		for end := 8; ; end = 32 {
+			key := digest(strings.ToLower(name))
+			if owners[key] == "" || owners[key] == owner || end > 32 {
+				owners[key], files[h.Title] = owner, name
+				break
+			}
+			name = strings.TrimSuffix(bookFile(h.Title), ".md") + " " + owner[:end] + ".md"
 		}
-		files[h.Title], taken[strings.ToLower(name)] = name, true
 	}
 	return files
 }
@@ -478,8 +489,8 @@ func (h highlight) unsent(sent func(id string) bool) (highlight, bool) {
 type sentHighlights map[string]*sentFolder
 
 type sentFolder struct {
-	Sent  map[string]bool
-	Files map[string]string
+	Sent   map[string]bool
+	Owners map[string]string // which title has which name, both as digests
 }
 
 // deliverHighlights adds new highlights to one note for each book. It only ever
@@ -511,8 +522,10 @@ func (a *app) deliverHighlights(w ownNotes) error {
 		folders[folder].Sent = sent
 	}
 	var names []string
-	books, files := map[string][]highlight{}, bookFiles(rows, folders[folder].Files)
-	folders[folder].Files = files
+	if folders[folder].Owners == nil {
+		folders[folder].Owners = map[string]string{}
+	}
+	books, files := map[string][]highlight{}, bookFiles(rows, folders[folder].Owners)
 	for _, h := range rows {
 		h, some := h.unsent(func(id string) bool { return sent[id] })
 		if !some {
@@ -620,7 +633,7 @@ func (c *connector) readHighlights() error {
 	c.cfg.Last, c.view.Items = at, nil
 	switch {
 	case tag == "":
-		c.view.Notice = "Open the desk on your Kindle and leave it open for a minute."
+		c.view.Notice = "Open the desk on your Kindle and leave it open for up to five minutes."
 	case len(rows) == 0:
 		c.view.Notice = "Your Kindle has no highlights yet."
 	default:

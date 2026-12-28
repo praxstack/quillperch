@@ -233,14 +233,16 @@ with nothing done gets no note.
 
 Write around the two Pixel comments as you like. If you change or delete the
 part between them, the desk leaves that week alone from then on. Weeks before the
-one you switch it on in are not written. Linking another folder switches it off.
-Switching it on again brings back a part you deleted this week, but not one you changed.
+one you switch it on in are not written, unless the desk itself wrote last week's note. Linking another folder switches it off.
+Switching it on again brings back a part you deleted this week, with what the desk
+and your daily notes still know, but not one you changed. A priority that you wrote
+and finished on a Kindle away from the Mac until after midnight is not listed.
 
 ### Kindle highlights
 
 Run `pixel connect add highlights`. While the desk is open on a paired Kindle, the
 Kindle looks once a minute whether `documents/My Clippings.txt` changed, and sends
-it to the Mac if it did. Both sides need a version with this feature. Nothing on the Kindle
+it to the Mac if it did. While the Mac does not take highlights it asks every five minutes. Both sides need a version with this feature. Nothing on the Kindle
 is changed.
 
 With a folder linked, the Mac adds each new highlight and note to one file for
@@ -264,7 +266,8 @@ the first words and asks for the rest.
 - Books that limit copying leave some highlights out of the file.
 - Only the newest 4 MB of the file are read.
 - An AI tool you connected to the desk can read the list of offered cards.
-- `pixel connect remove highlights` deletes the Mac's copy. Your notes and cards stay.
+- `pixel connect remove highlights` deletes the Mac's copy. Your notes and cards stay. So does a list of
+  digests that keeps a deleted highlight from coming back. It holds no titles or words.
 
 Every command takes `--json` and `--socket <path>`. `PIXEL_SOCKET` sets the socket too. Use full calendar IDs. Other IDs can be shortened to a unique start of four or more characters. Put `--` before text that starts with two dashes.
 

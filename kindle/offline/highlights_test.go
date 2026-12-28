@@ -74,6 +74,43 @@ func TestReadClippingsOddities(t *testing.T) {
 	}
 }
 
+func TestLimitTextIsNotAMarkedTag(t *testing.T) {
+	for text, limit := range map[string]bool{"<stdio.h>": false, "<div>Hello</div>": false,
+		"<You have reached the clipping limit for this item>": true, "<您已达到本内容的剪贴上限>": true} {
+		if limitText(text) != limit {
+			t.Error(text)
+		}
+	}
+	rows := readClippings(clip("Book", "Your Highlight on page 12 | Added on Monday", "The same words here") +
+		clip("Book", "Your Highlight at location 12 | Added on Monday", "The same words here"))
+	if len(rows) != 2 {
+		t.Error("a page is not a location", rows)
+	}
+}
+
+func TestDisconnectTakesOnlyTheCopy(t *testing.T) {
+	a := liveApp(t)
+	other := filepath.Join(a.dir, ".new-other")
+	os.WriteFile(other, []byte("x"), 0600)
+	os.Chtimes(other, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
+	a.highlightsOn(true)
+	if err := a.takeHighlights("11-11", []byte(clips)); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(filepath.Dir(a.highlightsFile()), ".new-part"), []byte("Light bends"), 0600)
+	a.notesMu.Lock() // A folder that does not answer.
+	defer a.notesMu.Unlock()
+	if err := a.highlightsOn(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Dir(a.highlightsFile())); !os.IsNotExist(err) {
+		t.Error("a part of the copy is still there")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Error("another file is gone")
+	}
+}
+
 func TestHighlightsStayOffWhenNotSaved(t *testing.T) {
 	a, _ := fixtureConnect(t)
 	file := filepath.Join(a.dir, "connector-highlights.json")
@@ -105,12 +142,22 @@ func TestBookFile(t *testing.T) {
 	if bookFile(strings.Repeat("a", 300)) == bookFile(strings.Repeat("a", 301)) {
 		t.Error("two long titles share a note")
 	}
-	files := bookFiles([]highlight{{Title: "A: B"}, {Title: "A B"}, {Title: "a b"}, {Title: "A: B"}}, nil)
+	owners := map[string]string{}
+	files := bookFiles([]highlight{{Title: "A: B"}, {Title: "A B"}, {Title: "a b"}, {Title: "A: B"}}, owners)
 	if len(files) != 3 || files["A: B"] != "Pixel/Highlights/A B.md" || files["A B"] == files["a b"] || files["A B"] == files["A: B"] {
 		t.Error("titles that look alike share a note", files)
 	}
-	if later := bookFiles([]highlight{{Title: "A B"}}, files); later["A B"] != files["A B"] {
+	if later := bookFiles([]highlight{{Title: "A B"}}, owners); later["A B"] != files["A B"] {
 		t.Error("a book changed its note", later)
+	}
+	if raw := strings.ToLower(string(encoded(owners))); strings.Contains(raw, "a b") || strings.Contains(raw, "a: b") {
+		t.Error("the ledger names a book", raw)
+	}
+	// A book can be called what the second name of another one would be.
+	odd := strings.TrimSuffix(strings.TrimPrefix(files["A B"], "Pixel/Highlights/"), ".md")
+	files = bookFiles([]highlight{{Title: "A: B"}, {Title: odd}, {Title: "A B"}}, map[string]string{})
+	if files[odd] == files["A B"] {
+		t.Error("two books share a note", files)
 	}
 }
 

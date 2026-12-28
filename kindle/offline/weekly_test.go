@@ -180,13 +180,17 @@ func TestWeekSwitchedOffAndOnKeepsWhatItSaid(t *testing.T) {
 	file := filepath.Join(root, filepath.FromSlash(weekPath(last)))
 	writeMD(t, file, "Mine\n"+blockStart+sealWeek(text)+blockEnd)
 	l := noteLink{Folder: root, Daily: "YYYY-MM-DD"}
-	l.startWeeks(markdownFolder(root), noon("2026-12-28"))
+	if err := l.startWeeks(markdownFolder(root), noon("2026-12-28")); err != nil {
+		t.Fatal(err)
+	}
 	if l.WeeksFrom != "2026-12-21" || weekText(last, "2026-12-28", l.Days, map[string]int{"2026-12-27": 25}) != text {
 		t.Fatal(l.WeeksFrom, l.Days)
 	}
 	writeMD(t, file, "Mine\n"+blockStart+strings.Replace(sealWeek(text), "Read", "Changed", 1)+blockEnd)
 	l = noteLink{Folder: root, Daily: "YYYY-MM-DD"}
-	l.startWeeks(markdownFolder(root), noon("2026-12-28"))
+	if err := l.startWeeks(markdownFolder(root), noon("2026-12-28")); err != nil {
+		t.Fatal(err)
+	}
 	if l.WeeksFrom != "2026-12-28" || len(l.Days) != 0 {
 		t.Fatal(l.WeeksFrom, l.Days)
 	}
@@ -205,5 +209,73 @@ func TestWeekStartsFromTheDailyNotes(t *testing.T) {
 	l.noteLate("2026-12-30", []string{tickID("2026-12-28", 1, "Missed")})
 	if got := strings.Join(l.Days["2026-12-28"].Done, ","); got != "Read,Write,Missed" {
 		t.Fatal("a late tick was not matched", got)
+	}
+}
+
+func TestWeekWaitsForANoteItCannotRead(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	path := filepath.Join(root, filepath.FromSlash(weekPath(mondayOf(noon("2026-12-28")))))
+	os.MkdirAll(filepath.Dir(path), 0700)
+	writeMD(t, filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".icloud"), "")
+	l := noteLink{Folder: root, Daily: "YYYY-MM-DD"}
+	if err := l.startWeeks(markdownFolder(root), noon("2026-12-28")); err != errCloud {
+		t.Fatal("its words would be lost", err)
+	}
+}
+
+func TestReplacedPrioritiesStayTrueAndInTheirFolder(t *testing.T) {
+	desk := func(day, task string, done bool) []byte {
+		return encoded(fields{"day": encoded(day), "tasks": encoded([]string{task, "", "", ""}), "done": encoded([]bool{done, false, false, false})})
+	}
+	var p replacedPriorities
+	p.note(desk("2026-12-28", "Private", true), desk("2026-12-28", "Other", false))
+	if len(p.waiting()) != 0 {
+		t.Fatal("kept while off")
+	}
+	p.follow("/a")
+	p.note(desk("2026-12-28", "Private", true), desk("2026-12-28", "Other", false))
+	if got := p.waiting(); len(got) != 1 || got[0][1] != "Private" {
+		t.Fatal(got)
+	}
+	p.follow("/a")
+	if len(p.waiting()) != 1 {
+		t.Fatal("lost before it was saved")
+	}
+	// Put back on the desk without its tick.
+	p.note(desk("2026-12-28", "Other", false), desk("2026-12-28", "Private", false))
+	if got := p.waiting(); len(got) != 0 {
+		t.Fatal(got)
+	}
+	// Unticked just before the new day, so it is carried over as open.
+	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "Read", false))
+	if got := p.waiting(); len(got) != 0 {
+		t.Fatal(got)
+	}
+	p.note(desk("2026-12-28", "Read", true), desk("2026-12-29", "", false))
+	p.follow("/b")
+	if len(p.waiting()) != 0 {
+		t.Fatal("one folder's words reached another")
+	}
+}
+
+func TestWeekKeepsAReplacedPriorityUntilTheClockIsChecked(t *testing.T) {
+	a := liveApp(t)
+	notesCall(t, a, "link", t.TempDir(), true)
+	notesCall(t, a, "weekly", "on", true)
+	edit(t, a, priority("Quick"), fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(true), "day": encoded(deskToday())})
+	edit(t, a, priority("Next"), fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(false), "day": encoded(deskToday())})
+	hold := func(on string) {
+		if err := a.updateNotes(func(s fields) error { s["clockHold"] = []byte(on); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		notesCall(t, a, "status", "", true)
+	}
+	hold("true")
+	if got := a.replaced.waiting(); len(got) != 1 {
+		t.Fatal("lost while the clock was held", got)
+	}
+	hold("false")
+	if got := a.replaced.waiting(); len(got) != 0 {
+		t.Fatal(got)
 	}
 }

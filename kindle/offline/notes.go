@@ -205,7 +205,9 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 			link.Weekly, link.WeeksFrom, link.Days, link.Weeks = false, "", nil, nil
 		} else if !link.Weekly {
 			link.Weekly = true
-			link.startWeeks(markdownFolder(link.Folder), deskNow())
+			if err := link.startWeeks(markdownFolder(link.Folder), deskNow()); err != nil {
+				return nil, err
+			}
 		}
 	case "pin", "unpin":
 		if link.Folder == "" {
@@ -275,6 +277,11 @@ func (a *app) notes(q noteRequest) (map[string]any, error) {
 		if err := save(); err != nil {
 			return nil, err
 		}
+	}
+	if link.Weekly {
+		a.replaced.follow(link.Folder)
+	} else {
+		a.replaced.follow("")
 	}
 	var problems []string
 	check := func(err error) {
