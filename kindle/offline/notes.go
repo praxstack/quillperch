@@ -391,6 +391,8 @@ type noteWriter struct {
 	still    func() bool // asked last, just before the note is put in place
 }
 
+func (w noteWriter) unwanted() bool { return w.still != nil && !w.still() }
+
 func (w noteWriter) replace(old noteFile, text string) error {
 	if err := w.writeNote(old, text); err != nil {
 		return err

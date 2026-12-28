@@ -292,8 +292,9 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 		return nil // The daily note already asks for the date check.
 	}
 	link.noteDone(s)
+	gone := a.replaced.waiting() // before the ticks, which are saved first
 	ticks := append(a.savedTicks("ticks.json"), a.savedTicks("reader-ticks.json")...)
-	if gone := a.replaced.waiting(); len(gone) > 0 {
+	if len(gone) > 0 {
 		for _, p := range gone {
 			if p.tick == "" || slices.Contains(ticks, p.tick) {
 				link.finished(p.day, p.text)

@@ -348,3 +348,27 @@ func TestHighlightsCross(t *testing.T) {
 	}
 	p.meet()
 }
+
+// The disconnect comes after the note was read and before its words are written.
+func TestDisconnectLeavesNoWordsInAHiddenFile(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	old, err := markdownFolder(root).read("Book.md", noteSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := false
+	w := noteWriter{markdownFolder: markdownFolder(root), still: func() bool {
+		files, _ := filepath.Glob(filepath.Join(root, ".pixel-*"))
+		for _, file := range files {
+			raw, _ := os.ReadFile(file)
+			seen = seen || len(raw) > 0
+		}
+		return false
+	}}
+	if err := w.writeNote(old, "Private words"); err != errDisconnected || seen {
+		t.Fatal(err, seen)
+	}
+	if files, _ := os.ReadDir(root); len(files) != 0 {
+		t.Fatal(files)
+	}
+}

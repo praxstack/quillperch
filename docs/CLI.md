@@ -236,7 +236,9 @@ part between them, the desk leaves that week alone from then on. Weeks before th
 one you switch it on in are not written, unless the desk itself wrote last week's note. Linking another folder switches it off.
 Switching it on again brings back a part you deleted this week, with what the desk
 and your daily notes still know, but not one you changed. A priority that you wrote
-and finished on a Kindle away from the Mac until after midnight is not listed.
+and finished on a Kindle away from the Mac until after midnight is not listed. If you
+tick or untick one on either device while they are apart over midnight, that day can
+miss it or still show it. Correct the note by hand and it stays as you wrote it.
 
 ### Kindle highlights
 
