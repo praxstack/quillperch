@@ -219,7 +219,7 @@ func init() {
 			}
 			return toggle(toggle(name, "rest", a), "force", a), need(a, nil, "minutes", "rest", "force")
 		}},
-		"desk_look": {"Change one display setting. view: desk, simple, clock, analogue, wallpaper, photo, now. theme: quiet, press, clean, pixel, auto, shelf, type. face: digital, analogue, both. format: 12, 24. slot (under the priorities): timer, calendar, auto. dial (round clock): classic, numbers, roman, railway, dots, minimal, night. digits (digital clock): plain, flip, segment, pixel. rotate: portrait, left, right. pet: cat, rabbit, owl, fox, bear, penguin, frog.", map[string]param{
+		"desk_look": {"Change one display setting. view: desk, simple, clock, analogue, wallpaper, photo, now. theme: quiet, press, clean, pixel, auto, shelf, type, blueprint, botanical, month. face: digital, analogue, both. format: 12, 24. slot (under the priorities): timer, calendar, auto. dial (round clock): classic, numbers, roman, railway, dots, minimal, night. digits (digital clock): plain, flip, segment, pixel. rotate: portrait, left, right. pet: cat, rabbit, owl, fox, bear, penguin, frog.", map[string]param{
 			"setting": {"string", "Which setting", enum("view", "theme", "face", "format", "slot", "dial", "digits", "rotate", "pet"), 20},
 			"value":   text("The new value", 20),
 		}, []string{"setting", "value"}, false, func(a map[string]any) ([]string, error) {

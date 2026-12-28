@@ -81,7 +81,18 @@ def test_pull():
             page.evaluate(DRAG, [10, 40])
             page.evaluate(DRAG, [200, 500])
             expect(box).to_be_hidden()
-            for theme in ["pixel", "quiet", "press", "clean", "auto", "shelf", "type"]:
+            for theme in [
+                "pixel",
+                "quiet",
+                "press",
+                "clean",
+                "auto",
+                "shelf",
+                "type",
+                "blueprint",
+                "botanical",
+                "month",
+            ]:
                 for turn in ["portrait", "left", "right"]:
                     page.evaluate(
                         "v=>{Object.assign(state,v);save();rows();update();tick()}",
@@ -113,7 +124,18 @@ def test_pull():
             page.wait_for_timeout(650)
             # Every priority has the same size, however long one of them is.
             sizes = "()=>[...new Set([...document.querySelectorAll('#rows .mark + button')].map(b=>getComputedStyle(b).fontSize))]"
-            for theme in ["pixel", "quiet", "press", "clean", "auto", "shelf", "type"]:
+            for theme in [
+                "pixel",
+                "quiet",
+                "press",
+                "clean",
+                "auto",
+                "shelf",
+                "type",
+                "blueprint",
+                "botanical",
+                "month",
+            ]:
                 for turn in ["portrait", "left"]:
                     page.evaluate(
                         """([theme,rotation])=>{window.keep=window.keep||state.tasks;Object.assign(state,{theme,rotation,

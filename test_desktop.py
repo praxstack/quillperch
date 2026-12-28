@@ -165,6 +165,9 @@ def test_desktop():
                         "auto",
                         "shelf",
                         "type",
+                        "blueprint",
+                        "botanical",
+                        "month",
                     ]:
                         for rotation in ["portrait", "right"]:
                             hidden = page.evaluate(
@@ -208,6 +211,9 @@ def test_desktop():
                         "auto",
                         "shelf",
                         "type",
+                        "blueprint",
+                        "botanical",
+                        "month",
                     ]:
                         for rotation in ["portrait", "right"]:
                             low = page.evaluate(
@@ -245,10 +251,13 @@ def test_desktop():
                         "pixel",
                         "shelf",
                         "type",
+                        "blueprint",
+                        "botanical",
+                        "month",
                         "auto",
                     ]:
                         page.click("#theme")
-                        expect(page.locator("#choices .pv")).to_have_count(7)
+                        expect(page.locator("#choices .pv")).to_have_count(10)
                         page.locator("#choices button").filter(
                             has=page.locator(".pv-" + theme)
                         ).click()
@@ -283,7 +292,7 @@ def test_desktop():
                     week();
                     state.history=saved;
                 }""")
-                expect(page.locator("#bars .track")).to_have_count(7)
+                expect(page.locator("#bars .track")).to_have_count(10)
                 page.click("#panel > button")
                 page.click("#agenda")
                 page.fill("#when", page.evaluate("offset(1)"))
@@ -408,6 +417,9 @@ def test_desktop():
                         "clean",
                         "shelf",
                         "type",
+                        "blueprint",
+                        "botanical",
+                        "month",
                     ]:
                         page.evaluate("v=>{state.theme=v;tick()}", theme)
                         text, line = page.evaluate(strength)

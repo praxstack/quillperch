@@ -28,7 +28,7 @@
     x.send = function () { setTimeout(function () { if (x.onerror) x.onerror(); }, 0); };
   };
   window.addEventListener("message", function (event) {
-    if (event.source !== window.parent || !/^(pixel|quiet|press|clean|auto|shelf|type)$/.test(event.data)) return;
+    if (event.source !== window.parent || !/^(pixel|quiet|press|clean|auto|shelf|type|blueprint|botanical|month)$/.test(event.data)) return;
     state.theme = event.data;
     save();
     rows();

@@ -95,7 +95,7 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `park <text\|->` | Save one line of up to 280 characters without changing the timer. Use `pixel park -` to read from standard input |
 | `timer start [1-600] [--rest] [--force]`, `pause`, `resume`, `reset` | 5 is a break, and so is any length with `--rest`. With no length, `start` continues the selected timer |
 | `view` | `desk`, `simple`, `clock`, `analogue`, `wallpaper`, `photo`, `now` |
-| `theme` | `quiet`, `press`, `clean`, `pixel`, `auto`, `shelf`, `type` |
+| `theme` | `quiet`, `press`, `clean`, `pixel`, `auto`, `shelf`, `type`, `blueprint`, `botanical`, `month` |
 | `face`, `format`, `rotate`, `pet`, `slot`, `dial`, `digits` | `pixel help <name>` lists the values |
 | `quote list`, `set`, `pick <id>`, `add <text>`, `remove <id>` | 200 of your own, 160 characters each |
 | `wallpaper list`, `set <id\|none>`, `add <file>`, `remove <id>` | 24 of your own |

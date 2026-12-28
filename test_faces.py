@@ -132,7 +132,18 @@ def matrix(page):
     errors = []
     for height in [680, 800]:
         page.set_viewport_size({"width": 600, "height": height})
-        themes = ["pixel", "quiet", "press", "clean", "auto", "shelf", "type"]
+        themes = [
+            "pixel",
+            "quiet",
+            "press",
+            "clean",
+            "auto",
+            "shelf",
+            "type",
+            "blueprint",
+            "botanical",
+            "month",
+        ]
         for theme, face, fmt, rotation in itertools.product(
             themes,
             ["digital", "analogue", "both"],

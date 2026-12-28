@@ -107,6 +107,9 @@ var themes = [
   ],
   ["shelf", "Bookshelf", "Mark each book with a ribbon as you finish."],
   ["type", "Typewriter", "Type your list and use the round keys below."],
+  ["blueprint", "Blueprint", "Your day as a measured drawing."],
+  ["botanical", "Botanical", "Each finished priority opens a flower on the stem."],
+  ["month", "Month poster", "The whole month beside your four priorities."],
 ];
 try {
   state = window.readerDesk ? window.readerDesk.initial : JSON.parse(localStorage.desk || "{}");
@@ -528,7 +531,7 @@ function tick() {
     h = d.getUTCHours(),
     hh = pad(h) + ":" + pad(d.getUTCMinutes()),
     phase = h < 10 ? "morning" : h < 18 ? "study" : "night";
-  var cls = state.theme + " " + phase;
+  var cls = state.theme + (illustrated(state.theme) ? " drawn " : " ") + phase;
   if (document.body.className !== cls) document.body.className = cls;
   putTime("digits", timeText(hh).split(" ")[0]);
   put("meridiem", timeText(hh).split(" ")[1] || "");
@@ -639,7 +642,7 @@ function tick() {
         ? state.rest
           ? "Stretch a little."
           : "I’ll keep time."
-        : nextTask ? (typed || state.theme === "shelf" ? "Next up · " : "Next up — ") + screenText(nextTask) : "Add a priority to begin.";
+        : nextTask ? (illustrated(state.theme) ? "Next up · " : "Next up — ") + screenText(nextTask) : "Add a priority to begin.";
   if (state.theme === "auto" && h >= 18)
     msg = state.tomorrow
       ? "Tomorrow’s plan is saved."
@@ -699,7 +702,7 @@ function tick() {
     (state.tomorrow && h >= 18 && msg === "Tomorrow’s plan is saved."), event);
   if (el("watches").style.display === "block") quotePreview();
   var horizon = document.body.hasAttribute("data-native-mac") ? "" : period;
-  if (state.theme === "shelf") {
+  if (illustrated(state.theme) && !typed) {
     horizon = "";
     mood = state.end ? mood : "idle";
   }

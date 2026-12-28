@@ -4,7 +4,7 @@ import "testing"
 
 func TestDeskThemes(t *testing.T) {
 	f := open(t, nil)
-	for _, name := range []string{"shelf", "type"} {
+	for _, name := range []string{"shelf", "type", "blueprint", "botanical", "month"} {
 		f.ok("theme", name)
 		f.check(map[string]any{"theme": name})
 		f.ok("theme", "pixel")

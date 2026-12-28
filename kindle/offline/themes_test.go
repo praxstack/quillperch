@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestThemeChoices(t *testing.T) {
-	for _, theme := range []string{"shelf", "type"} {
+	for _, theme := range []string{"shelf", "type", "blueprint", "botanical", "month"} {
 		for _, mac := range []bool{true, false} {
 			p := newSyncPair(t, newDesk(mergeDay), newDesk(mergeDay))
 			edit(t, p.mac, set("theme", "quiet"))
@@ -39,9 +39,9 @@ func TestPetAdvertisement(t *testing.T) {
 }
 
 func TestThemeAdvertisement(t *testing.T) {
-	for _, theme := range []string{"shelf", "type"} {
+	for _, theme := range []string{"shelf", "type", "blueprint", "botanical", "month"} {
 		desk := deskWith(t, newDesk(mergeDay), set("theme", theme))
-		for _, advertised := range []string{"", "theme.shelf", "theme.type"} {
+		for _, advertised := range []string{"", "theme.shelf", "theme.type", "theme.blueprint", "theme.botanical", "theme.month"} {
 			var h withheld
 			h.limit(advertised, nil)
 			m := parts(t, h.outgoing(desk))

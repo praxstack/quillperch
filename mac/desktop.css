@@ -1719,8 +1719,8 @@ html body #editConflict,
   max-width: none;
 }
 
-/* The two illustrated desks share the reader's drawings in views.css. */
-body.shelf, body.type, .pv-shelf, .pv-type {
+/* The illustrated desks share the reader's drawings in views.css. */
+body.drawn, .pv-shelf, .pv-type {
   --ink: #191919;
   --mid: #414141;
   --line: #aaa;
@@ -1732,9 +1732,9 @@ body.shelf, body.type, .pv-shelf, .pv-type {
   --hero: white;
   --hero-ink: #191919;
 }
-body.shelf header, body.type header { height: 56px; justify-content: flex-end }
+body.drawn header { height: 56px; justify-content: flex-end }
 #panel #choices small { font-size: 16px }
-body.shelf header #viewBack, body.type header #viewBack { margin-right: auto }
+body.drawn header #viewBack { margin-right: auto }
 .pv-shelf .pv-time { border: 4px double; padding: 6px; font-family: Georgia, serif }
 .pv-shelf .pv-art { border-bottom: 9px double #777 }
 .pv-shelf .pv-work { gap: 1px }
@@ -1744,20 +1744,28 @@ body.shelf header #viewBack, body.type header #viewBack { margin-right: auto }
 .pv-type .pv-work { border: 1px solid; border-bottom: 5px double; margin: 10px 10px 32px 0; position: relative }
 .pv-type .pv-work i:last-child { position: absolute; top: 108%; left: 12%; width: 17px; border-radius: 50%; box-shadow: 24px 0, 48px 0, 72px 0 }
 @media (max-height: 675px) {
-  body.shelf header, body.type header { height: 44px }
+  body.drawn header { height: 44px }
   #home.illustrated #priorities h2 { display: none }
   .type #frame #home.illustrated .row button { min-height: 48px }
   .type #frame #home #hero { height: 54px }
   .type #frame #home #clock { font-size: 40px; line-height: 50px; margin-top: -25px }
-  /* Share the last line with the calendar, keeping all three book buttons. */
-  .shelf #home.illustrated nav { float: left; width: 55% }
-  .shelf #frame #home.illustrated #agenda { margin-left: 55%; width: 45% }
+  /* Share the last line with the calendar, keeping all desk buttons. */
+  .drawn:not(.type) #home.illustrated nav { float: left; width: 55%; box-sizing: border-box }
+  .drawn:not(.type) #frame #home.illustrated #agenda { margin-left: 55%; width: 45% }
 }
 @media (max-height: 600px) {
   #frame #home.illustrated #rows .mark + button { color: #333 }
   #frame #home.illustrated #message { padding-top: 0; padding-bottom: 0; max-width: 100%; color: #555 }
   .shelf #frame #home.illustrated #hero { height: 64px }
   .shelf #home #hero:after, .shelf #home #rows:after { height: 4px }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #hero { height: 66px }
+  body:is(.blueprint, .botanical, .month) #frame #home #clock { font-size: 28px; line-height: 34px }
+  body:is(.blueprint, .botanical, .month) #home #timeCard #date { margin-top: 0; padding-top: 0; line-height: 21px }
+  body:is(.blueprint, .botanical, .month) #home.illustrated #timeCard { top: 3px }
+  body:is(.blueprint, .botanical, .month) #frame #home #counter { top: 5px; padding: 1px 0 }
+  body:is(.blueprint, .botanical, .month) #frame #home #pet, body.blueprint #home #lookArt { top: 4px; height: 54px }
+  body.botanical #home #lookArt { height: 60px }
+  body.month #home #lookArt { top: 2px }
   .shelf #home #timeCard { bottom: 6px; border-width: 2px }
   .shelf #frame #home #clock { font-size: 28px; line-height: 34px }
   .shelf #home #date { line-height: 20px }
@@ -1776,6 +1784,106 @@ body.shelf header #viewBack, body.type header #viewBack { margin-right: auto }
   body #frame #home.illustrated:not([hidden]) { margin-top: 20px }
   #frame #home.illustrated #rows .row button { min-height: 84px; font-size: 20px; line-height: 24px }
   #frame #home.illustrated #priorities #message { padding: 18px 0; font-size: 18px; line-height: 22px }
+}
+
+/* On a Mac these three take the whole window: the clock and drawing on the
+   left, the work on the right, with the ink color each object would have. */
+.pv-blueprint { --ink: #ffffff; --mid: #dbe8f6; --line: #7fa3cb; --accent: #ffffff; --on-accent: #174a80; --sheet: #174a80; --surface: #174a80; --tint: #2a5c93; --hero: #174a80; --hero-ink: #ffffff }
+.pv-botanical { --ink: #24342a; --mid: #4d5c50; --line: #cfd2bf; --accent: #2f5d43; --on-accent: #fbfaf3; --sheet: #fbfaf3; --surface: #fffefa; --tint: #e9eddf; --hero: #f1f0e3; --hero-ink: #24342a }
+.pv-month { --ink: #191919; --mid: #4c4c4c; --line: #cccccc; --accent: #c8271b; --on-accent: #ffffff; --sheet: #ffffff; --surface: #ffffff; --tint: #f2f2f2; --hero: #ffffff; --hero-ink: #191919 }
+@media (min-width: 800px) {
+  body.blueprint { --ink: #ffffff; --mid: #dbe8f6; --line: #7fa3cb; --accent: #ffffff; --on-accent: #174a80; --sheet: #174a80; --surface: #174a80; --tint: #2a5c93; --hero: #174a80; --hero-ink: #ffffff }
+  body.botanical { --ink: #24342a; --mid: #4d5c50; --line: #cfd2bf; --accent: #2f5d43; --on-accent: #fbfaf3; --sheet: #fbfaf3; --surface: #fffefa; --tint: #e9eddf; --hero: #f1f0e3; --hero-ink: #24342a }
+  body.month { --ink: #191919; --mid: #4c4c4c; --line: #cccccc; --accent: #c8271b; --on-accent: #ffffff; --sheet: #ffffff; --surface: #ffffff; --tint: #f2f2f2; --hero: #ffffff; --hero-ink: #191919 }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated:not([hidden]) {
+    display: grid; grid-template: "hero work" minmax(0, 1fr) "hero nav" auto "hero agenda" auto / 38% minmax(0, 1fr);
+    column-gap: 32px; align-items: stretch; max-width: 1200px; height: calc(100vh - 88px); max-height: 780px; margin: 16px auto; padding: 0 28px; color: var(--ink); box-sizing: border-box;
+  }
+  body:is(.blueprint, .botanical, .month)[data-rotation="right"] #frame #home.illustrated:not([hidden]) { grid-template: "work hero" minmax(0, 1fr) "nav hero" auto "agenda hero" auto / minmax(0, 1fr) 38% }
+  body.month[data-rotation="right"] #frame #home.illustrated #hero { border-right: 0; border-left: 4px solid var(--ink); padding: 0 0 0 24px }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #hero { grid-area: hero; height: 100%; background-color: var(--hero); color: var(--ink) }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #work {
+    grid-area: work; align-self: stretch; display: flex; flex-direction: column; justify-content: flex-start; background: var(--sheet); color: var(--ink);
+  }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #priorities { flex: 1; min-height: 0; display: flex; flex-direction: column }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #rows { flex: 1; min-height: 0; display: flex; flex-direction: column }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #rows .row { flex: 1; min-height: 56px; max-height: 96px; display: flex; align-items: stretch; border-color: var(--line) }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #rows .row .mark { flex: none }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #rows .row .mark + button { flex: 1; width: auto; min-width: 0; color: var(--ink); font-size: 20px; line-height: 23px }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #rows .row[data-long] .mark + button { font-size: 18px; line-height: 18px }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated :is(#score, #message, #mode, #agenda) { color: var(--mid) }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated :is(#focus, nav) { background: transparent }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated nav { grid-area: nav; float: none; width: 100% }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated > #agenda { grid-area: agenda; margin-left: 0; width: 100%; background: transparent }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated :is(nav button, #controls button:not([hidden])) { background: transparent; color: var(--ink); border-color: var(--line) }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #controls { display: flex }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #controls button:not([hidden]) { flex: 1 1 16%; width: auto }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #controls #focusAction:not([hidden]) { flex-grow: 1.7 }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #controls #start { background: var(--accent); color: var(--on-accent); order: -1 }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #controls button[aria-pressed="true"] { background: var(--tint); outline-color: var(--ink) }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #counter { text-align: center }
+  body:is(.blueprint, .botanical, .month) #frame #home.illustrated #pet { filter: none }
+
+  body.blueprint #frame { background: var(--sheet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M0 .5h24M.5 0v24' stroke='%23265a90'/%3E%3C/svg%3E") }
+  body.blueprint #frame #home.illustrated #hero { background: transparent; border: 2px solid #a9c4e2 }
+  body.blueprint #frame #home.illustrated #work { background: transparent; border: 2px solid #a9c4e2; border-bottom: 0 }
+  body.blueprint #frame #home.illustrated #priorities { border: 0 }
+  body.blueprint #frame #home.illustrated #priorities h2 { border-color: #a9c4e2 }
+  body.blueprint #frame #home.illustrated #focus { border-width: 1px 0; border-color: #a9c4e2 }
+  body.blueprint #frame #home.illustrated #controls { background: none }
+  body.blueprint #frame #home.illustrated nav { border-color: #a9c4e2 }
+  body.blueprint #frame #home.illustrated #timeCard { top: 9%; left: 8%; width: 84%; height: auto }
+  body.blueprint #frame #home.illustrated #clock { background: none; border-color: #ffffff; font-size: clamp(52px, 6.4vw, 84px); line-height: 1.3 }
+  body.blueprint #frame #home.illustrated #date { font-size: 18px; border-color: #ffffff;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='11'%3E%3Cpath d='M12 .5 0 5.5l12 5z' fill='white'/%3E%3C/svg%3E") no-repeat left center, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='11'%3E%3Cpath d='M0 .5 12 5.5l-12 5z' fill='white'/%3E%3C/svg%3E") no-repeat right center }
+  body.blueprint #frame #home.illustrated #date:before, body.blueprint #frame #home.illustrated #date:after { border-color: #ffffff; width: 18% }
+  body.blueprint #frame #home.illustrated #pet path[fill="white"] { fill: #174a80 }
+  body.blueprint #frame #home.illustrated #pet path[fill="black"] { fill: #ffffff }
+  body.blueprint #frame #home.illustrated #pet { top: auto; bottom: 26%; left: 28%; width: 44%; height: 28% }
+  body.blueprint #frame #home.illustrated #lookArt { top: auto; bottom: 26%; left: 78%; height: 28%; filter: invert(1) }
+  body.blueprint #frame #home.illustrated #counter { top: auto; bottom: 6%; left: 24%; width: 52%; background: #174a80; border-color: #ffffff; outline-color: #ffffff }
+  body.blueprint #frame #home.illustrated .mark:before { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen }
+  body.blueprint #frame #home.illustrated .row .done { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Cpath stroke='%233d70a8' d='M0 9L9 0'/%3E%3C/svg%3E") }
+
+  body.botanical #frame { background: var(--sheet) }
+  body.botanical #frame #home.illustrated #hero { border: 1px solid var(--line) }
+  body.botanical #frame #home.illustrated #lookArt { top: 4%; left: 14%; width: 72%; height: 48% }
+  body.botanical #frame #home.illustrated #lookArt g { stroke: #2f5d43 }
+  body.botanical #frame #home.illustrated #lookArt path[fill="white"] { fill: #dde7d2 }
+  body.botanical #frame #home.illustrated #lookArt path[fill="#bbb"] { fill: #9fbd9a }
+  body.botanical #frame #home.illustrated #timeCard { top: 55%; left: 12%; width: 76%; padding: 4px 0; background: var(--surface); border-color: #7d8a74; outline-color: #b9bfa9 }
+  body.botanical #frame #home.illustrated #clock { font-size: clamp(44px, 4.6vw, 60px); line-height: 1.25 }
+  body.botanical #frame #home.illustrated #counter { top: auto; bottom: 5%; left: 12%; width: 40%; padding: 10px 0; background: var(--tint); border-color: #7d8a74 }
+  body.botanical #frame #home.illustrated #pet { top: auto; bottom: 4%; left: 58%; width: 30%; height: 17% }
+  body.botanical #frame #home.illustrated .mark:before { filter: sepia(1) hue-rotate(75deg) saturate(.8) }
+  body.botanical #frame #home.illustrated .done span { color: #5b675c }
+
+  body.month #frame { background: white }
+  body.month #frame #home.illustrated #hero { border: 0; border-right: 4px solid var(--ink); padding-right: 24px }
+  body.month #frame #home.illustrated #timeCard { top: 0; left: 0; width: 94% }
+  body.month #frame #home.illustrated #clock { font-size: clamp(50px, min(7vw, 10vh), 92px); line-height: 1.3 }
+  body.month #frame #home.illustrated #date { font-size: 19px }
+  body.month #frame #home.illustrated #lookArt { top: auto; bottom: 23%; right: auto; left: 0; width: 94% }
+  body.month #frame #home.illustrated #lookArt caption { display: table-caption; font-size: 40px; line-height: 48px }
+  body.month #frame #home.illustrated #lookArt tr { display: table-row }
+  body.month #frame #home.illustrated #lookArt td { font-size: 18px; line-height: clamp(24px, 4.2vh, 36px) }
+  body.month #frame #home.illustrated #lookArt .today { background: var(--accent) }
+  body.month #frame #home.illustrated #counter { top: auto; bottom: 3%; left: 9px; width: 45%; text-align: left }
+  body.month #frame #home.illustrated #pet { top: auto; bottom: 1%; left: 62%; width: 30%; height: 16% }
+}
+.pv-blueprint .pv-art { background: #174a80 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M0 .5h12M.5 0v12' stroke='%23326499'/%3E%3C/svg%3E") }
+.pv-blueprint .pv-time { border: 1px solid; border-width: 0 1px 1px; padding: 4px 10px; font-family: Futura, "Avenir Next", sans-serif }
+.pv-botanical .pv-time { font-family: Georgia, serif; border: 1px solid #7d8a74; padding: 5px 9px; background: #fffefa }
+.pv-botanical .pv-work { border-left: 2px solid #2f5d43; padding-left: 8px }
+.pv-month .pv-time { font-weight: 700; font-size: 30px; letter-spacing: -1px }
+.pv-month .pv-art { border-bottom: 4px solid }
+
+/* Bookshelf and Typewriter grow with the window, with room left for the
+   longest quote, and Start comes first as it does on the Kindle. */
+.shelf #frame #home.illustrated #controls { display: flex }
+.shelf #frame #home.illustrated #controls #start { order: -1 }
+@media (min-width: 800px) and (min-height: 700px) and (max-height: 849px) {
+  body:is(.shelf, .type) #frame #home.illustrated #rows .row button { min-height: calc((100vh - 480px) / 4) }
 }
 
 /* Glass. The two picture themes fill the window with the landscape and float

@@ -35,6 +35,7 @@ function desk(extra = {}) {
   run("kindle/offline/web/commands.js");
   run("now.js");
   run("kindle/offline/web/notes.js");
+  run("faces.js","function illustrated(", "// Use the actual controls");
   run("desk.js","function show(", "function pad(");
   run("desk.js","var panelTrigger", "function hostedDraft(");
   run("desk.js","function reset(", "function due()");
@@ -793,7 +794,7 @@ test("a full list returns all adds in one batch before newer typing",()=>{
 
 test("Daily changes stays with Pixel when the desk look changes", () => {
   const c = desk({theme: "pixel", fixed: true, view: "desk"});
-  for (const theme of ["pixel", "shelf", "type", "auto", "pixel"]) {
+  for (const theme of ["pixel", "shelf", "type", "blueprint", "botanical", "month", "auto", "pixel"]) {
     c.state.theme = theme;
     c.tick();
     assert.equal(c.document.body.getAttribute("data-period"), theme === "pixel" ? "fixed" : "study");

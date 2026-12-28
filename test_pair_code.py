@@ -70,7 +70,17 @@ def pad(page, name):
     expect(code).to_have_text("___ ___ ___")
     expect(page.locator("#peerWords")).to_be_hidden()
     expect(words).to_contain_text("Pair a Kindle")
-    for theme in ("quiet", "press", "clean", "pixel", "shelf", "type"):
+    for theme in (
+        "quiet",
+        "press",
+        "clean",
+        "pixel",
+        "shelf",
+        "type",
+        "blueprint",
+        "botanical",
+        "month",
+    ):
         for rotation in ("portrait", "left", "right"):
             page.evaluate(
                 "([t,r])=>{Object.assign(state,{theme:t,rotation:r});tick()}",

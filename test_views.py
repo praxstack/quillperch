@@ -970,7 +970,8 @@ def illustrated_taps(browser, url):
       },true);
     }""")
     for theme, target in itertools.product(
-        ("shelf", "type"), ("#due", "#start", ".row:nth-child(4) .mark")
+        ("shelf", "type", "blueprint", "botanical", "month"),
+        ("#due", "#start", ".row:nth-child(4) .mark"),
     ):
         before = page.evaluate(
             """theme=>{
@@ -1040,7 +1041,9 @@ def illustrated_desks(page, wide=False):
         body.type #home #clock, body.type #home #date, body.type #home #message,
         body.type #home .row button {font-family:"Absent face", monospace !important}
         body.shelf #home #clock, body.shelf #home #date, body.shelf #home #message,
-        body.shelf #home .row button {font-family:"Absent face", serif !important}`;
+        body.shelf #home .row button, body.botanical #home #clock, body.botanical #home .row button {font-family:"Absent face", serif !important}
+        body.blueprint #home #clock, body.blueprint #home #date, body.blueprint #home #message, body.blueprint #home .row button,
+        body.month #home #clock, body.month #home #date, body.month #home #message, body.month #home .row button {font-family:"Absent face", sans-serif !important}`;
       document.head.appendChild(fallback);
       state = {...state, view:'desk', face:'both', drafts:{}, captures:[], keepGoing:false,
         day:day(), restartDay:day(), done:[], duration:25, left:1500, rest:false, localSelected:true,
@@ -1050,7 +1053,7 @@ def illustrated_desks(page, wide=False):
     }""")
     for width, height in sizes:
         page.set_viewport_size({"width": width, "height": height})
-        for theme in ("shelf", "type"):
+        for theme in ("shelf", "type", "blueprint", "botanical", "month"):
             page.evaluate(
                 "t=>{state.theme=t;state.done=[];rows();tick();page('themes')}", theme
             )
@@ -1105,9 +1108,18 @@ def illustrated_desks(page, wide=False):
                           const rgb=c=>c.match(/[\d.]+/g).map(Number);
                           if(frame.scrollWidth>frame.clientWidth+1 || frame.scrollHeight>frame.clientHeight+1 ||
                              document.documentElement.scrollHeight>innerHeight+1 || document.documentElement.scrollWidth>innerWidth+1)out.push('frame');
-                          const type=state.theme==='type';
+                          const type=state.theme==='type', shelf=state.theme==='shelf', struck=['botanical','month'].includes(state.theme);
                           for(const id of ['date','clock','remaining','message','agenda','start','due','planning','minutes','faces','theme',type?'mode':'pet'])
                             if(!el(id).offsetWidth)out.push(id+' missing');
+                          if(!type && !shelf){
+                            const art=el('lookArt'), box=art.getBoundingClientRect(), edge=el('hero').getBoundingClientRect();
+                            if(!box.width||!box.height||box.left<edge.left-1||box.right>edge.right+1||box.top<edge.top-1||box.bottom>edge.bottom+1)out.push('drawing outside header');
+                            for(const id of ['timeCard','counter','pet']){
+                              const r=el(id).getBoundingClientRect();
+                              if(Math.min(r.right,box.right)-Math.max(r.left,box.left)>1&&Math.min(r.bottom,box.bottom)-Math.max(r.top,box.top)>1)out.push('drawing under '+id);
+                            }
+                            if(state.theme==='month' && art.querySelector('.today').textContent!==String(now().getUTCDate()))out.push('today');
+                          }
                           const events=!['free','quote'].includes(sample);
                           if(state.events.length!==(events?3:0))out.push('event count');
                           if(events && !el('agenda').textContent.includes('Study group 0'))out.push('next event');
@@ -1155,7 +1167,7 @@ def illustrated_desks(page, wide=False):
                               out.push(clock.textContent+' overflow');
                             for(const id of period?['digits','meridiem']:['digits']){
                               const ink=lines(el(id)), r=ink[0];
-                              if(ink.length!==1 || inset(card,r)<(type?0:6) || r.top<card.top ||
+                              if(ink.length!==1 || inset(card,r)<(shelf?6:0) || r.top<card.top ||
                                  r.bottom>card.bottom || r.left<card.left || r.right>card.right)
                                 out.push(id+' outside clock frame');
                             }
@@ -1193,13 +1205,14 @@ def illustrated_desks(page, wide=False):
                             if(type?!art.content.includes(state.done[i]?'[x]':'[ ]'):art.backgroundImage==='none')out.push('mark '+i);
                             if(!wide){
                               const free=sample==='free';
-                              const expected=height===800?(turned?(free?62:56):(free?78:64)):
+                              const month=state.theme==='month';
+                              const expected=height===800?(turned?(free?62:56):month?(free?66:56):(free?78:64)):
                                 type?(turned?48:52):56;
                               if(mark.offsetHeight!==expected || title.offsetHeight!==expected)out.push('row height '+i);
                             }
                             if((height===680 || wide && height<=605) && parseFloat(getComputedStyle(title).fontSize)<18)
                               out.push('small priority '+i);
-                            if(!type){
+                            if(shelf){
                               const top=parseFloat(art.top), h=parseFloat(art.height);
                               if(mark.offsetParent!==row || art.position!=='absolute' || top!==0 ||
                                  h!==(state.done[i]?45:34) || top+h>row.clientHeight-4 ||
@@ -1214,7 +1227,7 @@ def illustrated_desks(page, wide=False):
                             }
                             if(!state.done[i])return;
                             const marked=type?run:title;
-                            if(!marked || getComputedStyle(marked).backgroundImage==='none')out.push('done '+i);
+                            if(struck?!getComputedStyle(run).textDecorationLine.includes('line-through'):!marked || getComputedStyle(marked).backgroundImage==='none')out.push('done '+i);
                             if(type && run){
                               const gray=e=>Math.round(rgb(getComputedStyle(e).color)[0]/17);
                               if((sample==='free' && gray(run)-gray(rows[1].lastChild)<3) ||
@@ -1269,7 +1282,11 @@ def illustrated_desks(page, wide=False):
                         }""",
                             png,
                         )
-                        assert dark < 0.15, (tag, dark)
+                        # The Mac draws Blueprint on blue paper. E-ink keeps it white.
+                        assert dark < 0.15 or wide and theme == "blueprint", (
+                            tag,
+                            dark,
+                        )
     page.evaluate(
         "fallback.remove();delete window.lookEvents;state=beforeLooks;save=beforeSave;rows();tick()"
     )

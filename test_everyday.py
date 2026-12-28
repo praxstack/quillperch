@@ -337,7 +337,7 @@ def test_everyday():
             @check("a desk without a location shows no empty sunrise")
             def _():
                 bare = page.evaluate(
-                    """()=>{var bad=[];state.solar=null;['quiet','press','clean','auto','pixel','shelf','type'].forEach(function(theme){
+                    """()=>{var bad=[];state.solar=null;['quiet','press','clean','auto','pixel','shelf','type','blueprint','botanical','month'].forEach(function(theme){
                       ['digital','both','analogue'].forEach(function(face){ state.theme=theme;state.face=face;tick();
                         ['sun','watchSun'].forEach(function(id){ var e=el(id); if(e&&e.offsetHeight&&/Sunrise/.test(e.innerText)) bad.push(theme+' '+face) }) }) });return bad}"""
                 )

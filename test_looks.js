@@ -3,11 +3,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), vm = require("node:vm");
 const source = fs.readFileSync("desk.js", "utf8");
-test("the theme picker offers both illustrated desks", () => {
+test("the theme picker offers every illustrated desks", () => {
   const list = vm.runInNewContext(source.slice(source.indexOf("var themes ="), source.indexOf("try {", source.indexOf("var themes ="))) + "themes");
   assert.deepEqual(Object.fromEntries(list.map(([k,v])=>[k,v])), {
     quiet:"Japanese clock", press:"Vintage newspaper", clean:"Productivity",
-    pixel:"Pixel companion", auto:"Day cycle", shelf:"Bookshelf", type:"Typewriter"
+    pixel:"Pixel companion", auto:"Day cycle", shelf:"Bookshelf", type:"Typewriter",
+    blueprint:"Blueprint", botanical:"Botanical", month:"Month poster"
   });
 });
 
@@ -41,7 +42,7 @@ test("one keyboard, one timer and the original buttons after repeated changes", 
   const el=id=>nodes[id], tree=()=>Object.values(nodes).map(n=>n.children.map(x=>x.id));
   const original=tree(), c=vm.createContext({el,document:{querySelector:el,body:{},addEventListener(){}}});
   vm.runInContext(fs.readFileSync("faces.js","utf8"),c);
-  for (const theme of ["shelf","type","shelf","type"]) {
+  for (const theme of ["shelf","type","blueprint","botanical","month","shelf","type"]) {
     c.arrangeTheme(theme);
     assert.equal(el("date").parentNode,el("timeCard"));
     assert.equal(el("counter").parentNode,el(theme==="type"?"focus":"hero"));
@@ -110,13 +111,14 @@ test("screens that repeat someone's words use the reader's rule", () => {
 function illustrated(t) {
   t.mock.timers.enable({apis:["setTimeout"]});
   const events = {}, attrs = {}, writes = [];
-  const nodes = {}, el = id=>nodes[id] ||= {textContent:"", style:{}, offsetHeight:56};
+  const nodes = {}, el = id=>nodes[id] ||= {textContent:"", style:{}, offsetHeight:56, getAttribute(){}, setAttribute(){}};
   const body = {hasAttribute:k=>k in attrs,getAttribute:k=>attrs[k],setAttribute(k,v){attrs[k]=v;writes.push(k);}};
   const c = vm.createContext({document:{body,addEventListener(k,f){events[k]=f;}},
     el, window:{}, state:{theme:"shelf"}, setTimeout, clearTimeout});
   vm.runInContext(source.slice(source.indexOf("function put("), source.indexOf("function show(")), c);
   vm.runInContext(fs.readFileSync("faces.js","utf8"), c);
   c.arrangeTheme = ()=>{};
+  c.paintArt = ()=>{};
   c.quoteToday = ()=>c.quote;
   const paint = (event, time="12:00")=>c.paintFace(null,time,"",false,event);
   return {c, events, attrs, writes, paint, advance: ms=>t.mock.timers.tick(ms)};
@@ -124,7 +126,7 @@ function illustrated(t) {
 
 test("illustrated spacing waits for the last finger and the delayed click", t => {
   const {c, events, attrs, writes, paint, advance} = illustrated(t);
-  for (const theme of ["shelf","type"]) {
+  for (const theme of ["shelf","type","blueprint","botanical","month"]) {
     c.state.theme=theme;
     c.quote="Read a page.";
     paint(null);
@@ -197,4 +199,24 @@ test("changing notes and agenda keep their height through a tap", t => {
   for (const id of ["message","agenda"]) assert.ok(!c.el(id).style.height);
   assert.equal(c.el("message").textContent,c.quote);
   assert.equal(c.el("agenda").textContent,"Calendar");
+});
+
+test("the month poster lines up with the calendar and marks today and this week", () => {
+  const c = vm.createContext({document:{body:{},addEventListener(){}}, window:{}});
+  vm.runInContext(fs.readFileSync("faces.js","utf8"), c);
+  const month = iso => {
+    const html = c.monthTable(new Date(iso + "T12:00:00Z"));
+    return {html, rows: html.split("<tr").slice(2).map(row => [...row.matchAll(/<td class="(\w*)">(\d*)/g)].map(m => [m[2], m[1]]))};
+  };
+  for (const iso of ["2026-12-28","2026-02-10","2028-02-29","2027-08-01","2026-03-31"]) {
+    const {html, rows} = month(iso), days = rows.flat(), last = new Date(Date.UTC(+iso.slice(0,4), +iso.slice(5,7), 0)).getUTCDate();
+    assert.deepEqual(days.map(d => d[0]).filter(Boolean), Array.from({length:last}, (_, i) => String(i + 1)), iso);
+    days.forEach(([n], i) => {
+      if (n) assert.equal((new Date(iso.slice(0,8) + n.padStart(2,"0") + "T00:00:00Z").getUTCDay() + 6) % 7, i % 7, iso + " " + n);
+    });
+    assert.deepEqual(days.filter(d => d[1] === "today").map(d => +d[0]), [+iso.slice(8)]);
+    // The weekday letters and one week stay when there is no room for the month.
+    assert.equal(html.match(/<tr class="week">/g).length, 2);
+    assert.ok(html.split('<tr class="week">')[2].split("</tr>")[0].includes('class="today"'));
+  }
 });

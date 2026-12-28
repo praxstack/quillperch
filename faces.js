@@ -282,7 +282,7 @@ function pickDesk() {
 function paintSlot() {
   if (pickingDesk) paintPicks();
   var mode = state.slot || "timer", body = document.body, used = state.end || state.left && state.left !== state.duration * 60 || body.hasAttribute("data-remote");
-  var show = (mode === "calendar" || mode === "auto" && !used) && state.theme !== "shelf" && state.theme !== "type";
+  var show = (mode === "calendar" || mode === "auto" && !used) && !illustrated(state.theme);
   if (body.getAttribute("data-slot") !== (show ? "calendar" : "timer")) body.setAttribute("data-slot", show ? "calendar" : "timer");
   if (!show) return;
   put("soonStart", state.end ? Math.max(1, Math.ceil(secondsLeft() / 60)) + " min · Pause" : used ? el("start").textContent : (state.rest && state.left ? "Break " : "Focus ") + (state.rest && !state.left ? 25 : state.duration) + " min");
@@ -313,6 +313,10 @@ function paintSlot() {
   if (old) addNode(box, "p", "soonNote", old);
   if (!list.length && !old) addNode(box, "p", "", "Nothing coming up. Add an event to see it here.");
 }
+// These looks draw the desk as one object and share a layout.
+function illustrated(theme) {
+  return ["shelf", "type", "blueprint", "botanical", "month"].indexOf(theme) >= 0;
+}
 // Use the actual controls. Undo each move before changing the Mac layout,
 // which has its own list of places to put things back.
 var arrangeTheme = (function () {
@@ -323,7 +327,7 @@ var arrangeTheme = (function () {
     undo.push(function () { home.insertBefore(item, next); });
   }
   return function (theme) {
-    var look = theme === "shelf" || theme === "type" ? theme : "";
+    var look = illustrated(theme) ? theme : "";
     if (look === current) return;
     while (undo.length) undo.pop()();
     current = look;
@@ -335,7 +339,7 @@ var arrangeTheme = (function () {
     move(el("message"), el("priorities"), el("edit"));
     move(el("focusAction"), el("controls"));
     if (el("agenda").parentNode === keys) move(el("agenda"), home);
-    if (look === "shelf") {
+    if (look !== "type") {
       move(el("counter"), el("hero"));
     } else {
       move(el("start"), keys, el("due"));
@@ -344,6 +348,44 @@ var arrangeTheme = (function () {
     }
   };
 }());
+
+// Botanical shows a pressed fern and Month poster a calendar. Blueprint draws
+// its measure in the style sheet alone.
+function fern() {
+  var out = '<path d="M50 118C47 84 49 44 60 6"/>', i, y, x, long;
+  for (i = 0; i < 11; i++) {
+    y = 104 - i * 9;
+    x = 48.5 + i * i * 0.085;
+    long = 38 - Math.abs(i - 2) * 3.4;
+    [-1, 1].forEach(function (side) {
+      var tip = x + side * long, up = y - 13 - i / 2;
+      out += '<path fill="' + (side < 0 ? "white" : "#bbb") + '" d="M' + x + " " + y + "Q" + (x + side * long * 0.45) + " " + (up - 5) + " " + tip + " " + up +
+        "Q" + (x + side * long * 0.6) + " " + (y + 1) + " " + x + " " + y + 'z"/>';
+    });
+  }
+  return '<svg viewBox="6 -14 90 134"><g fill="none" stroke="#333" stroke-width="1.5">' + out + "</g></svg>";
+}
+function monthTable(date) {
+  var year = date.getUTCFullYear(), month = date.getUTCMonth(), today = date.getUTCDate();
+  var skip = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
+  var last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate(), out = "", start, i, n;
+  for (start = 1 - skip; start <= last; start += 7) {
+    out += today >= start && today < start + 7 ? '<tr class="week">' : "<tr>";
+    for (i = 0; i < 7; i++) {
+      n = start + i;
+      out += '<td class="' + (n === today ? "today" : n < today ? "past" : "") + '">' + (n > 0 && n <= last ? n : "") + "</td>";
+    }
+    out += "</tr>";
+  }
+  return "<table><caption>" + "January February March April May June July August September October November December".split(" ")[month] +
+    '</caption><tr class="week"><th>M</th><th>T</th><th>W</th><th>T</th><th>F</th><th>S</th><th>S</th></tr>' + out + "</table>";
+}
+function paintArt(date) {
+  var box = el("lookArt"), theme = state.theme, key = theme === "month" ? date.toISOString().slice(0, 10) : theme === "botanical" ? theme : "";
+  if (box.getAttribute("data-key") === key) return;
+  box.setAttribute("data-key", key);
+  box.innerHTML = theme === "month" ? monthTable(date) : key ? fern() : "";
+}
 
 // Old WebKit can send a mouse sequence and click 300 ms after touchend.
 // Keep the two deadlines separate so a mouseup cannot release a later touch.
@@ -359,11 +401,10 @@ var illustratedTap = (function () {
     if (wanted && body.getAttribute("data-room") !== wanted)
       body.setAttribute("data-room", wanted);
   }
-  function illustrated() { return state.theme === "shelf" || state.theme === "type"; }
   function endTouch() { touch = null; apply(); }
   function endMouse() { mouse = null; apply(); }
   function finger(e) {
-    if (!touch && !illustrated()) return;
+    if (!touch && !illustrated(state.theme)) return;
     clearTimeout(touch);
     if (e.touches.length) touch = setTimeout(endTouch, 10000);
     else if (e.type === "touchcancel") endTouch();
@@ -373,7 +414,7 @@ var illustratedTap = (function () {
   document.addEventListener("touchend", finger, true);
   document.addEventListener("touchcancel", finger, true);
   document.addEventListener("mousedown", function () {
-    if (!illustrated()) return;
+    if (!illustrated(state.theme)) return;
     clearTimeout(mouse);
     mouse = setTimeout(endMouse, 10000);
   }, true);
@@ -389,7 +430,7 @@ var illustratedTap = (function () {
     },
     // Only measure a line when its words actually change during a press.
     keepHeight: function (item) {
-      if ((!touch && !mouse) || !illustrated() || item.style.height) return;
+      if ((!touch && !mouse) || !illustrated(state.theme) || item.style.height) return;
       var height = item.offsetHeight;
       if (!height) return;
       item.style.height = height + "px";
@@ -414,7 +455,8 @@ function paintFace(date, hm, msg, important, event) {
   // Longer lines wrap in smaller type. The view shows them in full.
   var size = quote.length > 90 ? "small" : quote.length > 44 ? "long" : "";
   attr("data-length", size);
-  if (state.theme === "shelf" || state.theme === "type") {
+  paintArt(date);
+  if (illustrated(state.theme)) {
     illustratedTap.room(!event && size !== "small");
     return;
   }

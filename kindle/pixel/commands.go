@@ -60,7 +60,7 @@ func init() {
 		"park":   {"<text|->", "Save a thought for later. - reads stdin", nil, cmdPark},
 		"next":   {"<1-4> <text>", "Set the next step for a priority", nil, cmdNext},
 		"view":   preference("view", "view", "What fills the screen", "desk", "simple", "clock", "analogue", "wallpaper", "photo", "now"),
-		"theme":  preference("theme", "theme", "The desk's style", "quiet", "press", "clean", "pixel", "auto", "shelf", "type"),
+		"theme":  preference("theme", "theme", "The desk's style", "quiet", "press", "clean", "pixel", "auto", "shelf", "type", "blueprint", "botanical", "month"),
 		"face":   preference("face", "face", "The clock face on the desk", "digital", "analogue", "both"),
 		"slot":   preference("slot", "slot", "What sits under the priorities. auto shows the calendar until a timer runs", "timer", "calendar", "auto"),
 		"dial":   preference("dial", "dial", "The round clock's design", "classic", "numbers", "roman", "railway", "dots", "minimal", "night"),
