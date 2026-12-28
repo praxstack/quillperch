@@ -389,15 +389,24 @@ def test_desktop():
                         )
                         assert low <= 1, (width, height, theme, slot, low)
                 # An old calendar still says so in the shortest list.
-                note = page.evaluate(
-                    """()=>{
-                  Object.assign(state,{theme:'quiet',slot:'calendar'});tick();
-                  const box=el('soonList'), was=box.innerHTML;
-                  box.innerHTML='<p>One</p><p class="soonExtra">Two</p><p class="soonNote">Calendar from Monday</p>';
-                  const seen=[...box.children].map(p=>p.offsetHeight>0);
-                  box.innerHTML=was;return seen}"""
-                )
-                assert note[0] and note[2], note
+                page.set_viewport_size({"width": 860, "height": 605})
+                for theme, note in itertools.product(
+                    ["quiet", "press", "clean"],
+                    ["Calendar last updated Monday", "Calendar access is off"],
+                ):
+                    page.evaluate(
+                        """([theme,note])=>{const kept=readerDesk.agenda;
+                        window.freshAgenda=window.freshAgenda||kept;
+                        readerDesk.agenda=Object.assign({},freshAgenda,{old:()=>note});
+                        Object.assign(state,{theme,slot:'calendar'});rows();tick()}""",
+                        [theme, note],
+                    )
+                    expect(page.locator("#soonList .soonNote")).to_have_text(note)
+                    expect(page.locator("#soonList .soonNote")).to_be_in_viewport(
+                        ratio=1
+                    )
+                    expect(page.locator("#soonList .soonExtra")).to_be_hidden()
+                page.evaluate("readerDesk.agenda=freshAgenda;tick()")
                 # Busy times stay on the desk while the list shows the next events.
                 page.set_viewport_size({"width": 1040, "height": 720})
                 for theme in ["quiet", "press", "clean"]:

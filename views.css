@@ -545,15 +545,24 @@ body[data-writing="edit"] #frame #home.illustrated #focus,
 body[data-writing="edit"] #frame #home.illustrated #message,
 body[data-writing="edit"] #frame #home.illustrated nav { display: none }
 
-/* A phone has room for the clock and the timer, not for the drawing too. */
+/* An upright phone has room for the clock and the timer, not for the drawing
+   too. The month is the drawing that matters, so its week gets its own line. */
 @media (max-width: 479px) {
-  body.blueprint #frame #home.illustrated #lookArt, body.botanical #frame #home.illustrated #lookArt, body.month #frame #home.illustrated #lookArt,
-  body.blueprint #frame #home.illustrated #pet, body.botanical #frame #home.illustrated #pet, body.month #frame #home.illustrated #pet,
-  body.blueprint #home #date:before, body.blueprint #home #date:after { display: none }
-  body.blueprint #frame #home.illustrated #timeCard, body.botanical #frame #home.illustrated #timeCard, body.month #frame #home.illustrated #timeCard { left: 2%; width: 58% }
-  body.blueprint #frame #home.illustrated #counter, body.botanical #frame #home.illustrated #counter, body.month #frame #home.illustrated #counter { left: 66%; width: 31%; text-align: center }
-  body.blueprint #frame #home.illustrated #remaining, body.botanical #frame #home.illustrated #remaining, body.month #frame #home.illustrated #remaining { font-size: 21px; white-space: nowrap }
-  body.blueprint #frame #home.illustrated #date, body.botanical #frame #home.illustrated #date, body.month #frame #home.illustrated #date { font-size: 16px; margin-left: 0; margin-right: 0; background: none }
+  body.blueprint[data-rotation="portrait"] #frame #home.illustrated #lookArt, body.botanical[data-rotation="portrait"] #frame #home.illustrated #lookArt,
+  body.blueprint[data-rotation="portrait"] #frame #home.illustrated #pet, body.botanical[data-rotation="portrait"] #frame #home.illustrated #pet, body.month[data-rotation="portrait"] #frame #home.illustrated #pet,
+  body.blueprint[data-rotation="portrait"] #home #date:before, body.blueprint[data-rotation="portrait"] #home #date:after { display: none }
+  body.blueprint[data-rotation="portrait"] #frame #home.illustrated #timeCard, body.botanical[data-rotation="portrait"] #frame #home.illustrated #timeCard, body.month[data-rotation="portrait"] #frame #home.illustrated #timeCard { left: 2%; width: 58% }
+  body.blueprint[data-rotation="portrait"] #frame #home.illustrated #counter, body.botanical[data-rotation="portrait"] #frame #home.illustrated #counter, body.month[data-rotation="portrait"] #frame #home.illustrated #counter { left: 66%; width: 31%; text-align: center }
+  body.blueprint[data-rotation="portrait"] #frame #home.illustrated #remaining, body.botanical[data-rotation="portrait"] #frame #home.illustrated #remaining, body.month[data-rotation="portrait"] #frame #home.illustrated #remaining { font-size: 21px; white-space: nowrap }
+  body.blueprint[data-rotation="portrait"] #frame #home.illustrated #date, body.botanical[data-rotation="portrait"] #frame #home.illustrated #date, body.month[data-rotation="portrait"] #frame #home.illustrated #date { font-size: 16px; margin-left: 0; margin-right: 0; background: none }
+  body.month:not([data-rotation="portrait"]) #frame #home.illustrated #date { font-size: 16px; padding-left: 6px; white-space: nowrap }
+  body.month[data-rotation="portrait"] #frame #home.illustrated #hero { height: 134px }
+  body.month[data-rotation="portrait"] #frame #home.illustrated #timeCard { top: 2px }
+  body.month[data-rotation="portrait"] #frame #home.illustrated #clock { font-size: 38px; line-height: 46px; letter-spacing: -2px }
+  body.month[data-rotation="portrait"] #frame #home.illustrated #counter { top: 12px }
+  body.month[data-rotation="portrait"] #frame #home.illustrated #lookArt { top: 78px; left: 0; right: 0; width: 100% }
+  body.month[data-rotation="portrait"] #frame #home.illustrated #lookArt caption, body.month[data-rotation="portrait"] #frame #home.illustrated #lookArt tr { display: none }
+  body.month[data-rotation="portrait"] #frame #home.illustrated #lookArt .week { display: table-row }
 }
 
 /* Desk controls, for every theme except the illustrated ones. One

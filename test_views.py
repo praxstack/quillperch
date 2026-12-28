@@ -1043,24 +1043,28 @@ def short_editing(page, theme):
 def narrow_desks(page):
     """A phone's width keeps the clock, the date and the timer apart."""
     before = page.viewport_size
-    page.set_viewport_size({"width": 320, "height": 540})
     page.evaluate(
         "closeView();page('home');window.beforeNarrow={now,save,state};save=()=>{}"
     )
-    for theme, digits, form in itertools.product(
-        ("blueprint", "botanical", "month"), ("plain", "flip"), ("12", "24")
+    for (width, height), rotation, theme, digits, form in itertools.product(
+        ((320, 540), (375, 812)),
+        ("portrait", "left", "right"),
+        ("blueprint", "botanical", "month"),
+        ("plain", "flip", "segment", "pixel"),
+        ("12", "24"),
     ):
+        page.set_viewport_size({"width": width, "height": height})
         found = page.evaluate(
-            """([theme,digits,format])=>{
+            """([rotation,theme,digits,format])=>{
           now=()=>new Date('2026-12-30T12:58:00Z');
           state=Object.assign({},beforeNarrow.state,{theme,digits,format,face:'both',view:'desk',
-            rotation:'portrait',end:0,duration:25,left:1500});
+            rotation,end:0,duration:25,left:1500});
           rows();tick();
           const out=[], range=document.createRange(), edge=el('hero').getBoundingClientRect();
           const box=id=>el(id).getBoundingClientRect();
           for(const id of ['date','remaining']){
             range.selectNodeContents(el(id));
-            const tops=Array.from(range.getClientRects()).filter(r=>r.width).map(r=>Math.round(r.top));
+            const tops=Array.from(range.getClientRects()).filter(r=>r.width).map(r=>Math.round(rotation==='portrait'?r.top:r.left));
             if(Math.max(...tops)-Math.min(...tops)>8)out.push(id+' wraps');
           }
           for(const id of ['clock','date','remaining','mode']){
@@ -1071,11 +1075,20 @@ def narrow_desks(page):
             const p=box(a), q=box(b);
             if(Math.min(p.right,q.right)-Math.max(p.left,q.left)>1 && Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>1)out.push(a+' over '+b);
           }
+          if(theme==='month'){
+            const week=el('lookArt').querySelector('.today'), r=week.getBoundingClientRect(), a=box('lookArt');
+            if(!r.width||!r.height)out.push('no calendar');
+            if(a.left<edge.left-1||a.right>edge.right+1||a.top<edge.top-1||a.bottom>edge.bottom+1)out.push('calendar outside header');
+            for(const id of ['clock','date','remaining','mode']){
+              const q=box(id);
+              if(Math.min(a.right,q.right)-Math.max(a.left,q.left)>1 && Math.min(a.bottom,q.bottom)-Math.max(a.top,q.top)>1)out.push('calendar over '+id);
+            }
+          }
           return out;
         }""",
-            [theme, digits, form],
+            [rotation, theme, digits, form],
         )
-        assert not found, (theme, digits, form, found)
+        assert not found, (width, height, rotation, theme, digits, form, found)
     page.evaluate(
         "({now,save,state}=beforeNarrow);delete window.beforeNarrow;rows();tick()"
     )
@@ -1255,7 +1268,7 @@ def illustrated_desks(page, wide=False):
                           }
                           put('digits',digits);
                           put('meridiem',suffix);
-                          if(sample==='empty'){
+                          if(['empty','running'].includes(sample)){
                             const real=now, was=state.digits;
                             const at=new Date(day()+'T22:58:00Z');now=()=>at;
                             for(const style of ['flip','segment','pixel']){
@@ -1264,6 +1277,12 @@ def illustrated_desks(page, wide=False):
                               const past=el('meridiem').getBoundingClientRect();
                               for(const r of past.width?[drawn,past]:[drawn])
                                 if(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1)out.push(style+' digits outside card');
+                              for(const id of ['remaining','mode',type?'score':'pet']){
+                                const s=el(id).getBoundingClientRect();
+                                if(!s.width)continue;
+                                for(const r of past.width?[drawn,past]:[drawn])
+                                  if(Math.min(r.right,s.right)-Math.max(r.left,s.left)>1&&Math.min(r.bottom,s.bottom)-Math.max(r.top,s.top)>1)out.push(style+' digits over '+id);
+                              }
                             }
                             now=real;state.digits=was;tick();
                           }
@@ -1348,8 +1367,19 @@ def illustrated_desks(page, wide=False):
                               if(parseFloat(c.fontSize)<16)out.push(name+' font');
                               let b=e,bg;
                               do{bg=rgb(getComputedStyle(b).backgroundColor);b=b.parentElement;}while(bg[3]===0 && b);
-                              const a=light(rgb(c.color)),d=bg[3]===0?1:light(bg);
-                              if((Math.max(a,d)+.05)/(Math.min(a,d)+.05)<4.5)out.push(name+' contrast');
+                              if(bg[3]===0)bg=[255,255,255];
+                              let shown=1;
+                              for(let p=e;p;p=p.parentElement)shown*=+getComputedStyle(p).opacity;
+                              // Faded ink lets the paper through. A hatch lies behind the words.
+                              const words=getComputedStyle(e.closest('.row')&&e.querySelector('span')||e).color;
+                              const ink=rgb(words).slice(0,3).map((v,i)=>v*shown+bg[i]*(1-shown));
+                              const papers=[bg];
+                              if(!type&&e.matches('.done'))for(const [,hex] of c.backgroundImage.matchAll(/stroke='(?:%23|#)([0-9a-f]+)'/g))
+                                papers.push((hex.length===3?hex.replace(/./g,'$&$&'):hex).match(/../g).map(v=>parseInt(v,16)));
+                              for(const paper of papers){
+                                const a=light(ink),d=light(paper);
+                                if((Math.max(a,d)+.05)/(Math.min(a,d)+.05)<4.5)out.push(name+' contrast');
+                              }
                             }
                             for(const [other,s] of boxes)
                               if(Math.min(s.right,r.right)-Math.max(s.left,r.left)>1 &&
