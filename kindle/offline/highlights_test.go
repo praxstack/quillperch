@@ -68,6 +68,10 @@ func TestBookFile(t *testing.T) {
 	if bookFile(strings.Repeat("a", 300)) == bookFile(strings.Repeat("a", 301)) {
 		t.Error("two long titles share a note")
 	}
+	files := bookFiles([]highlight{{Title: "A: B"}, {Title: "A B"}, {Title: "a b"}, {Title: "A: B"}})
+	if len(files) != 3 || files["A: B"] != "Pixel/Highlights/A B.md" || files["A B"] == files["a b"] || files["A B"] == files["A: B"] {
+		t.Error("titles that look alike share a note", files)
+	}
 }
 
 func TestHighlightsToNotesAndCards(t *testing.T) {
@@ -109,6 +113,18 @@ func TestHighlightsToNotesAndCards(t *testing.T) {
 	if text = readMD(t, path); !strings.HasPrefix(text, "My summary\n\n> A new line") || strings.Count(text, "> ") != 1 {
 		t.Fatal(text)
 	}
+	// A note added on the Kindle later arrives too, once, without the highlight.
+	more += clip("Made Up Optics (Writer, Ann)", "Your Note on page 6 | Location 121 | Added on Wednesday", "Added later")
+	for range 2 {
+		if err := a.takeHighlights("11-11", []byte(more)); err != nil {
+			t.Fatal(err)
+		}
+		a.marks.done = ""
+		notesCall(t, a, "status", "", true)
+	}
+	if text = readMD(t, path); strings.Count(text, "\nNote: Added later\n\nLocations 120 to 121\n") != 1 || strings.Count(text, "> ") != 1 {
+		t.Fatal(text)
+	}
 	// The person's own note is the question.
 	id := readClippings(clips)[0].ID
 	v = connectCall(t, a, connectRequest{ID: "highlights", Action: "pick", Target: id})
@@ -125,7 +141,7 @@ func TestHighlightsToNotesAndCards(t *testing.T) {
 	b := newApp(a.db)
 	b.dir = a.dir
 	b.connectors = newConnectors(b)
-	if rows, tag, _, on := b.highlights(); !on || tag != "10-10" || len(rows) == 0 {
+	if rows, tag, _, on := b.highlights(); !on || tag != "11-11" || len(rows) == 0 {
 		t.Fatal(on, tag, len(rows))
 	}
 	connectCall(t, a, connectRequest{ID: "highlights", Action: "remove"})

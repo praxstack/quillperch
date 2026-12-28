@@ -37,9 +37,10 @@ const highlightsEvery = time.Minute
 var clippingsTag = regexp.MustCompile(`^(none|[0-9]{1,12}-[0-9]{1,20})$`)
 
 type highlight struct {
-	ID, Title, Text, Note, Place string
-	from, to                     int
-	noted                        bool // the reader's own words, not the book's
+	ID, Title, Text, Place string
+	Note, NoteID           string // added to a highlight, often later
+	from, to               int
+	noted                  bool // the reader's own words, not the book's
 }
 
 // highlightBox holds the Mac's copy of that file.
@@ -292,7 +293,8 @@ func readClippings(text string) []highlight {
 			rows = append(rows, n)
 			continue
 		}
-		rows[books[n.Title][at]].Note = n.Text
+		row := &rows[books[n.Title][at]]
+		row.Note, row.NoteID = n.Text, n.ID
 	}
 	return rows
 }
@@ -357,6 +359,23 @@ func bookFile(title string) string {
 	return "Pixel/Highlights/" + cut + ".md"
 }
 
+// bookFiles names one note for each book. Two titles that end up with the same
+// name, or differ only in case, stay apart.
+func bookFiles(rows []highlight) map[string]string {
+	files, taken := map[string]string{}, map[string]bool{}
+	for _, h := range rows {
+		if files[h.Title] != "" {
+			continue
+		}
+		name := bookFile(h.Title)
+		if taken[strings.ToLower(name)] {
+			name = strings.TrimSuffix(name, ".md") + " " + fingerprint([]byte(h.Title))[:8] + ".md"
+		}
+		files[h.Title], taken[strings.ToLower(name)] = name, true
+	}
+	return files
+}
+
 func (h highlight) markdown() string {
 	var b strings.Builder
 	if h.noted {
@@ -370,10 +389,27 @@ func (h highlight) markdown() string {
 	if h.Place != "" {
 		b.WriteString("\n" + h.Place + "\n")
 	}
-	return b.String() + h.marker() + "\n"
+	b.WriteString(highlightMarker(h.ID) + "\n")
+	if h.NoteID != "" {
+		b.WriteString(highlightMarker(h.NoteID) + "\n")
+	}
+	return b.String()
 }
 
-func (h highlight) marker() string { return "<!-- pixel:highlight:" + h.ID + " -->" }
+func highlightMarker(id string) string { return "<!-- pixel:highlight:" + id + " -->" }
+
+// unsent is the part of a highlight that is not among the given ones yet. A
+// person can add a note to a highlight long after the highlight was sent.
+func (h highlight) unsent(sent func(id string) bool) (highlight, bool) {
+	noteSent := h.NoteID == "" || sent(h.NoteID)
+	if sent(h.ID) {
+		return highlight{ID: h.NoteID, Title: h.Title, Text: h.Note, Place: h.Place, noted: true}, !noteSent
+	}
+	if noteSent {
+		h.Note, h.NoteID = "", ""
+	}
+	return h, true
+}
 
 // sentHighlights remembers what was written to a folder, even after a person
 // deletes it from the note there.
@@ -403,12 +439,13 @@ func (a *app) deliverHighlights(w ownNotes) error {
 		sent = sentHighlights{folder, map[string]bool{}}
 	}
 	var names []string
-	books := map[string][]highlight{}
+	books, files := map[string][]highlight{}, bookFiles(rows)
 	for _, h := range rows {
-		if sent.Sent[h.ID] {
+		h, some := h.unsent(func(id string) bool { return sent.Sent[id] })
+		if !some {
 			continue
 		}
-		name := bookFile(h.Title)
+		name := files[h.Title]
 		if books[name] == nil {
 			names = append(names, name)
 		}
@@ -425,7 +462,8 @@ func (a *app) deliverHighlights(w ownNotes) error {
 			}
 			fresh := false
 			for _, h := range books[name] {
-				if !strings.Contains(text, h.marker()) {
+				h, some := h.unsent(func(id string) bool { return strings.Contains(text, highlightMarker(id)) })
+				if some {
 					add.WriteString(h.markdown())
 					fresh = true
 				}
@@ -441,6 +479,9 @@ func (a *app) deliverHighlights(w ownNotes) error {
 		}
 		for _, h := range books[name] {
 			sent.Sent[h.ID] = true
+			if h.NoteID != "" {
+				sent.Sent[h.NoteID] = true
+			}
 		}
 		if err := replaceFile(ledger, encoded(sent)); err != nil {
 			return err

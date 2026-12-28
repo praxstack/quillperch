@@ -171,10 +171,8 @@ func (a *app) weekly(w ownNotes, now time.Time) error {
 	history := map[string]int{}
 	deskDecode(s["history"], &history)
 	for _, monday := range []time.Time{last, this} {
-		if text := weekText(monday, today, link.Days, history); text != "" {
-			if err := w.week(monday, text); err != nil {
-				return err
-			}
+		if err := w.week(monday, weekText(monday, today, link.Days, history)); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -192,6 +190,11 @@ func (w ownNotes) week(monday time.Time, text string) error {
 	if dailyMarker.MatchString(text) || strings.Contains(text, "pixel:start") || strings.Contains(text, "pixel:end") {
 		return errBlock
 	}
+	// The only finished priority can be unticked after it was written down.
+	nothing := text == ""
+	if nothing {
+		text = "\n"
+	}
 	name, next := weekName(monday), sealWeek(text)
 	digest := fingerprint([]byte(next))
 	if w.link.Weeks[name] == digest {
@@ -203,6 +206,9 @@ func (w ownNotes) week(monday time.Time, text string) error {
 		own, _, _ := strings.Cut(block, weekMark)
 		// A person who changed or removed this part keeps it that way.
 		theirs = err != nil || block == "" && w.link.Weeks[name] != "" || block != "" && block != sealWeek(own)
+		if nothing && block == "" {
+			theirs = true // An empty week starts no note.
+		}
 		if theirs {
 			return old, nil
 		}

@@ -162,7 +162,8 @@ is changed.
 
 With a folder linked, the Mac adds each new highlight and note to one file for
 each book in `Pixel/Highlights`. It only ever adds. Edit, move or delete what is
-there and it does not come back.
+there and it does not come back. A note you add to a highlight later on the
+Kindle is added below the others.
 
 `pixel connect show highlights` lists the newest 30 that can become revision
 cards. Nothing becomes a card until you choose it:

@@ -76,6 +76,19 @@ func TestWeeklyNote(t *testing.T) {
 	if strings.Count(text, "- Read\n") != 1 || strings.Contains(text, "[") {
 		t.Fatal(text)
 	}
+	// With the only finished priority unticked, the note claims nothing.
+	tick := func(on bool) {
+		edit(t, a, fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(on), "day": encoded(deskToday())})
+		notesCall(t, a, "status", "", true)
+	}
+	tick(false)
+	if text = readMD(t, path); strings.Contains(text, "Read") || strings.Contains(text, "Week ") {
+		t.Fatal(text)
+	}
+	tick(true)
+	if text = readMD(t, path); strings.Count(text, "- Read\n") != 1 {
+		t.Fatal(text)
+	}
 	// Words around the block stay, and unticking takes the line away again.
 	writeMD(t, path, "Mine\n"+text+"\nAlso mine")
 	edit(t, a, priority("Write"), fields{"kind": encoded("SetDone"), "index": encoded(0), "value": encoded(true), "day": encoded(deskToday())})
