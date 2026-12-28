@@ -362,6 +362,14 @@ def test_desktop():
                         theme,
                     )
                     assert chosen == "rgb(255, 255, 255)", theme
+                # A wallpaper's plaque keeps black cards with white numbers.
+                plaque = page.evaluate(
+                    """()=>{const box=document.createElement('div');box.className='viewPlaque';
+                    box.innerHTML=document.querySelector('#deskTime').innerHTML;state.theme='blueprint';tick();
+                    document.body.appendChild(box);const ink=getComputedStyle(box.querySelector('svg text')).fill;
+                    box.remove();return ink}"""
+                )
+                assert plaque == "rgb(255, 255, 255)"
                 # Short windows keep the bottom row, even with four long priorities.
                 page.evaluate("window.keptSave=save;save=()=>{}")
                 for width, height in [(860, 605), (800, 600), (1040, 720)]:
@@ -380,6 +388,16 @@ def test_desktop():
                             [theme, slot],
                         )
                         assert low <= 1, (width, height, theme, slot, low)
+                # An old calendar still says so in the shortest list.
+                note = page.evaluate(
+                    """()=>{
+                  Object.assign(state,{theme:'quiet',slot:'calendar'});tick();
+                  const box=el('soonList'), was=box.innerHTML;
+                  box.innerHTML='<p>One</p><p class="soonExtra">Two</p><p class="soonNote">Calendar from Monday</p>';
+                  const seen=[...box.children].map(p=>p.offsetHeight>0);
+                  box.innerHTML=was;return seen}"""
+                )
+                assert note[0] and note[2], note
                 # Busy times stay on the desk while the list shows the next events.
                 page.set_viewport_size({"width": 1040, "height": 720})
                 for theme in ["quiet", "press", "clean"]:

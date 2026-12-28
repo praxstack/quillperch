@@ -298,6 +298,55 @@ func waitPass(t *testing.T, d *delivery) linkStatus {
 	t.Fatal("sync pass did not finish")
 	return linkStatus{}
 }
+
+// An older Mac cannot read a desk with a newer look. Say so, and send the
+// next edit that it can read.
+func TestRefusedBackupIsNamed(t *testing.T) {
+	mac, client := pairFixture(t)
+	root := privateRoot(t)
+	dest := filepath.Join(root, "archive")
+	if os.Mkdir(dest, 0700) != nil {
+		t.Fatal("archive")
+	}
+	db, e := store.Create(filepath.Join(root, "desk"), newDesk(time.Now()))
+	if e != nil {
+		t.Fatal(e)
+	}
+	a := newApp(db)
+	if submit(a, example(1, 1, "owl")).Code != 200 {
+		t.Fatal("edit")
+	}
+	var old atomic.Bool
+	old.Store(true)
+	s := &receiver{peer: mac, backups: dest}
+	server := s.server()
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if old.Load() && r.Method == "PUT" {
+			w.WriteHeader(422)
+			return
+		}
+		s.ServeHTTP(w, r)
+	})
+	addr, _ := serveFixture(t, server, "127.0.0.1:0")
+	file := filepath.Join(root, "candidate")
+	if exclusive(file, []byte(addr)) != nil {
+		t.Fatal("candidate")
+	}
+	d := newDelivery(client, file, db)
+	defer d.stop()
+	for _, action := range []string{"enable-backups", "manual", "sync"} {
+		deliveryCall(t, d, action)
+	}
+	if got := waitPass(t, d); !got.Refused || got.Conflict || got.Confirmed != "" {
+		t.Fatalf("refusal hidden: %+v", got)
+	}
+	old.Store(false)
+	deliveryCall(t, d, "sync")
+	if got := waitPass(t, d); got.Refused || got.Confirmed == "" {
+		t.Fatalf("still refused: %+v", got)
+	}
+}
+
 func TestDeliveryEpochAndNewerRevision(t *testing.T) {
 	mac, client := pairFixture(t)
 	root := privateRoot(t)

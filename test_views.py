@@ -1255,6 +1255,18 @@ def illustrated_desks(page, wide=False):
                           }
                           put('digits',digits);
                           put('meridiem',suffix);
+                          if(sample==='empty'){
+                            const real=now, was=state.digits;
+                            const at=new Date(day()+'T22:58:00Z');now=()=>at;
+                            for(const style of ['flip','segment','pixel']){
+                              state.digits=style;tick();
+                              const box=el('timeCard').getBoundingClientRect(), drawn=el('digits').querySelector('svg').getBoundingClientRect();
+                              const past=el('meridiem').getBoundingClientRect();
+                              for(const r of past.width?[drawn,past]:[drawn])
+                                if(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1)out.push(style+' digits outside card');
+                            }
+                            now=real;state.digits=was;tick();
+                          }
                           if(type){
                             if(turned && sample==='free' && lines(el('message')).length>2)
                               out.push('wrapped next priority');

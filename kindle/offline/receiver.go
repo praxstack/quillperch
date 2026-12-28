@@ -36,6 +36,7 @@ type receiver struct {
 var backupPath = regexp.MustCompile("^/v2/backups/([0-9a-f]{48})/([1-9][0-9]{0,19})$")
 var errUntrusted = errors.New("certificate not enrolled")
 var errDifferent = errors.New("different contents already stored for this revision")
+var errUnread = errors.New("the paired Mac could not read this backup")
 
 // Publish a fully synced file by creating a hard link. Never replace the
 // destination. A verified retry also syncs the containing directory.
@@ -211,6 +212,10 @@ func (p *peer) request(ctx context.Context, address, path string, body []byte) (
 	}
 	if resp.StatusCode == 409 {
 		return nil, errDifferent
+	}
+	// An earlier version cannot read a look or a field that is newer than it.
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		return nil, errUnread
 	}
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/json" {
 		return nil, errPeer

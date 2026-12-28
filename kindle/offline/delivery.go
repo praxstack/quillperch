@@ -25,6 +25,7 @@ type linkStatus struct {
 	Confirmed      string          `json:"confirmed"`
 	Pending        string          `json:"pending"`
 	Conflict       bool            `json:"conflict"`
+	Refused        bool            `json:"refused,omitempty"`
 	Running        bool            `json:"running"`
 	Unavailable    bool            `json:"unavailable"`
 }
@@ -72,6 +73,7 @@ func (d *delivery) change() {
 		d.cancel()
 		d.cancel = nil
 	}
+	d.state.Refused = false
 	d.state.Sharing, d.state.Legacy = nil, false
 	d.state.Running = false
 	d.state.Busy = nil
@@ -316,6 +318,7 @@ func (d *delivery) launch(manual bool, addr string) {
 			published := false
 			d.mu.Lock()
 			if d.epoch == epoch {
+				d.state.Refused = errors.Is(e, errUnread)
 				if errors.Is(e, errDifferent) {
 					d.state.Conflict = true
 				}
