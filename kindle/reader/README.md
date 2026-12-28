@@ -2,7 +2,7 @@
 
 ## Copy by USB
 
-Use a jailbroken ARMv7 Kindle with a 600 by 800 grayscale screen and a launcher that opens scripts from Documents. The built in app runner and Lua must already work. No Mac, account or network is needed. It is used daily on a tenth generation Kindle Basic with firmware 5.18.1.1.1. Other models are untested.
+Use a jailbroken ARMv7 Kindle with a [listed grey screen](../../docs/KINDLES.md) and a launcher that opens scripts from Documents. The built in app runner and Lua must already work. No Mac, account or network is needed. It is used daily on a tenth generation Kindle Basic with firmware 5.18.1.1.1. Other models were simulated only.
 
 1. Unzip the Kindle zip and open the **Pixel-Reader** folder. Keep [START-HERE.txt](START-HERE.txt) with it.
 2. Connect the Kindle. Copy what is in **Copy into documents** and **Copy into pixel-offline** into the Kindle's folders of those names, and the two loose files to the top of the drive, as START-HERE.txt says. The folders in the zip have other names than the Kindle's on purpose: a Mac offers only Stop or Replace for a folder that exists, and Replace on `documents` deletes your books.

@@ -13,9 +13,9 @@ func TestDeskEndsWhereTheKeyboardStarts(t *testing.T) {
 	}{
 		{"L:KB_N:keyboard_DM:KB_KBS:S_LanH:275", 525, 525},
 		{"L:KB_N:keyboard_DM:KB_KBS:H_LanH:275", 525, 800},
-		{"L:KB_N:keyboard_DM:KB_KBS:S_LanH:275", 0, 800},
+		{"L:KB_N:keyboard_DM:KB_KBS:S_LanH:275", 0, 0},
 	} {
-		if got := fit([]byte(c.name), c.top); got != c.want {
+		if got := fit([]byte(c.name), c.top, 800); got != c.want {
 			t.Errorf("%s %d: %d", c.name, c.top, got)
 		}
 	}

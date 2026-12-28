@@ -34,6 +34,7 @@ distribution/usb.py
 docs/CLI.md
 docs/ADD-ONS.md
 docs/BROWSER.md
+docs/KINDLES.md
 docs/gallery/README.md
 docs/gallery/auto.png
 docs/gallery/clean.png
@@ -54,6 +55,8 @@ home_desk.py
 index.html
 kindle/PixelCompanion.sh
 kindle/README.md
+kindle/geometry.go
+kindle/geometry_test.go
 kindle/go.mod
 kindle/go.sum
 kindle/internal/store/lock_unix.go
@@ -67,6 +70,8 @@ kindle/internal/managed/file_test.go
 kindle/internal/managed/managed.go
 kindle/internal/managed/managed_test.go
 kindle/internal/managed/unsupported.go
+kindle/internal/panel/panel.go
+kindle/internal/panel/panel_test.go
 kindle/internal/store/store.go
 kindle/internal/store/store_test.go
 kindle/follow_test.go
@@ -155,6 +160,7 @@ kindle/offline/pair_code.go
 kindle/offline/pair_code_test.go
 kindle/offline/pair_mac.go
 kindle/offline/pair_reader.go
+kindle/offline/panels_test.go
 kindle/offline/peer.go
 kindle/offline/peer_test.go
 kindle/offline/pins.go
@@ -239,6 +245,8 @@ kindle/pixel/connect_test.go
 kindle/pixel/desk.go
 kindle/pixel/hide.go
 kindle/pixel/discovery.go
+kindle/pixel/screen.go
+kindle/pixel/screen_test.go
 kindle/pixel/themes_test.go
 kindle/pixel/discovery_links_test.go
 kindle/pixel/events.go
@@ -332,6 +340,8 @@ pets.js
 quotes.js
 recover.html
 recover.js
+screens.css
+screens.js
 skills/pixel-desk/SKILL.md
 smoke_companion.py
 sync.js
@@ -374,6 +384,7 @@ test_reader_launch.py
 test_reader_pairing.py
 test_recovery.py
 test_rollover.py
+test_screens.py
 test_server.py
 test_sync.py
 test_timer.py

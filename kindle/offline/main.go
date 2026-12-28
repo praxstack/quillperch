@@ -154,7 +154,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		case "/":
 			path = "/index.html"
-		case "/desk.js", "/desk.css", "/views.css", "/quotes.js", "/faces.js", "/wallpapers.js", "/views.js", "/now.js", "/pets.js", "/sync.js", "/offline.js", "/display.js":
+		case "/screens.js", "/desk.js", "/desk.css", "/views.css", "/quotes.js", "/faces.js", "/wallpapers.js", "/views.js", "/now.js", "/pets.js", "/sync.js", "/offline.js", "/display.js":
 		default:
 			w.WriteHeader(404)
 			return

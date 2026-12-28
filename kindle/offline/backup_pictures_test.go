@@ -54,7 +54,7 @@ func TestBackupCarriesPictures(t *testing.T) {
 	var all [][]byte
 	var ids []string
 	for i := range maxWallpapers {
-		data := noise(t, uint64(i), 720, 720)
+		data := noise(t, uint64(i), 1500, 1500)
 		if len(data) < maxAsset*9/10 || !validAsset(data) {
 			t.Fatal("unsuitable picture", len(data))
 		}

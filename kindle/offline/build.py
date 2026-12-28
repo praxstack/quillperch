@@ -17,6 +17,7 @@ TARGETS = ("linux/amd64", "linux/arm64", "windows/amd64")
 def build(output, arm, desktop=False, target=None):
     with tempfile.TemporaryDirectory() as temp:
         module = Path(temp)
+        shutil.copytree(HERE.parent / "internal/panel", module / "internal/panel")
         web = module / "offline/web"
         web.mkdir(parents=True)
         (module / "go.mod").write_text(
@@ -103,6 +104,7 @@ def build(output, arm, desktop=False, target=None):
         ):
             shutil.copyfile(HERE / name, module / "offline" / name)
         for name in (
+            "screens.js",
             "desk.css",
             "desk.js",
             "pets.js",
@@ -116,6 +118,8 @@ def build(output, arm, desktop=False, target=None):
             "display.js",
         ):
             shutil.copyfile(ROOT / name, web / name)
+        with (web / "views.css").open("ab") as css:
+            css.write((ROOT / "screens.css").read_bytes())
         if desktop:
             if arm:
                 raise ValueError("Desktop layout requires a Mac build")

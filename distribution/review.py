@@ -19,6 +19,7 @@ BROWSER = [
     "pixel",
     "faces",
     "views",
+    "screens",
     "clocks",
     "pull",
     "ink",

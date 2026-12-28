@@ -116,7 +116,7 @@
   function restyle() {
     // This engine also rings what a script focuses. Nobody has a keyboard here,
     // so leave the ring out. The Mac's Kindle layout does not pass this way.
-    sheet.textContent = window.deskLegacyCss(source, innerWidth, innerHeight) +
+    sheet.textContent = (window.deskPanelCss || window.deskLegacyCss)(source, innerWidth, innerHeight) +
       "\nbutton:focus, input:focus, textarea:focus, div:focus { outline: none }";
   }
   var request = new XMLHttpRequest();

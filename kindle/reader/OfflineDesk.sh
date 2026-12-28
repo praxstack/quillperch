@@ -52,9 +52,44 @@ compatible() {
         /usr/bin/lua -e 'assert(type(require("liblipclua").init) == "function")' &&
         command -v lipc-set-prop >/dev/null && command -v sha256sum >/dev/null || return 1
     fb=/sys/class/graphics/fb0
-    [ "$(cat "$fb/bits_per_pixel")" = 8 ] || return 1
-    [ "$(cat "$fb/virtual_size")" = 600,800 ] ||
-        { grep -q ':600x800[pia]-' "$fb/mode" "$fb/modes" && [ "$(cat "$fb/pan")" = 0,0 ]; }
+    # The driver may list both turns when the active mode is blank.
+    screens="600x800 758x1024 1072x1448 1236x1648 1264x1680"
+    grey="0LM 0LN 0LP 0LQ 0P1 0P2 0P6 0P7 0P8 0S1 0S2 0S3 0S4 0S7 0SA 11L 0WQ 0WP 0WN 0WM 0WL 349 346 33X 33W 3HA 3H5 3H3 3H8 3J5 3JS"
+    check_screen() {
+        [ "$(cat "$fb/bits_per_pixel")" = 8 ] && [ "$(cat "$fb/pan")" = 0,0 ] || return 1
+        active=$(cat "$fb/mode") || return 1
+        modes=$active
+        [ -n "$modes" ] || modes=$(cat "$fb/modes") || return 1
+        stride=$(cat "$fb/stride") || return 1
+        virtual=$(cat "$fb/virtual_size") || return 1
+        size=$(printf '%s\n' "$modes" | awk -v list="$screens" -v active="$active" -v row="$stride" -v area="$virtual" '
+            !/^[A-Za-z]:[1-9][0-9]*x[1-9][0-9]*[pia]-[0-9]+$/ {bad=1}
+            {
+                split($0, a, /[:x]/)
+                sub(/[pia]-.*/, "", a[3])
+                if (a[2]+0 < a[3]+0) {
+                    if (chosen && chosen != $0) bad=1
+                    chosen=$0
+                    w=a[2]
+                    h=a[3]
+                }
+            }
+            END {
+                if (bad || !chosen || (active && chosen != active) ||
+                    !index(" " list " ", " " w "x" h " ") ||
+                    row !~ /^[1-9][0-9]*$/ || row%2 || row+0 < w+0 || row+0 > (w+0 > 1024 ? 2048 : 1024) ||
+                    area !~ /^[1-9][0-9]*,[1-9][0-9]*$/) exit 1
+                split(area, v, ",")
+                if (v[1]+0 < w+0 || v[1]+0 > row+0 || v[2]+0 < h+0 || v[2]+0 > 65535) exit 1
+                print w "," h
+            }') || return 1
+        # Seven inch colour and grey panels can report the same size.
+        if [ "$size" = 1264,1680 ]; then
+            code=$(cut -c4-6 /proc/usid) || return 1
+            case " $grey " in *" $code "*) ;; *) return 1;; esac
+        fi
+    }
+    check_screen || bad "This Kindle needs a known grey screen, row size and pan."
 }
 compatible || bad "This Kindle cannot open Quillperch."
 [ "$1" != --check ] || exit 0

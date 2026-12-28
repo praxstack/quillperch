@@ -3,12 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"image"
 	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -45,22 +43,7 @@ func (x *tool) capture(reader bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	header, pixels, ok := bytes.Cut(data, []byte("\n"))
-	fields := strings.Fields(string(header))
-	bad := refused("The Kindle reported an unsupported screen size, stride or depth.", "")
-	if !ok || len(fields) != 3 || fields[0] != "600,800" || fields[2] != "8" {
-		return nil, bad
-	}
-	stride, err := strconv.Atoi(fields[1])
-	if err != nil || stride < 600 || stride > 1024 || stride%2 != 0 {
-		return nil, bad
-	}
-	if len(pixels) != stride*800 {
-		return nil, &problem{exitUnsaved, "incomplete", "The Kindle picture was cut short.", ""}
-	}
-	var buf bytes.Buffer
-	err = png.Encode(&buf, &image.Gray{Pix: pixels, Stride: stride, Rect: image.Rect(0, 0, 600, 800)})
-	return buf.Bytes(), err
+	return readerPNG(data)
 }
 
 func screenshot(reader bool) func(*tool, []string, map[string]string) (*answer, error) {

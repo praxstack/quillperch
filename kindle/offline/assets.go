@@ -14,11 +14,12 @@ import (
 	"sync"
 	"time"
 
+	"kindle-desk/panel/internal/panel"
 	"kindle-desk/panel/internal/store"
 )
 
-const maxAsset = 512 << 10
-const maxAssetSide = 800
+const maxAsset = panel.MaxPicture
+const maxAssetSide = panel.MaxHeight
 
 // How long an unused picture stays. Long enough for a new upload to reach the
 // desk and for a desk that was put away to come back.

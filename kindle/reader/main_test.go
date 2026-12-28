@@ -74,7 +74,8 @@ func TestLauncherCannotExecute(t *testing.T) {
 		"/sys/class/graphics/fb0", dir).Replace(string(source))
 	_, files, _ := strings.Cut(tile, "files=\"")
 	files, _, _ = strings.Cut(files, "\"")
-	setup := "echo 8 >bits_per_pixel; echo 600,800 >virtual_size; mkdir -p documents pixel-offline/app\n" +
+	setup := "echo 8 >bits_per_pixel; echo 600,800 >virtual_size; " +
+		"echo 608 >stride; echo 0,0 >pan; echo U:600x800p-0 >mode; mkdir -p documents pixel-offline/app\n" +
 		"files=\"" + files + "\"\ntouch $files; sha256sum $files >SHA256SUMS || exit 1\n"
 	cmd := exec.Command("/bin/sh", "-c", setup+tile+"\nwait\n", "tile", "--tap")
 	cmd.Dir = dir
@@ -245,7 +246,7 @@ func TestOnlyTheHelperHoldsTheTileLock(t *testing.T) {
 	held := "if ( : >&9 ) 2>/dev/null; then echo held >$D/%s; else echo free >$D/%s; fi; "
 	for name, body := range map[string]string{
 		"pilot": strings.ReplaceAll(held, "%s", "helper") + "while [ ! -e $D/window ]; do sleep 0.05; done; echo http://127.0.0.1:8788/#" + strings.Repeat("a", 48) + "; while [ ! -s $D/panel-said ]; do sleep 0.05; done; exit 0",
-		"panel": strings.ReplaceAll(held, "%s", "panel-said"), "lipc-set-prop": strings.ReplaceAll(held, "%s", "keys"), "lua": "read url",
+		"panel": "[ \"$1\" = check ] && exit 0; " + strings.ReplaceAll(held, "%s", "panel-said"), "lipc-set-prop": strings.ReplaceAll(held, "%s", "keys"), "lua": "read url",
 		"runner-program": strings.ReplaceAll(held, "%s", "window") + "exec sleep 5",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {

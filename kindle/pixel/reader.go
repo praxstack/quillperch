@@ -196,25 +196,9 @@ while :; do
 done
 `
 
-const readScreen = readerChecks + `
-allowed
-fb=/sys/class/graphics/fb0
-size=$(cat "$fb/virtual_size") || exit 14
-stride=$(cat "$fb/stride") || exit 14
-depth=$(cat "$fb/bits_per_pixel") || exit 14
-[ "$depth" = 8 ] || exit 14
-case "$stride" in *[!0-9]*|*[13579]) exit 14;; esac
-[ "$stride" -ge 600 ] && [ "$stride" -le 1024 ] || exit 14
-# Some drivers report padded or multiple pages in virtual_size. Only use
-# the first page when a mode and the offset confirm it. This panel leaves
-# mode empty and lists its sizes in modes.
-if [ "$size" != 600,800 ]; then
-    case "$(cat "$fb/mode" "$fb/modes" 2>/dev/null)" in *:600x800[pia]-*) ;; *) exit 14;; esac
-    [ "$(cat "$fb/pan")" = 0,0 ] || exit 14
-    [ "${size%,*}" -ge 600 ] && [ "${size%,*}" -le "$stride" ] && [ "${size#*,}" -ge 800 ] || exit 14
-    size=600,800
-fi
-printf '%s %s %s\n' "$size" "$stride" "$depth"
-dd if=/dev/fb0 bs="$stride" count=800 2>/dev/null || exit 1
+var readScreen = readerChecks + "\nallowed\n" + screenProbe() + `
+check_screen || exit 14
+printf '%s %s 8\n' "$size" "$stride"
+dd if=/dev/fb0 bs="$stride" count="${size#*,}" 2>/dev/null || exit 1
 allowed
 `

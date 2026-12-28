@@ -13,6 +13,7 @@ SECURITY.md
 CONTRIBUTING.md
 third_party/XGB-LICENSE
 distribution/README.md
+docs/KINDLES.md
 agenda.py
 agenda.swift
 build_calendar.sh
@@ -20,6 +21,8 @@ Enable Calendar.command
 Launch Kindle.command
 Pair Kindle.command
 desk.css
+screens.css
+screens.js
 desk.js
 desk.py
 display.js
@@ -40,6 +43,9 @@ sync.js
 kindle/PixelCompanion.sh
 kindle/README.md
 kindle/main.go
+kindle/keys.go
+kindle/geometry.go
+kindle/internal/panel/panel.go
 kindle/go.mod
 kindle/go.sum
 test_agenda.py

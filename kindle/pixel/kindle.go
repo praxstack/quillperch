@@ -183,7 +183,7 @@ func (k kindle) stream(script string, input []byte) ([]byte, error) {
 	}
 	limitBytes := 16 << 10
 	if script == readScreen {
-		limitBytes = 1 << 20
+		limitBytes = screenReplyLimit
 	}
 	out := sshOutput{make([]byte, 0, limitBytes)}
 	diagnostics := sshOutput{make([]byte, 0, 8192)}

@@ -157,8 +157,9 @@ function initPanel(key) {
     if (active && !document.hidden) send("pulse");
   }
   function size() {
-    if (active) status.textContent = innerHeight >= 800 ? "Full" : "Window";
-    else if (innerHeight < 800) status.textContent = "";
+    var full = innerHeight === window.screen.height;
+    if (active) status.textContent = full ? "Full" : "Window";
+    else if (!full) status.textContent = "";
   }
   history.replaceState(null, "", "/");
   document.body.setAttribute("data-desk", "on");

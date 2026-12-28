@@ -11,6 +11,7 @@ case "${0##*/}" in
 flock) exit 0 ;;
 sleep) exit 0 ;;
 panel)
+    if [ "$1" = check ]; then [ "$scenario" != unsupported ]; exit $?; fi
     touch entered
     echo "$1" >>events
     [ "$1:$scenario" != enter:partial ] ;;
@@ -91,7 +92,7 @@ class LauncherTest(unittest.TestCase):
             )
             self.assertEqual(run.returncode, code, run.stderr)
             opened = root / "opened"
-            if scenario == "preflight":
+            if scenario in ("preflight", "unsupported"):
                 self.assertFalse(opened.exists())
             else:
                 self.assertEqual(
@@ -125,6 +126,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_preflight_failure(self):
         self.launch("preflight", [], code=1)
+        self.launch("unsupported", [], code=1)
 
     def test_rejected_browser_launch_leaves_display_alone(self):
         self.launch("rejected", [], code=1)

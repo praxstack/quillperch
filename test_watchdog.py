@@ -28,6 +28,7 @@ def build_fixture(root):
     subprocess.run([sys.executable, offline / "build.py", binary], check=True)
     for name, body in {
         "panel": """
+[ "$1" = check ] && exit 0
 [ "$1" = keyboard ] && exit 0
 [ "$2" = app ] || exit 1
 echo "$1" >>actions

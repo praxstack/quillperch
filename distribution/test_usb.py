@@ -107,6 +107,10 @@ class USB(unittest.TestCase):
         self.fb.mkdir()
         (self.fb / "virtual_size").write_text("600,800")
         (self.fb / "bits_per_pixel").write_text("8")
+        (self.fb / "stride").write_text("608")
+        (self.fb / "pan").write_text("0,0")
+        (self.fb / "mode").touch()
+        (self.fb / "modes").write_text("U:600x800p-0")
         for name, body in {
             "uname": "echo armv7l",
             "mesquite": ":",
@@ -626,7 +630,7 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
             'sleep 0.2\n./panel leave && rm "$marker"\n'
         )
         (programs / "panel").write_text(
-            '#!/bin/sh\n[ "$1" = leave ] && exit 0\nexec sleep 15\n'
+            '#!/bin/sh\ncase "$1" in check|leave) exit 0;; esac\nexec sleep 15\n'
         )
         (self.root / "mesquite").write_text(
             '#!/bin/sh\nmkdir -p "$HOME/proc/$$"\n'

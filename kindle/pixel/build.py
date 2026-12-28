@@ -48,6 +48,7 @@ def check(raw):
 def build(output, library=None, target=None):
     with tempfile.TemporaryDirectory() as temp:
         module = Path(temp)
+        shutil.copytree(HERE.parent / "internal/panel", module / "internal/panel")
         shutil.copytree(
             HERE,
             module / "pixel",
