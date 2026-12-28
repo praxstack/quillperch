@@ -129,6 +129,15 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if a.usb != "" && a.recovery != nil && a.recovery.Reason == "first" && !a.exiting.Load() {
 				health["first"] = true
 			}
+			// Only one word, and only on the Kindle, where a file alone cannot tell
+			// whether the pairing is accepted.
+			if a.usb != "" && a.recovery == nil {
+				state := "off"
+				if status := a.link().status; status != nil {
+					state, _ = status()
+				}
+				health["syncState"] = state
+			}
 			json.NewEncoder(w).Encode(health)
 			return
 		case "/":
