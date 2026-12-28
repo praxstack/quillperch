@@ -66,7 +66,7 @@ class Helper:
         if body.startswith("code "):
             self.pair = {**self.pair, "state": "working", "reason": ""}
             if self.slow is not None:
-                self.slow.append((route, self.pair))
+                self.slow.append((route, dict(self.pair)))
                 return
         elif body == "" and self.pair["state"] == "working" and self.after:
             self.pair, self.after = {**self.pair, **self.after}, None
