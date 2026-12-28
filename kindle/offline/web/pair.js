@@ -1,7 +1,9 @@
 // Pair this Kindle with a Mac: a code, ten digits and one button. The code
 // stays in this page until it is sent to the helper on this device.
 function deskPair(panel, ask, finished) {
+  var shared = "Paired. This desk is now shared with your Mac.";
   var most = 14, code = "", need = 0, working = false, open = false, timer, poll = 0;
+  var attempt = 0, heard = true, cancelled = 0; // the code sent last, its answer, and the one to stop
   function make(parent, tag, id, words) {
     var item = document.createElement(tag);
     if (id) item.id = id;
@@ -58,11 +60,11 @@ function deskPair(panel, ask, finished) {
       wait();
     } else if (news.state === "paired" && before) {
       close();
-      finished("Paired. This desk is now shared with your Mac.");
+      finished(shared);
       return;
     } else if (before && news.reason === "unconfirmed") {
       close();
-      finished(news.message);
+      finished(news.message, true);
       return;
     } else if (before) {
       text(words, news.message || help);
@@ -71,10 +73,13 @@ function deskPair(panel, ask, finished) {
     }
     draw();
   }
-  function send(body) {
+  function send(body, answered) {
     var mine = ++poll;
     clearTimeout(timer);
-    ask(body, function (status, news) { if (mine === poll) take(status, news); });
+    ask(body, function (status, news) {
+      if (answered) answered();
+      if (mine === poll) take(status, news);
+    });
   }
   function wait() { timer = setTimeout(function () { send(""); }, 1000); }
   go.onclick = function () {
@@ -82,7 +87,14 @@ function deskPair(panel, ask, finished) {
     working = true;
     text(words, "Pairing with your Mac. This can take a minute.");
     draw();
-    send("code " + code);
+    var mine = ++attempt;
+    heard = false;
+    send("code " + code, function () {
+      if (mine !== attempt) return;
+      heard = true;
+      // Cancel overtook the code, found nothing to stop, and pairing began.
+      if (cancelled === mine) stop(true);
+    });
   };
   function close() {
     open = working = false;
@@ -92,11 +104,22 @@ function deskPair(panel, ask, finished) {
     panel.className = "";
     draw();
   }
+  function stop(again) {
+    var mine = attempt;
+    ask("stop", function (status, news) {
+      if (mine !== attempt) return;
+      news = status === 200 && news || {};
+      var unsure = news.reason === "unconfirmed", words = news.state === "paired" ? shared : unsure ? news.message : "";
+      if (words || !again) finished(words, unsure);
+    });
+  }
   cancel.onclick = function () {
     var ended = working;
     close();
-    if (ended) ask("stop", function () { finished(""); });
-    else finished("");
+    // It can come too late. Then this Kindle is paired, and that has to be said.
+    if (!ended) { finished(""); return; }
+    if (!heard) cancelled = attempt;
+    stop();
   };
   draw();
   return {

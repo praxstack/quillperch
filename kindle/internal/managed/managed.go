@@ -33,7 +33,7 @@ func (p Policy) Allows(id string) bool {
 	switch id {
 	case "notes":
 		return p.Markdown
-	case "calendars", "ics", "kitestring", "reminders", "todoist", "notion":
+	case "calendars", "ics", "kitestring", "reminders", "todoist", "notion", "highlights":
 		return true
 	default:
 		// The other rows set up clients of the same local tool server.

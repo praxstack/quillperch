@@ -19,14 +19,14 @@ func TestManagedSettings(t *testing.T) {
 		}
 	}
 	all := parse([]byte("{}\n"))
-	if all.Status != "valid" || !all.Allows("notes") || !all.Allows("ics") || !all.Pairing || !all.Markdown || !all.MCP || !all.Screenshots {
+	if all.Status != "valid" || !all.Allows("notes") || !all.Allows("ics") || !all.Allows("highlights") || !all.Pairing || !all.Markdown || !all.MCP || !all.Screenshots {
 		t.Fatalf("defaults: %+v", all)
 	}
 	p := parse([]byte(`{"version":1,"connectors":["notes","ics"],"markdown":false,"pairing":false,"screenshots":false}`))
 	if p.Status != "valid" || p.Allows("notes") || p.Allows("reminders") || !p.Allows("ics") || p.Pairing || !p.MCP || p.Screenshots {
 		t.Fatalf("mixed rules: %+v", p)
 	}
-	if p = parse([]byte(`{"connectors":[]}`)); p.Status != "valid" || p.Allows("notes") || p.Allows("ics") {
+	if p = parse([]byte(`{"connectors":[]}`)); p.Status != "valid" || p.Allows("notes") || p.Allows("ics") || p.Allows("highlights") {
 		t.Fatalf("empty allow list: %+v", p)
 	}
 }

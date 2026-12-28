@@ -7,6 +7,17 @@ import (
 	"kindle-desk/panel/internal/panel"
 )
 
+// Earlier versions opened on any 600 by 800 window. An update must not lock
+// someone out because the driver describes that screen in an unknown way.
+func TestProvenScreenAlwaysOpens(t *testing.T) {
+	if err := checkPanel(&x.ScreenInfo{WidthInPixels: 600, HeightInPixels: 800}); err != nil {
+		t.Error(err)
+	}
+	if checkPanel(&x.ScreenInfo{WidthInPixels: 601, HeightInPixels: 800}) == nil {
+		t.Error("opened on an unknown screen")
+	}
+}
+
 func TestPanelGeometry(t *testing.T) {
 	for _, size := range panel.Sizes {
 		w, h := uint16(size.X), uint16(size.Y)

@@ -47,23 +47,25 @@ func TestParkedThoughts(t *testing.T) {
 func TestCardReview(t *testing.T) {
 	f := open(t, map[string]any{"extra": [][]string{{"S", "Q", "A"}, {"S", "Gone", "A"}}, "reviews": map[string]any{"8": map[string]any{"days": 90, "due": int64(cardOver)}}})
 	due := func() int { return len(f.ok("card", "due")["cards"].([]any)) }
-	if due() != 1 || f.ok("card", "review", "1")["answer"] != "A" || due() != 1 {
+	both := (&desk{Extra: [][]string{{"S", "Q", "A"}, {"S", "Gone", "A"}}}).activeCards()
+	card, gone := both[0].id, both[1].id
+	if due() != 1 || f.ok("card", "review", card)["answer"] != "A" || due() != 1 {
 		t.Fatal("looking at an answer changed the card")
 	}
 	for _, step := range []struct {
 		grade string
 		days  float64
 	}{{"good", 2}, {"good", 4}, {"hard", 1}, {"again", 0}, {"good", 2}} {
-		if r := f.ok("card", "review", "1", step.grade); r["days"] != step.days {
+		if r := f.ok("card", "review", card[:8], step.grade); r["days"] != step.days {
 			t.Fatal(step, r)
 		}
 	}
 	if due() != 0 {
 		t.Fatal("a reviewed card is still due")
 	}
-	f.fails(exitRefused, "card", "review", "2", "good") // removed
-	f.fails(exitRefused, "card", "review", "3")
-	f.fails(exitUsage, "card", "review", "1", "easy")
+	f.fails(exitRefused, "card", "review", gone, "good") // removed
+	f.fails(exitRefused, "card", "review", "nothing")
+	f.fails(exitUsage, "card", "review", card, "easy")
 }
 
 func TestPageCommandLimits(t *testing.T) {

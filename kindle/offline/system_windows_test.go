@@ -50,7 +50,12 @@ var notOnWindows = map[string]string{
 		TestNotesPinnedReview TestNotesProblemInMacStatus TestNotesReceiptAndMerge
 		TestNotesWaitQuietlyForTheNewDay TestOwnedNoteStaysSeparate
 		TestPinAndReviewAcrossOldPeerUpgrade TestPinReorderKeepsEachGrade
-		TestSplitFullCaptureLists TestUnlinkAfterInterruptedRefresh`,
+		TestSplitFullCaptureLists TestUnlinkAfterInterruptedRefresh
+		TestDisconnectLeavesNoWordsInAHiddenFile TestDisconnectStopsAWriteThatHasBegun
+		TestHighlightsToNotesAndCards TestWeekAsksTheSavedTicksAboutRepeatedWords
+		TestWeekFollowsQuickChangesBetweenPasses TestWeekKeepsAReplacedPriorityUntilTheClockIsChecked
+		TestWeekStartsFromTheDailyNotes TestWeekSwitchedOffAndOnKeepsWhatItSaid
+		TestWeekWaitsForANoteItCannotRead TestWeeklyNote`,
 }
 
 func TestMain(m *testing.M) {

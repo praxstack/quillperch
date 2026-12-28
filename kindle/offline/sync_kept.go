@@ -185,6 +185,15 @@ func (a *app) serveKept(w http.ResponseWriter, name string) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if name == rebuiltMark {
+		if err := os.Remove(filepath.Join(a.dir, name)); err != nil && !os.IsNotExist(err) {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			return
+		}
+		a.rebuilt.Store(false)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if name != "" {
 		a.keptMu.Lock()
 		defer a.keptMu.Unlock()

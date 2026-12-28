@@ -32,8 +32,8 @@ example allows Apple calendars and reminders, and leaves local desk edits on.
 | `screenshots` | Boolean, true | Allow pictures of the Mac and Kindle screens, including ones sent from the Kindle. |
 
 Run `pixel connect list` with the app open to see IDs. Use the first column,
-such as `calendars`, `ics`, `notes`, `kitestring`, `reminders`, `todoist` or
-`notion`. IDs start with a lower case letter and use lower case ASCII letters,
+such as `calendars`, `ics`, `notes`, `kitestring`, `reminders`, `todoist`,
+`notion` or `highlights`. IDs start with a lower case letter and use lower case ASCII letters,
 digits or hyphens. An ID with no matching connector grants no access.
 The list controls individual setup rows. The tool server cannot tell which
 client started it. Set `mcp` to false to stop all use of `pixel mcp`.

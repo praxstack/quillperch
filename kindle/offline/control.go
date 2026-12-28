@@ -184,6 +184,10 @@ func (a *app) controlRoutes() http.Handler {
 		features := []string{}
 		if a.timerAllowed() {
 			features = append(features, "follow")
+		} else {
+			// Without a word KiteString takes this for an older desk, and still
+			// starts and stops the lengths such a desk knows.
+			features = append(features, "timer-off")
 		}
 		controlReply(w, a.withNotesStatus(map[string]any{"version": buildVersion, "revision": decimal(now.Revision), "features": features, "peer": peer}))
 	})

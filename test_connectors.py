@@ -18,7 +18,7 @@ def open_list(page):
     with page.expect_request("**/v2/connect"):
         page.locator("#openConnectors").click()
     panel = page.locator("#connectorPanel")
-    expect(panel.locator(".connectorRow")).to_have_count(9)
+    expect(panel.locator(".connectorRow")).to_have_count(10)
     expect(panel).to_contain_text("Notion")
     expect(panel).to_contain_text("Checking")
     pending[0].continue_()
@@ -43,7 +43,7 @@ def back(page, label):
 
 
 def mac_rows(panel):
-    expect(panel.locator(".connectorRow")).to_have_count(9)
+    expect(panel.locator(".connectorRow")).to_have_count(10)
     assert panel.evaluate("""panel => {
       const rows = Array.from(panel.querySelectorAll('.connectorRow'));
       const buttons = rows.map(row => row.querySelector('button').getBoundingClientRect());
@@ -85,7 +85,7 @@ def test_connectors():
             page.locator("#openConnectors").click()
             expect(panel.locator(".connectorRow").first).to_contain_text("Markdown")
             expect(panel.locator("h2")).to_have_text(["Connected", "Available"])
-            expect(panel.locator(".connectorRow")).to_have_count(9)
+            expect(panel.locator(".connectorRow")).to_have_count(10)
             expect(panel.locator("input,button")).to_have_count(0)
             page.close()
         desktop = root / "desktop"

@@ -101,6 +101,7 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 }
 
 func (a *app) commitLocked(v store.Snapshot, r record, next json.RawMessage, note func(uint64, string) error) (uint64, error) {
+	before := r.State
 	seq := r.Sequence + 1
 	id := secret()[:32] + ":" + decimal(seq)
 	result, data, err := r.advance(next, id, seq, fingerprint(next), v.Generation, a.yearsEdited)
@@ -125,6 +126,7 @@ func (a *app) commitLocked(v store.Snapshot, r record, next json.RawMessage, not
 		}
 	}
 	a.yearsEdited = false
+	a.replaced.note(before, next)
 	return result.Revision, nil
 }
 

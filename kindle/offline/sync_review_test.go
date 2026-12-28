@@ -201,17 +201,18 @@ func TestEachPartHasItsOwnTime(t *testing.T) {
 	}
 }
 
+func stamp(s *syncState, unit string, ms int64) {
+	s.editMu.Lock()
+	s.log.Edits.Ms[unit] = ms
+	s.editMu.Unlock()
+}
+
 func TestTimesFollowTheOtherClock(t *testing.T) {
 	for _, off := range []int64{30000, -30000} {
 		for _, wait := range []bool{false, true} {
 			p := newSyncPair(t, newDesk(mergeDay), newDesk(mergeDay))
 			p.meet()
 			p.twin.now = func() int64 { return time.Now().UnixMilli() + off }
-			stamp := func(s *syncState, unit string, ms int64) {
-				s.editMu.Lock()
-				s.log.Edits.Ms[unit] = ms
-				s.editMu.Unlock()
-			}
 			// The reader changed the theme 2 s before the Mac did. Its own clock
 			// says otherwise, or says it was far longer ago.
 			now := time.Now().UnixMilli()

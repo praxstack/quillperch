@@ -89,7 +89,14 @@ compatible() {
             case " $grey " in *" $code "*) ;; *) return 1;; esac
         fi
     }
-    check_screen || bad "This Kindle needs a known grey screen, row size and pan."
+    # Versions up to 0.28 opened on this alone. An update must not lock out a
+    # Kindle that they ran on, so keep the rule as it was.
+    proven_screen() {
+        [ "$(cat "$fb/bits_per_pixel")" = 8 ] || return 1
+        [ "$(cat "$fb/virtual_size")" = 600,800 ] ||
+            { grep -q ':600x800[pia]-' "$fb/mode" "$fb/modes" && [ "$(cat "$fb/pan")" = 0,0 ]; }
+    }
+    check_screen || proven_screen || bad "This Kindle's screen is not supported."
 }
 compatible || bad "This Kindle cannot open Quillperch."
 [ "$1" != --check ] || exit 0
@@ -131,8 +138,8 @@ kept() (
         files=$(listed "$versions/$1") || return 1
     for name in $files; do [ -s "$versions/$1/$name" ] || return 1; done
 )
-# Reading every file takes 0.8 seconds, so only a version about to be used or
-# repaired is read in full.
+# Reading every file takes 0.8 seconds. Only read a version in full before
+# using, repairing or removing it.
 valid() ( kept "$1" && files=$(listed "$versions/$1") && verify "$versions/$1" )
 copy() {
     mkdir -p "$2/documents" "$2/pixel-offline/app" || return 1
@@ -240,6 +247,52 @@ snapshot() {
         done
     fi
 }
+# Leave the whole folder alone if it contains a link or anything extra.
+remove_old() (
+    [ ! -L "$versions/$1" ] && cd "$versions/$1" || return 1
+    [ ! -L SHA256SUMS ] && [ -f SHA256SUMS ] && members=$(listed .) || return 1
+    for dir in . documents pixel-offline pixel-offline/app; do
+        [ ! -L "$dir" ] && [ -d "$dir" ] || return 1
+        for path in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+            [ ! -L "$path" ] || return 1
+            [ -e "$path" ] || continue
+            case "$path" in ./documents|./pixel-offline|pixel-offline/app) continue;; esac
+            [ -f "$path" ] || return 1
+            for name in $members SHA256SUMS; do
+                [ "${path#./}" != "$name" ] || continue 2
+            done
+            return 1
+        done
+    done
+    # A damaged previous version cannot replace this one.
+    valid "$1" && valid "$previous" || return 1
+    # A newer launch may have changed the versions during those checks.
+    [ "$(cat "$versions/current")" = "$hash" ] &&
+        [ "$(cat "$versions/previous")" = "$previous" ] || return 1
+    # If removal stops halfway, history clears the rest on the next tap.
+    cd "$versions" || return 1
+    trash=$(mktemp -d "$versions/new.XXXXXX") || return 1
+    mv "$1" "$trash/" && rm -rf "$trash"
+)
+# A stop after either save can leave an older folder without a pointer.
+sweep() {
+    # A lost pointer can leave the only rollback copy looking unused.
+    [ "$previous" != "$hash" ] && kept "$previous" || return 0
+    for dir in "$versions"/*; do
+        old=${dir##*/}
+        case "$old" in "$hash"|"$previous"|*[!0-9a-f]*) continue;; esac
+        [ "${#old}" = 64 ] && [ -d "$dir" ] && remove_old "$old"
+    done
+}
+# A new copy of the program ends an earlier choice to go back. A recopy changes
+# the manifest time even when the zip is identical.
+fresh() {
+    stamp=$versions/stamp
+    manifest=$PIXEL_USB/SHA256SUMS
+    if [ ! -f "$stamp" ] || [ "$manifest" -nt "$stamp" ] || [ "$stamp" -nt "$manifest" ]; then
+        rm -f "$versions/back" && touch -t 202001010000 "$stamp" "$manifest" || return 1
+    fi
+}
 # Version history is optional. Never discard an old copy if a write failed.
 history() {
     [ ! -L "$versions" ] && mkdir -p "$versions" || return 1
@@ -247,37 +300,31 @@ history() {
         [ -d "$dir" ] && [ ! -L "$dir" ] || continue
         rm -rf "$dir" || return 1
     done
-    # A recopy changes the manifest time even when the zip is identical.
-    stamp=$versions/stamp
-    manifest=$PIXEL_USB/SHA256SUMS
-    if [ ! -f "$stamp" ] || [ "$manifest" -nt "$stamp" ] || [ "$stamp" -nt "$manifest" ]; then
-        rm -f "$versions/back" && touch -t 202001010000 "$stamp" "$manifest" || return 1
-    fi
-    current=$(cat "$versions/current" 2>/dev/null)
-    previous=$(cat "$versions/previous" 2>/dev/null)
+    fresh || return 1
+    current=$(cat "$versions/current" 2>/dev/null) || [ ! -e "$versions/current" ] || return 1
+    previous=$(cat "$versions/previous" 2>/dev/null) || [ ! -e "$versions/previous" ] || return 1
     # The copy this version keeps is read in full once the desk is open.
     if [ "$current" = "$hash" ] && kept "$hash"; then later=1; return 0; fi
+    # Until the new copy fits, current is still the one to go back to.
+    [ "$current" = "$hash" ] || previous=$current
     snapshot || return 1
     [ "$current" != "$hash" ] || return 0
-    old=$previous
-    previous=$current
-    rm -f "$versions/back" && save previous "$previous" && save current "$hash" || return 1
-    # Only remove our own files in an intact obsolete snapshot.
-    if [ "$old" != "$hash" ] && [ "$old" != "$previous" ] && valid "$old"; then
-        for name in $(listed "$versions/$old") SHA256SUMS; do rm -f "$versions/$old/$name"; done
-        rmdir "$versions/$old/documents" "$versions/$old/pixel-offline/app" \
-            "$versions/$old/pixel-offline" "$versions/$old" 2>/dev/null || :
-    fi
+    save previous "$previous" && save current "$hash" && sweep
 }
 export PIXEL_PREVIOUS=
 later=
+previous=
 if [ -n "$whole" ]; then
-    history || previous=
+    history
 else
     # Only a whole copy is kept as a version. A choice to go back still holds.
-    previous=
-    [ "$(cat "$versions/current" 2>/dev/null)" != "$hash" ] || previous=$(cat "$versions/previous" 2>/dev/null)
+    if [ "$from" != . ] || { [ ! -L "$versions" ] && [ -d "$versions" ] && fresh; }; then
+        previous=$(cat "$versions/current" 2>/dev/null)
+        [ "$previous" != "$hash" ] || previous=$(cat "$versions/previous" 2>/dev/null)
+    fi
 fi
+# An update stopped between its two saves can name this version twice.
+[ "$previous" != "$hash" ] || previous=
 if [ -n "$stage" ]; then rm -rf "$stage"; stage=; fi
 back=$(cat "$versions/back" 2>/dev/null)
 if [ -n "$previous" ] && [ "$back" = "$previous" ] && ! valid "$previous"; then
@@ -316,7 +363,7 @@ supervise() {
             trap 'rm -rf "$stage"' EXIT
             # The sleep can outlive this. It must not hold the caller's output.
             sleep 30 </dev/null >/dev/null 2>&1
-            kill -0 "$child" 2>/dev/null && cd "$run" && snapshot
+            kill -0 "$child" 2>/dev/null && cd "$run" && snapshot && sweep
         ) &
         tidy=$!
     fi

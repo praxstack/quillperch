@@ -37,6 +37,14 @@ type answer struct {
 	text string
 }
 
+// A command with several saves can report confirmed work on failure.
+type partialSave struct {
+	error
+	report *answer
+}
+
+func (p *partialSave) Unwrap() error { return p.error }
+
 type command struct {
 	args, about string
 	flags       map[string]bool // true takes a value
@@ -73,13 +81,22 @@ func (x *tool) main(args []string, stderr io.Writer) int {
 			p = &problem{exitInternal, "internal", err.Error(), ""}
 		}
 		p = p.here()
+		var partial *partialSave
+		errors.As(err, &partial)
 		if x.json {
-			failure := map[string]any{"ok": false, "error": p}
+			failure := map[string]any{}
+			if partial != nil {
+				failure = partial.report.data
+			}
+			failure["ok"], failure["error"] = false, p
 			if p.Code == "unreachable" {
 				failure["reachable"] = false
 			}
 			writeJSON(x.out, failure)
 		} else {
+			if partial != nil {
+				fmt.Fprintln(stderr, strings.TrimRight(visible(partial.report.text), "\n"))
+			}
 			fmt.Fprintln(stderr, "pixel: "+visible(p.Message))
 			if p.Hint != "" {
 				fmt.Fprintln(stderr, visible(p.Hint))

@@ -99,6 +99,7 @@ def test_headless():
                 [
                     "Calendar link",
                     "Obsidian or Markdown",
+                    "Kindle highlights",
                     "Todoist",
                     "Notion",
                     "Claude Code",

@@ -16,18 +16,20 @@ import (
 // chosen review, and never to one that was removed or graded meanwhile.
 func TestAGradeKnowsEqualCardsApart(t *testing.T) {
 	one := []string{"S", "Alpha", "A"}
+	equal := (&desk{Extra: [][]string{one, one}}).activeCards()
 	was := map[string]cardReview{"7": {Days: 2, Due: 5}, "8": {Days: 4, Due: 9}}
 	for _, c := range []struct {
-		was, later   map[string]cardReview
-		chosen, want string
+		was, later map[string]cardReview
+		want       string
+		chosen     int
 	}{
-		{was, map[string]cardReview{"7": {Days: 4, Due: 9}, "8": {Days: 2, Due: 5}}, "1", "8"},
-		{was, map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: cardOver}}, "1", ""},
-		{was, map[string]cardReview{"7": {Days: 1, Due: 7}, "8": {Days: 4, Due: 9}}, "1", ""},
-		{was, map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: 9}}, "1", ""},
-		{nil, map[string]cardReview{"7": {Days: 2, Due: 5}}, "1", ""},
-		{nil, map[string]cardReview{"7": {Days: 2, Due: cardOver}}, "1", ""},
-		{nil, nil, "2", "8"},
+		{was, map[string]cardReview{"7": {Days: 4, Due: 9}, "8": {Days: 2, Due: 5}}, "8", 0},
+		{was, map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: cardOver}}, "", 0},
+		{was, map[string]cardReview{"7": {Days: 1, Due: 7}, "8": {Days: 4, Due: 9}}, "", 0},
+		{was, map[string]cardReview{"7": {Days: 2, Due: cardOver}, "8": {Days: 4, Due: 9}}, "", 0},
+		{nil, map[string]cardReview{"7": {Days: 2, Due: 5}}, "", 0},
+		{nil, map[string]cardReview{"7": {Days: 2, Due: cardOver}}, "", 0},
+		{nil, nil, "8", 1},
 	} {
 		reviews, graded, tries := c.was, "", 0
 		x := answering(t, func(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +47,7 @@ func TestAGradeKnowsEqualCardsApart(t *testing.T) {
 			graded = ops[0].Name
 			io.WriteString(w, `{"revision":"2"}`)
 		})
-		if _, err := cmdCardReview(x, []string{c.chosen, "good"}, nil); graded != c.want || (err == nil) != (c.want != "") {
+		if _, err := cmdCardReview(x, []string{equal[c.chosen].id, "good"}, nil); graded != c.want || (err == nil) != (c.want != "") {
 			t.Error(c.later, graded, err)
 		}
 	}
@@ -80,6 +82,7 @@ func TestAGradeFollowsItsCard(t *testing.T) {
 		{[][]string{{"S", "Beta", "B"}, {"S", "Alpha", "A"}, {"S", "Alpha", "A"}}, "8"}, // alike in every way
 	} {
 		cards, graded := [][]string{{"S", "Alpha", "A"}}, ""
+		id := (&desk{Extra: cards}).activeCards()[0].id
 		x := answering(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "GET" {
 				json.NewEncoder(w).Encode(map[string]any{"revision": "1", "state": seed(map[string]any{"extra": cards})})
@@ -95,7 +98,7 @@ func TestAGradeFollowsItsCard(t *testing.T) {
 			graded = ops[0].Name
 			io.WriteString(w, `{"revision":"2"}`)
 		})
-		if _, err := cmdCardReview(x, []string{"1", "good"}, nil); graded != c.want || (err == nil) != (c.want != "") {
+		if _, err := cmdCardReview(x, []string{id, "good"}, nil); graded != c.want || (err == nil) != (c.want != "") {
 			t.Error(c.later, graded, err)
 		}
 	}

@@ -284,3 +284,38 @@ func TestUSBFirstHealthWhileClosing(t *testing.T) {
 		t.Fatal("closing welcome still looks open")
 	}
 }
+
+// pixel kindle status asks here. The Mac's desk and a recovery page say nothing.
+func TestHealthTellsTheKindlesSyncState(t *testing.T) {
+	a := liveApp(t)
+	state := func() string {
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest("GET", "http://"+a.listenHost+"/v2/health", nil))
+		var health struct{ SyncState string }
+		if err := json.Unmarshal(w.Body.Bytes(), &health); err != nil {
+			t.Fatal(err)
+		}
+		return health.SyncState
+	}
+	if got := state(); got != "" {
+		t.Fatal("told away from the Kindle", got)
+	}
+	a.usb = t.TempDir()
+	if got := state(); got != "off" {
+		t.Fatal("not paired:", got)
+	}
+	a.peerStatus = func() (string, int64) { return "pair", 0 }
+	if got := state(); got != "pair" {
+		t.Fatal("refused:", got)
+	}
+	// The same words as on the sync page, which knows what is not shared.
+	a.peerStatus = func() (string, int64) { return "connected", 0 }
+	a.timerHeld.Store(true)
+	if got := state(); got != "timer" {
+		t.Fatal("without the timer:", got)
+	}
+	a.recovery = &recoveryNotice{Reason: "both"}
+	if got := state(); got != "" {
+		t.Fatal("told from a recovery page", got)
+	}
+}

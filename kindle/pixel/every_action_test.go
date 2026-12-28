@@ -73,7 +73,7 @@ var pageRequests = map[string]string{
 	"/v2/pair stop": "- Control-C ends pixel pair", "/v2/pair unpair": "pair remove",
 	"/v2/connect":     "connect list",
 	"/v2/connect add": "connect add", "/v2/connect remove": "connect remove", "/v2/connect check": "connect check",
-	"/v2/connect pick": "connect pick", "/v2/connect share": "calendar share", "/v2/connect unshare": "calendar unshare",
+	"/v2/connect pick": "connect pick", "/v2/connect weekly": "notes weekly", "/v2/connect share": "calendar share", "/v2/connect unshare": "calendar unshare",
 	"/v2/connect account": "- opens the Mac's own account settings",
 
 	"/v2/delivery": "- the older one-way copy to a second Mac, which needs a person's consent each time",
@@ -254,7 +254,7 @@ func TestCommandsSendTheirPageAction(t *testing.T) {
 	edit("AddCapture", "Call home")
 	edit("DoneCapture", f.ok("parked", "list")["parked"].([]any)[0].(map[string]any)["id"].(string))
 	edit("AddCard", "S", "Q", "A")
-	edit("GradeCard", "1", "good")
+	edit("GradeCard", f.ok("card", "list")["cards"].([]any)[0].(map[string]any)["id"].(string), "good")
 	edit("RemoveEvent", edit("AddEvent", "today", "10:00", "Talk")["event"].(map[string]any)["id"].(string))
 	edit("Start", "25")
 	edit("Pause")

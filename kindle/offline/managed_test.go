@@ -179,6 +179,24 @@ func TestManagedIndividualRules(t *testing.T) {
 	}
 }
 
+// The Kindle keeps its file and sends it once the rule lifts.
+func TestManagedHighlights(t *testing.T) {
+	blocked := managedFixture(t)
+	a, _ := fixtureConnect(t)
+	a.highlightsOn(true)
+	if err := a.takeHighlights("1-1", nil); err != nil {
+		t.Fatal(err)
+	}
+	blocked.Store(true)
+	if _, _, _, on := a.highlights(); on || a.takeHighlights("2-2", nil) == nil {
+		t.Fatal("read or took highlights against the rule")
+	}
+	blocked.Store(false)
+	if _, tag, _, on := a.highlights(); !on || tag != "1-1" {
+		t.Fatal("the saved copy did not come back", tag)
+	}
+}
+
 func TestManagedTimer(t *testing.T) {
 	blocked := managedFixture(t)
 	a := liveApp(t)

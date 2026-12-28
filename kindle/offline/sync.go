@@ -8,12 +8,14 @@ import (
 	"errors"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -57,6 +59,47 @@ func skewed(ms int64) int64 {
 		return 0
 	}
 	return ms
+}
+
+// clockHeader carries the Mac's time in the answer to a short request. With a
+// desk it carries the lead that the reader found from those answers. One
+// message cannot tell a clock difference from a late start, such as a radio
+// that was asleep. Older builds send neither, and then it has to do.
+const clockHeader = "X-Pixel-Clock"
+
+// lead is the least and the most, in milliseconds, that the Mac's clock can be
+// ahead of the reader's. A message to the Mac limits the most, because it
+// cannot arrive before it was sent. A message from the Mac limits the least.
+type lead struct{ least, most int64 }
+
+func (l lead) and(m lead) lead { return lead{max(l.least, m.least), min(l.most, m.most)} }
+
+// possible is false when one of the clocks was set between the messages.
+func (l lead) possible() bool { return l.least <= l.most }
+
+// likely is no difference where every message allows that or it stays under a
+// second, see skewed. Otherwise it is the middle, which is never far off.
+func (l lead) likely() int64 {
+	if l.least <= 0 && l.most >= 0 || skewed(l.least) == 0 && skewed(l.most) == 0 {
+		return 0
+	}
+	return (l.least + l.most) / 2
+}
+
+func (l lead) String() string {
+	return strconv.FormatInt(l.least, 10) + " " + strconv.FormatInt(l.most, 10)
+}
+
+// farOff is more milliseconds than any two clocks differ. Beyond it, sums of
+// what another device sent could overflow.
+const farOff = 1 << 53
+
+func readLead(text string) (l lead, ok bool) {
+	least, most, _ := strings.Cut(text, " ")
+	var bad, worse error
+	l.least, bad = strconv.ParseInt(least, 10, 64)
+	l.most, worse = strconv.ParseInt(most, 10, 64)
+	return l, bad == nil && worse == nil && l.possible() && l.least > -farOff && l.most < farOff
 }
 
 const agendaUnread = "unread"
@@ -535,6 +578,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "POST" && r.URL.Path == "/v2/sync/screen":
 		h.receiveScreen(w, r)
+	case (r.Method == "GET" || r.Method == "POST") && r.URL.Path == highlightsPath:
+		h.serveHighlights(w, r)
 	case r.Method == "POST" && r.URL.Path == "/v2/sync":
 		// TLS has verified the paired certificate. Only trust the socket address.
 		if remote, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
@@ -548,6 +593,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.sync(w, r)
 	case r.Method == "HEAD" && r.URL.Path == "/v2/sync/agenda":
+		w.Header().Set(clockHeader, strconv.FormatInt(time.Now().UnixMilli(), 10))
 		w.WriteHeader(204)
 	case r.Method == "GET" && r.URL.Path == "/v2/sync/agenda":
 		data, err := agendaFor(h.a.dir, r.Header.Get(featuresHeader))
@@ -635,13 +681,19 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 	q.reads = r.Header.Get(timerHeader) == timerAny
 	q.knows = r.Header.Get(featuresHeader)
 	h.a.meets(q.knows)
-	skew := arrived - q.Now
-	if skew > maxSkew.Milliseconds() || skew < -maxSkew.Milliseconds() {
+	skew, late := skewed(arrived-q.Now), int64(0)
+	if l, ok := readLead(r.Header.Get(clockHeader)); ok {
+		if l = l.and(lead{l.least, arrived - q.Now}); l.possible() {
+			skew = l.likely()
+			late = arrived - q.Now - skew
+		}
+	}
+	if q.Now < 0 || q.Now > farOff || max(skew, -skew, late) > maxSkew.Milliseconds() {
 		h.clocks(true)
 		w.WriteHeader(http.StatusTooEarly)
 		return
 	}
-	q.Edits = q.Edits.moved(skewed(skew))
+	q.Edits = q.Edits.moved(skew)
 	if q.Wait {
 		controller := http.NewResponseController(w)
 		_ = controller.SetReadDeadline(time.Now().Add(h.wait + 20*time.Second))
@@ -781,8 +833,10 @@ type twin struct {
 	tried        atomic.Value // the desk the last attempt set out with
 	conn         atomic.Value // the newest *tls.Conn
 	doubt        time.Time
-	heard        int64 // when the last answer began to arrive, before its desk was read
-	asked        bool  // the Mac has answered since the last failure
+	heard        int64  // when the last answer began to arrive, before its desk was read
+	said         string // the Mac's time in it
+	ahead        *lead  // how far the Mac's clock is ahead, nil with an older Mac
+	asked        bool   // the Mac has answered since the last failure
 	awakeOK      bool
 	reads        bool // and knows every timer
 	knows        string
@@ -920,6 +974,9 @@ var errWake = errors.New("reader woke up")
 func (c *twin) run(ctx context.Context) {
 	defer c.link.CloseIdleConnections()
 	go c.noticeSleep(ctx)
+	if readerTarget() {
+		go c.sendHighlights(ctx, clippingsFile)
+	}
 	for ctx.Err() == nil {
 		began := time.Now()
 		err := c.round(ctx)
@@ -1076,7 +1133,7 @@ func (c *twin) round(ctx context.Context) error {
 	// A fresh connection can reach an older build even if the last request
 	// succeeded. An old Mac can also answer a bare hash with an older desk.
 	if !c.asked || c.knows != "" || c.awakeOK || hasExtensions(own.State) || bytes.Contains(own.State, []byte(`"awake":`)) {
-		if _, _, err = c.fetch(ctx, "HEAD", "/v2/sync/agenda", nil, 0); err != nil {
+		if err = c.compareClocks(ctx); err != nil {
 			return err
 		}
 	}
@@ -1200,7 +1257,26 @@ func (c *twin) round(ctx context.Context) error {
 	if c.loseReply != nil && c.loseReply() {
 		return errPeer
 	}
-	got.Edits = reply.Edits.moved(skewed(c.heard - reply.Now))
+	behind := skewed(c.heard - reply.Now)
+	if c.ahead != nil {
+		told := lead{reply.Now - c.heard, math.MaxInt64}
+		if !c.ahead.and(told).possible() || c.ahead.least-told.least >= clockSure.Milliseconds() {
+			// Late, or a clock was set during a long wait. Ask which. Without
+			// an answer, go by what is known: the desk itself has arrived.
+			// Sync now waits 4.5 seconds for all of this.
+			known := c.ahead
+			again, done := context.WithTimeout(ctx, 2*time.Second)
+			_ = c.compareClocks(again)
+			done()
+			if c.ahead == nil {
+				c.ahead = known
+			}
+		}
+		if l := c.ahead.and(told); l.possible() {
+			behind = -l.likely()
+		}
+	}
+	got.Edits = reply.Edits.moved(behind)
 	// Fetch new pictures first, so the page never shows an empty frame. A slow
 	// picture must not hold up the edit itself.
 	brief, done := context.WithTimeout(ctx, 2*time.Second)
@@ -1244,6 +1320,44 @@ func (c *twin) round(ctx context.Context) error {
 	c.theirYears = &reply.Archive
 	c.years(ctx)
 	c.met = true
+	return nil
+}
+
+// An answer later than clockSure is worth another question. Until the lead is
+// known within clockExact, so is the first one.
+const (
+	clockSure  = time.Second
+	clockExact = 200 * time.Millisecond
+)
+
+// compareClocks asks the Mac for its time. The first answer can be slow because
+// the radio or the connection had to wake, so it asks again until all answers
+// together are exact enough.
+func (c *twin) compareClocks(ctx context.Context) error {
+	c.ahead = nil
+	for range 3 {
+		sent := c.now()
+		if _, _, err := c.fetch(ctx, "HEAD", "/v2/sync/agenda", nil, 0); err != nil {
+			return err
+		}
+		said, err := strconv.ParseInt(c.said, 10, 64)
+		if err != nil {
+			return nil
+		}
+		found := lead{said - c.heard, said - sent}
+		if !found.possible() {
+			continue // the clock here was set meanwhile
+		}
+		if c.ahead != nil {
+			if both := c.ahead.and(found); both.possible() {
+				found = both
+			}
+		}
+		c.ahead = &found
+		if found.most-found.least < clockExact.Milliseconds() {
+			break
+		}
+	}
 	return nil
 }
 
@@ -1366,12 +1480,15 @@ func (c *twin) fetch(ctx context.Context, method, path string, body []byte, limi
 	req.Header.Set(awakeHeader, "1")
 	req.Header.Set(timerHeader, timerAny)
 	req.Header.Set(featuresHeader, announced)
+	if method == "POST" && c.ahead != nil {
+		req.Header.Set(clockHeader, c.ahead.String())
+	}
 	c.asked = false
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, 0, errPeer
 	}
-	c.heard = c.now()
+	c.heard, c.said = c.now(), resp.Header.Get(clockHeader)
 	defer resp.Body.Close()
 	if resp.StatusCode == 200 && path == "/v2/sync" {
 		c.a.takeConnectorStatus(resp.Header.Get(connectorHeader))

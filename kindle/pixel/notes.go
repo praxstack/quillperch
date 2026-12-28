@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -83,41 +82,13 @@ func cmdNoteSet(x *tool, pos []string, opt map[string]string) (*answer, error) {
 	return saved(rev, "Saved the note for "+day+".", map[string]any{"date": day}), nil
 }
 
-func cmdCardList(x *tool, pos []string, _ map[string]string) (*answer, error) {
-	if err := count(pos, 0, 0, "card list"); err != nil {
-		return nil, err
-	}
-	d, err := x.client.desk()
-	if err != nil {
-		return nil, err
-	}
-	cards, b := []map[string]string{}, strings.Builder{}
-	for i, c := range d.Extra {
-		// A removed card keeps its place and is due at the end of time.
-		if len(c) == 3 && d.Reviews[strconv.Itoa(7+i)].Due != 253402300799999 {
-			cards = append(cards, map[string]string{"subject": c[0], "question": c[1], "answer": c[2]})
-			b.WriteString(oneLine(c[0]) + ": " + oneLine(c[1]) + "\n      " + indent(c[2]) + "\n")
-		}
-	}
-	if len(cards) == 0 {
-		b.WriteString("No cards of your own yet.")
-	}
-	return saved(d.Revision, b.String(), map[string]any{"cards": cards}), nil
-}
-
 func cmdCardAdd(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	if err := count(pos, 3, 3, "card add <subject> <question> <answer>, with each part in quotes"); err != nil {
 		return nil, err
 	}
-	card := []string{"", "", ""}
-	for i, part := range []struct {
-		name  string
-		limit int
-	}{{"subject", 60}, {"question", 180}, {"answer", 500}} {
-		var err error
-		if card[i], err = text(part.name, pos[i], part.limit, i > 0); err != nil {
-			return nil, err
-		}
+	card, err := checkCard([3]string(pos))
+	if err != nil {
+		return nil, err
 	}
 	rev, err := x.change(func(d *desk, _ time.Time) ([]op, bool, error) {
 		return []op{{"kind": "AddCard", "index": len(d.Extra), "value": card}}, false, nil
@@ -126,4 +97,17 @@ func cmdCardAdd(x *tool, pos []string, _ map[string]string) (*answer, error) {
 		return nil, err
 	}
 	return saved(rev, "Added the card.", nil), nil
+}
+
+func checkCard(card [3]string) ([3]string, error) {
+	for i, part := range []struct {
+		name  string
+		limit int
+	}{{"subject", 60}, {"question", 180}, {"answer", 500}} {
+		var err error
+		if card[i], err = text(part.name, card[i], part.limit, i > 0); err != nil {
+			return card, err
+		}
+	}
+	return card, nil
 }

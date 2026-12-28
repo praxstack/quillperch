@@ -13,7 +13,7 @@ import (
 var notOnWindows = map[string]string{
 	"shell scripts that stand in for ssh, sh and a Kindle": `
 		TestASlowPairingCanCleanUp TestBackupFailure TestBackupSpaceMessage TestDiscoveryFallback
-		TestDoctorOldOrMissingTile TestFreshMarkerBeforeDelete TestKindle TestKindleMCP
+		TestDoctorOldOrMissingTile TestFreshMarkerBeforeDelete TestKindle TestKindleMCP TestKindleStatus
 		TestKindleMoves TestKindlePairingRestartsBothDesks TestMaintenanceLockRefused
 		TestMissingOrAmbiguousKindleOnlyTriesSavedAddress TestNewHardwareOrNoLinkDoesNotBlockSSH
 		TestOldBackupsKeepTheWritingOnly TestPairingOverSSHLooksForPythonFirst TestReaderControls
@@ -23,9 +23,9 @@ var notOnWindows = map[string]string{
 	"linked note folders, which are off in this helper": `
 		TestAgentCannotChooseFoldersOrPairing TestConnectCommands TestDismissCopyNotice
 		TestFolderCommands TestFolderMCP TestNotesOwnedAndOptIn TestNotesPlainOutput
-		TestStatusReportsNotesProblem`,
+		TestStatusReportsNotesProblem TestWeeklyNoteCommand`,
 	"a stand-in helper on a Unix socket": `
-		TestADeadSocketDoesNotStopPairing TestCommandsSendTheirPageAction TestDeskScreenshot
+		TestADeadSocketDoesNotStopPairing TestCardImportStopsAfterConfirmedBatch TestCommandsSendTheirPageAction TestDeskScreenshot
 		TestOddRepliesAreErrors TestPairStoppedMeanwhileTellsTheTruth TestRepliesBecomeExitCodes`,
 	"Unix paths, the TZ setting or a program without .exe": `
 		TestBuilder TestDefaultSocket TestDeskTimeZoneDecidesTheDay`,

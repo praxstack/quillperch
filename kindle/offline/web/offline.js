@@ -37,7 +37,7 @@
     telling = !message && !failed && !closing;
     if (telling && repairNotice) {
       message = "One of the two saved copies of your desk was damaged. It was rebuilt from the other. Check your latest change. ";
-      action = function () { repairNotice = false; say(""); };
+      action = function () { repairNotice = false; send("kept", token, "rebuilt", function () {}); say(""); };
       label = "Close";
     } else if (telling && draftNotice) {
       message = "Some drafts could not be read. We kept the original file. ";

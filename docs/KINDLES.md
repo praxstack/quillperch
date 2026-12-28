@@ -30,6 +30,18 @@ The 7-inch Colorsoft shares a size with grey models, so that size also needs
 a known grey model code. The check stays on the Kindle. The desk reads the
 window edge and the top of the keyboard when they are in use.
 
+A 600 by 800 screen keeps the shorter check of version 0.28 as well: 8-bit
+depth and that size. So an update cannot refuse a Kindle on which the desk
+already opened. If its row length is unknown, only pictures of the screen are
+refused.
+
+On any other Kindle that the check refuses, the tile says "This Kindle's
+screen is not supported." Nothing changes, and the Kindle works as before.
+**Go back** is on the desk page, so you cannot reach it from there. To return
+to an earlier version, download its Kindle zip and copy it over with
+[the same steps](../README.md#install-on-the-kindle) as an update. Your saved
+work stays.
+
 Your own wallpapers are still made for the 600 by 800 screen, whichever Kindle
 you have. Larger screens enlarge them, so they look softer there. The built in
 wallpapers are drawn at full size.

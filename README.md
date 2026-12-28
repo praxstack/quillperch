@@ -17,7 +17,7 @@ It works offline and needs no account. A Mac app is optional. It keeps the same 
 | **Hard days** | Park a stray thought without leaving the timer. There is no streak to break |
 | **Remember** | Revision cards that come back in ten minutes, a day, then up to 90 days |
 | **Look** | Seven looks, digital or analogue clock, quotes, wallpapers and your own pictures. Turn it any way up |
-| **Connect** | With a Mac: calendars, Obsidian or any Markdown folder, Apple Reminders, Todoist, Notion and an optional [focus timer](docs/ADD-ONS.md). All are off until you choose them |
+| **Connect** | With a Mac: calendars, Obsidian or any Markdown folder, Apple Reminders, Todoist, Notion, your Kindle highlights and an optional [focus timer](docs/ADD-ONS.md). All are off until you choose them |
 
 ## What you need
 

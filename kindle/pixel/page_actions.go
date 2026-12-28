@@ -16,13 +16,6 @@ type parkedThought struct {
 	Done     bool
 }
 
-type cardReview struct{ Days, Due int64 }
-
-const (
-	builtInCards = 7               // the sample cards come first in the reviews
-	cardOver     = 253402300799999 // a removed card is due at the end of time
-)
-
 func waiting(d *desk) ([]string, []parkedThought) {
 	var ids []string
 	var rows []parkedThought
@@ -225,17 +218,7 @@ func cmdQuoteNext(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	return saved(rev, "The desk shows another quote.", nil), nil
 }
 
-// dueCards are the person's own. The sample cards are on the desk only.
-func dueCards(d *desk, now time.Time) []int {
-	due := []int{}
-	for i, c := range d.Extra {
-		if len(c) == 3 && d.Reviews[strconv.Itoa(builtInCards+i)].Due <= now.UnixMilli() {
-			due = append(due, i)
-		}
-	}
-	return due
-}
-
+// cmdCardDue lists the person's own cards. The sample cards are on the desk only.
 func cmdCardDue(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	if err := count(pos, 0, 0, "card due"); err != nil {
 		return nil, err
@@ -244,11 +227,14 @@ func cmdCardDue(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	if err != nil {
 		return nil, err
 	}
-	cards, b := []map[string]any{}, strings.Builder{}
-	for _, i := range dueCards(d, x.now()) {
-		c := d.Extra[i]
-		cards = append(cards, map[string]any{"number": i + 1, "subject": c[0], "question": c[1]})
-		fmt.Fprintf(&b, "%4d  %s: %s\n", i+1, oneLine(c[0]), oneLine(c[1]))
+	cards, b := []map[string]string{}, strings.Builder{}
+	for _, card := range d.activeCards() {
+		if d.Reviews[card.name].Due > x.now().UnixMilli() {
+			continue
+		}
+		c := card.words
+		cards = append(cards, map[string]string{"id": card.id, "subject": c[0], "question": c[1]})
+		b.WriteString(card.id + "  " + oneLine(c[0]) + ": " + oneLine(c[1]) + "\n")
 	}
 	if len(cards) == 0 {
 		b.WriteString("None of your own cards is due.")
@@ -256,86 +242,76 @@ func cmdCardDue(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	return saved(d.Revision, b.String(), map[string]any{"cards": cards}), nil
 }
 
+func (d *desk) card(id string) (*listedCard, error) {
+	cards, ids := d.activeCards(), []string{}
+	for _, c := range cards {
+		ids = append(ids, c.id)
+	}
+	id, err := match(ids, id)
+	if err != nil {
+		return nil, err
+	}
+	return &cards[slices.Index(ids, id)], nil
+}
+
 func cmdCardReview(x *tool, pos []string, _ map[string]string) (*answer, error) {
-	const form = "card review <number> [again|hard|good]"
+	const form = "card review <id> [again|hard|good]"
 	if err := count(pos, 1, 2, form); err != nil {
 		return nil, err
 	}
-	n, err := strconv.Atoi(pos[0])
-	grade := -1
-	if len(pos) == 2 {
-		if grade = slices.Index([]string{"again", "hard", "good"}, pos[1]); grade < 0 {
-			return nil, usage("Use: pixel " + form)
-		}
-	}
-	if err != nil {
-		return nil, usage("Give the card's number from: pixel card due")
-	}
-	name := strconv.Itoa(builtInCards + n - 1)
-	card := func(d *desk) ([]string, error) {
-		if n < 1 || n > len(d.Extra) || len(d.Extra[n-1]) != 3 || d.Reviews[name].Due == cardOver {
-			return nil, refused("There is no card "+pos[0]+".", "See yours with: pixel card due")
-		}
-		return d.Extra[n-1], nil
-	}
-	if grade < 0 {
+	if len(pos) == 1 {
 		d, err := x.client.desk()
 		if err != nil {
 			return nil, err
 		}
-		c, err := card(d)
+		card, err := d.card(pos[0])
 		if err != nil {
 			return nil, err
 		}
-		return saved(d.Revision, oneLine(c[1])+"\n      "+indent(c[2]), map[string]any{"number": n, "subject": c[0], "question": c[1], "answer": c[2]}), nil
+		c := card.words
+		return saved(d.Revision, oneLine(c[1])+"\n      "+indent(c[2]), map[string]any{"id": card.id, "subject": c[0], "question": c[1], "answer": c[2]}), nil
 	}
-	var next cardReview
-	var chosen []string
-	var was cardReview
+	grade := slices.Index([]string{"again", "hard", "good"}, pos[1])
+	if grade < 0 {
+		return nil, usage("Use: pixel " + form)
+	}
+	var chosen *listedCard
+	var was, next cardReview
 	place, equal, same := 0, 0, 0
 	rev, err := x.change(func(d *desk, now time.Time) ([]op, bool, error) {
-		alike := func() (at []int) {
-			for i, c := range d.Extra {
-				if slices.Equal(c, chosen) && d.Reviews[strconv.Itoa(builtInCards+i)].Due != cardOver {
-					at = append(at, i)
-				}
-			}
-			return at
-		}
 		if chosen == nil {
-			c, err := card(d)
-			if err != nil {
+			var err error
+			if chosen, err = d.card(pos[0]); err != nil {
 				return nil, false, err
 			}
-			chosen, was = c, d.Reviews[name]
+			was = d.Reviews[chosen.name]
 		}
 		// A sync in between can move, remove or grade the card. While as many
 		// cards as before have its words and its review, it is one of them.
-		cards := alike()
-		found := slices.DeleteFunc(slices.Clone(cards), func(i int) bool { return d.Reviews[strconv.Itoa(builtInCards+i)] != was })
+		cards := slices.DeleteFunc(d.activeCards(), func(c listedCard) bool { return c.words != chosen.words })
+		found := slices.DeleteFunc(slices.Clone(cards), func(c listedCard) bool { return d.Reviews[c.name] != was })
 		if equal == 0 {
-			place, equal, same = slices.Index(found, n-1), len(cards), len(found)
+			place, equal, same = slices.Index(found, *chosen), len(cards), len(found)
 		}
-		at := 0
 		switch {
 		case len(found) >= same:
-			at = found[place]
+			chosen = &found[place]
 		case equal == 1 && len(cards) == 1:
-			at = cards[0]
+			chosen = &cards[0]
 		default:
 			return nil, false, refused("The cards changed in between.", "Look again with: pixel card due")
 		}
-		n, name = at+1, strconv.Itoa(builtInCards+at)
 		// The page's own steps. Good doubles the wait, up to 90 days.
-		next = cardReview{Days: int64(grade)}
+		next = cardReview{Days: grade}
 		if grade == 2 {
-			next.Days = min(90, max(1, d.Reviews[name].Days)*2)
+			next.Days = min(90, max(1, d.Reviews[chosen.name].Days)*2)
 		}
 		next.Due = now.UnixMilli() + 600000
 		if next.Days > 0 {
-			next.Due = now.UnixMilli() + next.Days*86400000
+			next.Due = now.UnixMilli() + int64(next.Days)*86400000
 		}
-		return []op{{"kind": "GradeCard", "name": name, "value": map[string]int64{"days": next.Days, "due": next.Due}}}, false, nil
+		edit, _ := d.gradeCard(chosen.name, next)
+		return []op{edit}, false, nil
 	})
 	if err != nil {
 		return nil, err
@@ -344,9 +320,9 @@ func cmdCardReview(x *tool, pos []string, _ map[string]string) (*answer, error) 
 	if next.Days == 1 {
 		when = "tomorrow"
 	} else if next.Days > 1 {
-		when = "in " + itoa(next.Days) + " days"
+		when = "in " + strconv.Itoa(next.Days) + " days"
 	}
-	return saved(rev, "The card comes back "+when+".", map[string]any{"number": n, "days": next.Days, "due": next.Due}), nil
+	return saved(rev, "The card comes back "+when+".", map[string]any{"id": chosen.id, "days": next.Days, "due": next.Due}), nil
 }
 
 func cmdSync(x *tool, pos []string, _ map[string]string) (*answer, error) {
@@ -422,22 +398,4 @@ func cmdPairRemove(x *tool, pos []string, _ map[string]string) (*answer, error) 
 		return nil, err
 	}
 	return &answer{map[string]any{"state": r.State}, r.Message}, nil
-}
-
-func cmdConnectPick(x *tool, pos []string, _ map[string]string) (*answer, error) {
-	if err := count(pos, 2, 2, "connect pick <id> <item>"); err != nil {
-		return nil, err
-	}
-	var data map[string]any
-	q := map[string]string{"action": "pick", "id": pos[0], "target": pos[1]}
-	if err := x.client.json("POST", "/connect", encode(q), 42*time.Second, &data); err != nil {
-		return nil, err
-	}
-	message := "Sent the task to the desk."
-	if v, ok := data["connector"].(map[string]any); ok {
-		if s, _ := v["notice"].(string); s != "" {
-			message = s
-		}
-	}
-	return &answer{data, message}, nil
 }

@@ -48,10 +48,10 @@ test("details are fetched on demand",()=>{
  assert.ok(p.find("<script>"));
 });
 
-test("all nine names appear before the reply on either device",()=>{
+test("all ten names appear before the reply on either device",()=>{
  for(const mac of [false,true]){
   const p=panel(mac,{hold:true});
-  assert.equal(p.all().filter(n=>n.className==="connectorRow").length,9);
+  assert.equal(p.all().filter(n=>n.className==="connectorRow").length,10);
   assert.ok(p.find("Notion"));assert.ok(p.find("Calendars on this Mac"));
  }
 });

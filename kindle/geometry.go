@@ -10,6 +10,10 @@ import (
 )
 
 func checkPanel(screen *x.ScreenInfo) error {
+	// Versions up to 0.28 asked for no more than this window size.
+	if screen.WidthInPixels == 600 && screen.HeightInPixels == 800 {
+		return nil
+	}
 	layout, err := panel.Read("/sys/class/graphics/fb0", "/proc/usid")
 	if err != nil {
 		return err

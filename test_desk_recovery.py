@@ -303,9 +303,13 @@ def test_desk_recovery():
             assert page.evaluate("state.tasks[0]==='Synthetic-only'")
             note = page.locator("[role=status]", has_text="rebuilt from the other")
             expect(note).to_be_visible()
-            note.get_by_role("button", name="Close").tap()
+            # A reload before anyone read it says it again.
+            page.reload()
+            expect(note).to_be_visible()
+            with page.expect_response("**/v2/kept"):
+                note.get_by_role("button", name="Close").tap()
             expect(note).to_be_hidden()
-            # Said once. A reload in the same session does not bring it back.
+            # Said until then. A later reload does not bring it back.
             page.reload()
             expect(page.locator("#connect")).to_have_text("Saved here")
             assert note.count() == 0
