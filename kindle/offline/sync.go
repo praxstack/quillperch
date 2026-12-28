@@ -59,15 +59,40 @@ func skewed(ms int64) int64 {
 }
 
 // clockHeader carries the Mac's time in the answer to a short request. With a
-// desk it carries how many milliseconds the reader found that clock ahead of
-// its own. One message cannot tell a clock difference from a late start, such
-// as a radio that was asleep. A request with its answer bounds it from both
-// sides. Older builds send neither, and then the one message has to do.
+// desk it carries the lead that the reader found from those answers. One
+// message cannot tell a clock difference from a late start, such as a radio
+// that was asleep. Older builds send neither, and then it has to do.
 const clockHeader = "X-Pixel-Clock"
 
-// between returns the smallest lead of another clock that explains what it said
-// in answer to a request sent and heard at these times on this one.
-func between(sent, said, heard int64) int64 { return max(said-heard, min(said-sent, 0)) }
+// lead is the least and the most, in milliseconds, that the Mac's clock can be
+// ahead of the reader's. A message to the Mac limits the most, because it
+// cannot arrive before it was sent. A message from the Mac limits the least.
+type lead struct{ least, most int64 }
+
+func (l lead) and(m lead) lead { return lead{max(l.least, m.least), min(l.most, m.most)} }
+
+// possible is false when one of the clocks was set between the messages.
+func (l lead) possible() bool { return l.least <= l.most }
+
+// likely is the smallest difference that explains every message. See skewed.
+func (l lead) likely() int64 {
+	if skewed(l.least) == 0 && skewed(l.most) == 0 {
+		return 0
+	}
+	return max(l.least, min(l.most, 0))
+}
+
+func (l lead) String() string {
+	return strconv.FormatInt(l.least, 10) + " " + strconv.FormatInt(l.most, 10)
+}
+
+func readLead(text string) (l lead, ok bool) {
+	least, most, _ := strings.Cut(text, " ")
+	var bad, worse error
+	l.least, bad = strconv.ParseInt(least, 10, 64)
+	l.most, worse = strconv.ParseInt(most, 10, 64)
+	return l, bad == nil && worse == nil && l.possible()
+}
 
 const agendaUnread = "unread"
 
@@ -639,16 +664,19 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 	q.awakeOK = r.Header.Get(awakeHeader) == "1"
 	q.reads = r.Header.Get(timerHeader) == timerAny
 	q.knows = r.Header.Get(featuresHeader)
-	skew := arrived - q.Now
-	if ahead, err := strconv.ParseInt(r.Header.Get(clockHeader), 10, 64); err == nil && skew <= maxSkew.Milliseconds() {
-		skew = min(skew, ahead) // no message arrives before it was sent
+	skew, late := skewed(arrived-q.Now), int64(0)
+	if l, ok := readLead(r.Header.Get(clockHeader)); ok {
+		if l = l.and(lead{l.least, arrived - q.Now}); l.possible() {
+			skew = l.likely()
+			late = arrived - q.Now - skew
+		}
 	}
-	if skew > maxSkew.Milliseconds() || skew < -maxSkew.Milliseconds() {
+	if max(skew, -skew, late) > maxSkew.Milliseconds() {
 		h.clocks(true)
 		w.WriteHeader(http.StatusTooEarly)
 		return
 	}
-	q.Edits = q.Edits.moved(skewed(skew))
+	q.Edits = q.Edits.moved(skew)
 	if q.Wait {
 		controller := http.NewResponseController(w)
 		_ = controller.SetReadDeadline(time.Now().Add(h.wait + 20*time.Second))
@@ -785,7 +813,7 @@ type twin struct {
 	doubt   time.Time
 	heard   int64  // when the last answer began to arrive, before its desk was read
 	said    string // the Mac's time in it
-	ahead   string // how far the Mac's clock is ahead, empty with an older Mac
+	ahead   *lead  // how far the Mac's clock is ahead, nil with an older Mac
 	asked   bool   // the Mac has answered since the last failure
 	awakeOK bool
 	reads   bool // and knows every timer
@@ -1186,20 +1214,25 @@ func (c *twin) round(ctx context.Context) error {
 	if c.loseReply != nil && c.loseReply() {
 		return errPeer
 	}
-	behind := c.heard - reply.Now
-	if ahead, err := strconv.ParseInt(c.ahead, 10, 64); err == nil {
-		if behind+ahead >= clockSure.Milliseconds() {
-			// Late, or a clock was set during a long wait. Ask which.
-			if err = c.compareClocks(ctx); err != nil {
-				return err
-			}
-			if ahead, err = strconv.ParseInt(c.ahead, 10, 64); err != nil {
-				return errPeer
+	behind := skewed(c.heard - reply.Now)
+	if c.ahead != nil {
+		told := lead{reply.Now - c.heard, math.MaxInt64}
+		if !c.ahead.and(told).possible() || c.ahead.least-told.least >= clockSure.Milliseconds() {
+			// Late, or a clock was set during a long wait. Ask which. Without
+			// an answer, go by what is known: the desk itself has arrived.
+			known := c.ahead
+			again, done := context.WithTimeout(ctx, 5*time.Second)
+			err := c.compareClocks(again)
+			done()
+			if err != nil || c.ahead == nil {
+				c.ahead = known
 			}
 		}
-		behind = min(behind, -ahead)
+		if l := c.ahead.and(told); l.possible() {
+			behind = -l.likely()
+		}
 	}
-	got.Edits = reply.Edits.moved(skewed(behind))
+	got.Edits = reply.Edits.moved(behind)
 	// Fetch new pictures first, so the page never shows an empty frame. A slow
 	// picture must not hold up the edit itself.
 	brief, done := context.WithTimeout(ctx, 2*time.Second)
@@ -1247,12 +1280,11 @@ func (c *twin) round(ctx context.Context) error {
 const clockSure = time.Second
 
 // compareClocks asks the Mac for its time. The first answer can be slow because
-// the radio or the connection had to wake, so it asks again and keeps the
-// quickest.
+// the radio or the connection had to wake, so it asks again until all answers
+// together are exact enough.
 func (c *twin) compareClocks(ctx context.Context) error {
-	c.ahead = ""
-	best := int64(math.MaxInt64)
-	for try := 0; try < 3 && best >= clockSure.Milliseconds(); try++ {
+	c.ahead = nil
+	for range 3 {
 		sent := c.now()
 		if _, _, err := c.fetch(ctx, "HEAD", "/v2/sync/agenda", nil, 0); err != nil {
 			return err
@@ -1261,9 +1293,18 @@ func (c *twin) compareClocks(ctx context.Context) error {
 		if err != nil {
 			return nil
 		}
-		if took := c.heard - sent; took >= 0 && took < best {
-			best = took
-			c.ahead = strconv.FormatInt(skewed(between(sent, said, c.heard)), 10)
+		found := lead{said - c.heard, said - sent}
+		if !found.possible() {
+			continue // the clock here was set meanwhile
+		}
+		if c.ahead != nil {
+			if both := c.ahead.and(found); both.possible() {
+				found = both
+			}
+		}
+		c.ahead = &found
+		if found.most-found.least < clockSure.Milliseconds() {
+			break
 		}
 	}
 	return nil
@@ -1388,8 +1429,8 @@ func (c *twin) fetch(ctx context.Context, method, path string, body []byte, limi
 	req.Header.Set(awakeHeader, "1")
 	req.Header.Set(timerHeader, timerAny)
 	req.Header.Set(featuresHeader, announced)
-	if method == "POST" && c.ahead != "" {
-		req.Header.Set(clockHeader, c.ahead)
+	if method == "POST" && c.ahead != nil {
+		req.Header.Set(clockHeader, c.ahead.String())
 	}
 	c.asked = false
 	resp, err := c.client.Do(req)
