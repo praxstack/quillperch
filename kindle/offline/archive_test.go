@@ -228,6 +228,7 @@ func TestOldYearsLeaveBothDesks(t *testing.T) {
 		t.Fatal("moved before the Kindle was met", err)
 	}
 	p.meet()
+	p.meet() // the next request tells the Mac that its answer arrived
 	if err := p.mac.archiveOld(); err != nil || boundary(t, p.mac) == "" {
 		t.Fatal("nothing moved", err)
 	}

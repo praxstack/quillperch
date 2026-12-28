@@ -711,6 +711,7 @@ func (h *hub) sync(w http.ResponseWriter, r *http.Request) {
 		if agreed {
 			// Only now is it certain that the reader has it too.
 			h.now.settle(asked)
+			h.a.agrees(q.knows)
 		}
 		// The reader is waiting for news. Answer, so it starts a new exchange.
 		last = last || h.now.asked.Load() > asked
@@ -1205,6 +1206,7 @@ func (c *twin) round(ctx context.Context) error {
 		return err
 	}
 	c.a.setCapturesFull(reply.CapturesFull)
+	c.a.agrees(knows)
 	c.full = false
 	c.learn(reply.Addresses)
 	if reply.Agenda != agenda {

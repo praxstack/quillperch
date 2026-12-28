@@ -368,7 +368,10 @@ func yearsIn(s fields) []string {
 }
 
 // archiveOld trims a desk that comes near the limit. The other device has to
-// understand it first, or the two could no longer share a desk.
+// understand it first, or the two could no longer share a desk. Both must also
+// have agreed on a desk since they met: minutes that each earned alone add up
+// in a merge, but in the year files only the larger number would stay. Minutes
+// are only ever added to the present day, so old ones stay equal after that.
 func (a *app) archiveOld() error {
 	if a.link().status != nil && !a.peerArchives.Load() {
 		return nil
@@ -387,8 +390,15 @@ func (a *app) archiveOld() error {
 	return err
 }
 
-// meets notes whether the other device can read a trimmed desk.
+// meets notes at once when the other device cannot read a trimmed desk.
 func (a *app) meets(features string) {
+	if !understands(features, archiveFeature) {
+		a.peerArchives.Store(false)
+	}
+}
+
+// agrees is called when both devices hold the same desk.
+func (a *app) agrees(features string) {
 	if now := understands(features, archiveFeature); a.peerArchives.Swap(now) != now && now {
 		select {
 		case a.tidyNow <- struct{}{}:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -233,10 +234,61 @@ func TestCorrectingTheDateKeepsTheArchiveInView(t *testing.T) {
 
 func TestMeetingTheOtherDeviceStartsAPass(t *testing.T) {
 	a := openDesk(t, filepath.Join(privateRoot(t), "desk"), newDesk(time.Now()))
-	a.meets("")
 	a.meets(announced)
-	a.meets(announced)
+	if a.agrees(""); len(a.tidyNow) != 0 {
+		t.Fatal("a pass before both hold the same desk")
+	}
+	a.agrees(announced)
+	a.agrees(announced)
 	if len(a.tidyNow) != 1 {
 		t.Fatal("no pass was asked for")
+	}
+}
+
+// Two devices that were apart for years add their minutes up before a year
+// moves. In the year files only the larger number would stay.
+func TestMinutesEarnedApartAddUpBeforeTheyMove(t *testing.T) {
+	raw := bigDesk(7)
+	p := newSyncPair(t, raw, raw)
+	defer func() { p.stopHub() }()
+	p.linked()
+	p.meet()
+	day := fmt.Sprint(time.Now().UTC().Year()-6, "-05-06")
+	earn := func(a *app, minutes int64) {
+		if _, err := a.update(func(state json.RawMessage) (json.RawMessage, error) {
+			var s fields
+			history := map[string]int64{}
+			deskDecode(state, &s)
+			deskDecode(s["history"], &history)
+			history[day] += minutes
+			s["history"] = encoded(history)
+			return encoded(s), nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := pastDays(raw)[day[:4]].History[day]
+	earn(p.mac, 25)
+	earn(p.reader, 30)
+	// Both start again, and look at the desk as soon as they hear of each other.
+	for _, a := range []*app{p.mac, p.reader} {
+		a.peerArchives.Store(false)
+		a.meets(announced)
+		if err := a.archiveOld(); err != nil || boundary(t, a) != "" {
+			t.Fatal("moved before both agreed", err)
+		}
+	}
+	p.meet()
+	p.meet() // the next request tells the Mac that its answer arrived
+	for _, a := range []*app{p.mac, p.reader} {
+		if err := a.archiveOld(); err != nil || boundary(t, a) == "" {
+			t.Fatal("nothing moved", err)
+		}
+	}
+	p.meet()
+	for _, a := range []*app{p.mac, p.reader} {
+		if days, err := loadYear(a.dir, day[:4]); err != nil || days.History[day] != before+55 {
+			t.Error("minutes", days.History[day], "of", before+55, err)
+		}
 	}
 }

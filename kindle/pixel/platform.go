@@ -81,10 +81,13 @@ func (x *tool) startHelper() error {
 	if _, err := os.Stat(helper); err != nil {
 		return err
 	}
-	if runtime.GOOS == "linux" && systemd("start", unitName) == nil {
-		return nil
-	}
 	folder := dataFolder()
+	// The service keeps the folder it was set up with, which can be another one.
+	if text, err := unit(helper, dataFolder()); runtime.GOOS == "linux" && err == nil {
+		if set, err := os.ReadFile(unitPath()); err == nil && string(set) == text && systemd("start", unitName) == nil {
+			return nil
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(folder), 0755); err != nil {
 		return err
 	}
@@ -177,7 +180,7 @@ func (x *tool) loginService(action string) (*answer, error) {
 		if _, err := os.Stat(helper); err != nil {
 			return nil, noHelper()
 		}
-		text, err := unit(helper, os.Getenv("QUILLPERCH_DATA"))
+		text, err := unit(helper, dataFolder())
 		if err != nil {
 			return nil, err
 		}

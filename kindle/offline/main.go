@@ -83,7 +83,7 @@ type app struct {
 	capturesFull         atomic.Bool   // open thoughts do not fit together
 	years                yearCache
 	tidyNow              chan struct{}                         // the other device turned out to know the archive
-	peerArchives         atomic.Bool                           // the other device can read a trimmed desk
+	peerArchives         atomic.Bool                           // both hold one desk, and the other device can read a trimmed one
 	timerHeld            atomic.Bool                           // a peer cannot read this timer
 	looked               atomic.Pointer[time.Time]             // when the page last asked for news
 	linkMu               sync.RWMutex                          // guards the four fields that sync sets

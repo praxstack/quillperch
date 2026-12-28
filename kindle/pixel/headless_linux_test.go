@@ -91,6 +91,39 @@ esac
 	}
 }
 
+// The service keeps the folder it was set up with. Starting it for another
+// folder would leave the asked desk closed.
+func TestAServiceForAnotherFolderIsNotStarted(t *testing.T) {
+	f := headless(t)
+	bin := filepath.Join(f.dir, "bin")
+	os.Mkdir(bin, 0700)
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/sh\necho \"$*\" >>\"$(dirname \"$0\")/asked\"\n"), 0700)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(f.dir, "config"))
+	exe, _ := os.Executable()
+	beside := filepath.Join(filepath.Dir(exe), "desk-server")
+	if err := os.Symlink(server, beside); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(beside) })
+	x := &tool{client: newClient(f.socket), now: time.Now}
+	t.Cleanup(func() { x.closeMac() })
+	os.MkdirAll(filepath.Dir(unitPath()), 0755)
+	for _, folder := range []string{os.Getenv("QUILLPERCH_DATA"), "/another"} {
+		text, err := unit(macHelper(), folder)
+		if err != nil || os.WriteFile(unitPath(), []byte(text), 0644) != nil || x.startHelper() != nil {
+			t.Fatal("did not start", err)
+		}
+		_, err = os.Lstat(filepath.Join(os.Getenv("QUILLPERCH_DATA"), "helper.log"))
+		if own := folder != "/another"; own != os.IsNotExist(err) {
+			t.Fatal(folder, "was started the wrong way", err)
+		}
+	}
+	if asked, _ := os.ReadFile(filepath.Join(bin, "asked")); strings.Count(string(asked), "start") != 1 {
+		t.Fatal(string(asked))
+	}
+}
+
 func TestLinuxNeighbours(t *testing.T) {
 	table := linuxARP(`IP address       HW type     Flags       HW address            Mask     Device
 10.0.0.5         0x1         0x2         aa:bb:cc:dd:ee:0f     *        wlan0
