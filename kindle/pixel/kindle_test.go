@@ -119,7 +119,7 @@ case "$2" in state) echo active;; activeApp) echo Home;; battLevel) echo 72;; es
 			a.data["savedError"] != saved || strings.Contains(a.text, ", paired.") || strings.Contains(a.text+string(encode(a.data)), "private") {
 			t.Errorf("unexpected status %s %s", a.text, encode(a.data))
 		}
-		if strings.Contains(a.text, "previously reported") != (saved != "" && mac != "connected") {
+		if strings.Contains(a.text, "previously reported") != (saved != "" && mac != "connected" && a.data["kindleSync"] == "unknown") {
 			t.Errorf("unexpected saved error visibility for %s: %q", mac, a.text)
 		}
 		for _, word := range words {
@@ -139,6 +139,25 @@ case "$2" in state) echo active;; activeApp) echo Home;; battLevel) echo 72;; es
 	t.Setenv("HEALTH", `{"build":"0.28.2","first":true,"ready":false}`)
 	x.client.http.Transport = macStatusReply(`{"peer":{"state":"away"}}`)
 	check("onFile", "away", "pair", "Start a new desk", "Mac reports the Kindle is away")
+	// The Kindle's own live word is newer than its saved error.
+	x.client.http.Transport = macStatusReply(`{"peer":{"state":"away"}}`)
+	for state, words := range map[string]string{
+		"pair":      "The Kindle refuses the pairing. Check that the date is right on both. If it is, unpair and pair them again.",
+		"connected": "The Kindle reports a connection.",
+		"off":       "Sync is off on the Kindle.",
+		"private":   "",
+	} {
+		t.Setenv("HEALTH", `{"build":"0.28.2","ready":true,"syncState":"`+state+`"}`)
+		if words == "" {
+			check("onFile", "away", "pair", "Mac reports the Kindle is away", "Kindle previously reported")
+			continue
+		}
+		check("onFile", "away", "pair", words)
+		a, err := x.run([]string{"kindle", "status"})
+		if err != nil || a.data["kindleSync"] != state || strings.Contains(a.text, "previously") {
+			t.Errorf("live state %s gave %v %v", state, a, err)
+		}
+	}
 	write("pair/.new-pairing", "")
 	write("us/pixel-versions/status", `{"error":"private"}`)
 	x.client.http.Transport = macStatusReply(`{"peer":{"state":"private"}}`)

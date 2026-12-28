@@ -286,12 +286,13 @@ func (k kindle) status(mac *client) (*answer, error) {
 	if len(lines) != 6 || lines[0] == "" || lines[1] == "" {
 		return nil, internal("The Kindle sent an incomplete status.")
 	}
-	live, saved, _ := strings.Cut(lines[5], "\n")
+	page, saved, _ := strings.Cut(lines[5], "\n")
 	var health struct {
-		Build string
-		First bool
+		Build     string
+		First     bool
+		SyncState string
 	}
-	healthOK := json.Unmarshal([]byte(live), &health) == nil
+	healthOK := json.Unmarshal([]byte(page), &health) == nil
 	if !healthOK || !versionPattern.MatchString(health.Build) {
 		health.Build = "unknown"
 	}
@@ -331,12 +332,19 @@ func (k kindle) status(mac *client) (*answer, error) {
 	} else {
 		line += " Mac sync status unknown."
 	}
+	// Older builds and a recovery page do not say this.
+	v["kindleSync"] = "unknown"
+	live := healthOK && kindleSyncWords[health.SyncState] != ""
+	if live {
+		v["kindleSync"] = health.SyncState
+		line += " " + kindleSyncWords[health.SyncState]
+	}
 	// A saved error can survive a successful sync. Only show known categories.
 	var report struct{ Error string }
 	v["savedError"] = ""
 	if json.Unmarshal([]byte(saved), &report) == nil && savedIssues[report.Error] != "" {
 		v["savedError"] = report.Error
-		if v["macSync"] != "connected" {
+		if !live && v["macSync"] != "connected" {
 			line += " The Kindle previously reported " + savedIssues[report.Error] + "."
 		}
 	}
@@ -352,6 +360,18 @@ var macSyncWords = map[string]string{
 	"copy":      "The Mac reports that one desk could not save.",
 	"update":    "The Mac reports that the desks need an update.",
 	"deaf":      "The Mac cannot listen for the Kindle.",
+}
+
+var kindleSyncWords = map[string]string{
+	"off":       "Sync is off on the Kindle.",
+	"connected": "The Kindle reports a connection.",
+	"away":      "The Kindle reports the Mac is away.",
+	"pair":      "The Kindle refuses the pairing. Check that the date is right on both. If it is, unpair and pair them again.",
+	"clock":     "The Kindle reports that the clocks disagree.",
+	"copy":      "The Kindle reports that one desk could not save.",
+	"update":    "The Kindle reports that the desks need an update.",
+	"timer":     "The Kindle shares everything except the timer. Update Quillperch on the Mac.",
+	"captures":  "The Kindle reports that the thought lists are full.",
 }
 
 var savedIssues = map[string]string{
