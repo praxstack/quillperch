@@ -1112,6 +1112,9 @@ body.press .card {
 #panel #choices button:nth-child(n + 4) {
   grid-column: span 3;
 }
+#panel #choices button:nth-child(n + 8) {
+  grid-column: span 2;
+}
 #panel #choices button:hover {
   border-color: var(--accent);
   box-shadow: 0 5px 18px #14193a24;
@@ -1692,7 +1695,7 @@ nav #agenda span {
   #panel #choices button:nth-child(n + 4) {
     grid-column: span 3;
   }
-  #panel #choices button:last-child {
+  #panel #choices button:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
   #reviewGrid,
@@ -1792,7 +1795,7 @@ body.drawn header #viewBack { margin-right: auto }
 .pv-botanical { --ink: #24342a; --mid: #4d5c50; --line: #cfd2bf; --accent: #2f5d43; --on-accent: #fbfaf3; --sheet: #fbfaf3; --surface: #fffefa; --tint: #e9eddf; --hero: #f1f0e3; --hero-ink: #24342a }
 .pv-month { --ink: #191919; --mid: #4c4c4c; --line: #cccccc; --accent: #c8271b; --on-accent: #ffffff; --sheet: #ffffff; --surface: #ffffff; --tint: #f2f2f2; --hero: #ffffff; --hero-ink: #191919 }
 @media (min-width: 800px) {
-  body.blueprint { --ink: #ffffff; --mid: #dbe8f6; --line: #7fa3cb; --accent: #ffffff; --on-accent: #174a80; --sheet: #174a80; --surface: #174a80; --tint: #2a5c93; --hero: #174a80; --hero-ink: #ffffff }
+  body.blueprint { color-scheme: dark; --ink: #ffffff; --mid: #dbe8f6; --line: #7fa3cb; --accent: #ffffff; --on-accent: #174a80; --sheet: #174a80; --surface: #174a80; --tint: #2a5c93; --hero: #174a80; --hero-ink: #ffffff }
   body.botanical { --ink: #24342a; --mid: #4d5c50; --line: #cfd2bf; --accent: #2f5d43; --on-accent: #fbfaf3; --sheet: #fbfaf3; --surface: #fffefa; --tint: #e9eddf; --hero: #f1f0e3; --hero-ink: #24342a }
   body.month { --ink: #191919; --mid: #4c4c4c; --line: #cccccc; --accent: #c8271b; --on-accent: #ffffff; --sheet: #ffffff; --surface: #ffffff; --tint: #f2f2f2; --hero: #ffffff; --hero-ink: #191919 }
   body:is(.blueprint, .botanical, .month) #frame #home.illustrated:not([hidden]) {
