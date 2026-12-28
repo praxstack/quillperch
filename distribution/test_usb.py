@@ -950,6 +950,55 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         self.tile(False)
         self.assertEqual((self.root / "opened").read_text(), "one" * 2)
 
+    def test_interrupted_version_cleanup(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        oldest = versions / (versions / "current").read_text()
+        pilot = self.us / "pixel-offline/pilot"
+        pilot.write_text("two")
+        self.sign()
+        self.tile()
+        second = (versions / "current").read_text()
+        pilot.write_text("three")
+        self.sign()
+        # Stopped after saving previous, before saving current.
+        (versions / "previous").write_text(second)
+        self.tile()
+        self.assertFalse(oldest.exists())
+        self.assertEqual((versions / "previous").read_text(), second)
+        self.assertEqual((versions / second / "pixel-offline/pilot").read_text(), "two")
+        self.assertEqual((self.root / "opened").read_text(), "onetwothree")
+
+    def test_stop_during_version_removal(self):
+        self.tile()
+        versions = self.us / "pixel-versions"
+        oldest = (versions / "current").read_text()
+        pilot = self.us / "pixel-offline/pilot"
+        pilot.write_text("two")
+        self.sign()
+        self.tile()
+        # Stop after removing just the first member of the oldest copy.
+        real = shutil.which("rm")
+        rm = self.root / "rm"
+        rm.write_text(
+            '#!/bin/sh\ncase "$2" in\n'
+            '  START-HERE.txt) file=$2;;\n'
+            f'  */new.??????) file="$2/{oldest}/START-HERE.txt";;\n'
+            f'  *) exec {real} "$@";;\nesac\n'
+            f'{real} "$file" && touch "$HOME/stopped"\nexit 1\n'
+        )
+        rm.chmod(0o755)
+        pilot.write_text("three")
+        self.sign()
+        self.tile()
+        self.assertTrue((self.root / "stopped").exists())
+        rm.unlink()
+        self.tile()
+        self.assertEqual(
+            {p.name for p in versions.iterdir() if p.is_dir()},
+            {(versions / name).read_text() for name in ("current", "previous")},
+        )
+
     def allow_tidy(self):
         reader = self.us / "pixel-offline/reader"
         reader.write_text(
@@ -959,6 +1008,67 @@ while [ ! -f "$HOME/stop" ]; do sleep 0.05; done
         quick = self.root / "sleep"
         quick.write_text(f'#!/bin/sh\n[ "$1" = 30 ] || exec {REAL_SLEEP} "$@"\n')
         quick.chmod(0o755)
+
+    def test_cleanup_waits_for_a_kept_previous_version(self):
+        self.allow_tidy()
+        self.tile()
+        versions = self.us / "pixel-versions"
+        oldest = versions / (versions / "current").read_text()
+        pilot = self.us / "pixel-offline/pilot"
+        pilot.write_text("two")
+        self.sign()
+        self.tile()
+        second = (versions / "current").read_text()
+        wait = self.root / "wait"
+        wait.touch()
+        for missing in ("", "0" * 64):
+            with self.subTest(previous=missing):
+                (versions / "previous").write_text(missing)
+                self.tile()
+                self.assertTrue((oldest / "SHA256SUMS").is_file())
+        # A successful update supplies a known previous version again.
+        wait.unlink()
+        pilot.write_text("three")
+        self.sign()
+        self.tile()
+        self.assertEqual((versions / "previous").read_text(), second)
+        self.assertFalse(oldest.exists())
+
+    def test_only_intact_unused_programs_are_removed(self):
+        versions = self.us / "pixel-versions"
+        self.allow_tidy()
+        self.tile()
+        previous = versions / (versions / "current").read_text()
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        self.tile()
+        current = versions / (versions / "current").read_text()
+        # Both pointers were saved, but cleanup never ran.
+        obsolete = self.snapshot("obsolete")
+        damaged = self.snapshot("damaged")
+        (damaged / "pixel-offline/pilot").write_text("changed")
+        personal = self.snapshot("personal")
+        note = personal / "pixel-offline/app/.note"
+        note.write_text("my words")
+        linked = self.snapshot("linked")
+        app = linked / "pixel-offline/app"
+        app.rename(self.root / "app")
+        app.symlink_to(self.root / "app")
+        alias = self.snapshot("alias")
+        alias.rename(self.root / "saved")
+        alias.symlink_to(self.root / "saved")
+        (self.us / "pixel-offline/pilot").write_text("two")
+        self.sign()
+        (self.root / "wait").touch()
+        self.tile()
+        for folder in (current, previous, damaged, personal, linked, alias):
+            with self.subTest(folder=folder):
+                self.assertTrue((folder / "SHA256SUMS").is_file())
+                self.assertTrue((folder / "pixel-offline/app/index.html").is_file())
+        self.assertEqual(note.read_text(), "my words")
+        self.assertTrue(alias.is_symlink())
+        self.assertTrue(app.is_symlink())
+        self.assertFalse(obsolete.exists())
 
     def test_snapshot_repair(self):
         self.tile()
