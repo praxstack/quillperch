@@ -227,7 +227,8 @@ function paintView(view, width, height, d) {
   }
   var cell, node, room;
   // Keep clear of the hint. The space stays when it goes, so nothing jumps.
-  var gap = picture ? 0 : Math.max(46, Math.round(small * 0.07));
+  var unit = window.deskPanelScale || 1;
+  var gap = picture ? 0 : Math.max(Math.round(46 * unit), Math.round(small * 0.07));
   height -= gap;
   function column() {
     cell = addNode(box, "div", "viewCell");
@@ -259,7 +260,7 @@ function paintView(view, width, height, d) {
       node = addNode(parent, "div", "viewQuote", line);
       node.style.maxWidth = Math.round(w * 0.92) + "px";
       node.style.fontSize = size + "px";
-      while (!fits() && size > 16) node.style.fontSize = --size + "px";
+      while (!fits() && size > Math.round(16 * unit)) node.style.fontSize = --size + "px";
     }
   }
   // The box is a table, so it grows past the screen when its text does not fit.

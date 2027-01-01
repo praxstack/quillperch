@@ -245,6 +245,9 @@
   if (window.deskContrast) root.setAttribute("data-contrast", "");
   window.addEventListener("resize", function () {
     if (wide && (state.theme === "pixel" || state.theme === "auto")) paintScene();
+    // A smaller window must not leave the field in use out of sight.
+    var focused = document.activeElement;
+    if (wide && el("panel").contains(focused)) focused.scrollIntoView({ block: "nearest" });
   });
   var icons = {
     faces: "M12 3a9 9 0 1 0 .01 0 M12 7v5l4 2",

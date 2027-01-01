@@ -1,6 +1,6 @@
 # Contributing
 
-Start with a synthetic browser profile. Protect real work before testing. Do not use personal calendars, timers or credentials as fixtures. Keep reader installation optional. Include a focused regression test and describe affected screen sizes, both landscape directions, keyboard use, entry and exit behavior.
+Start with a synthetic browser profile. Protect real work before testing. Do not use personal calendars, timers or credentials as fixtures. Keep reader installation optional. Include a focused regression test and describe affected screen sizes, both landscape directions, keyboard use, entry and exit behavior. Read the [design rules](docs/DESIGN.md) before you add a look or change a screen.
 
 ## Full source review on Apple Silicon
 

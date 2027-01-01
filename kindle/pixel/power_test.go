@@ -53,6 +53,9 @@ esac
 	f.fails(exitRefused, "kindle", "light", "0")
 }
 func TestLoginCLI(t *testing.T) {
+	if !mac {
+		t.Skip("headless_test.go covers the login service")
+	}
 	f := fakeKindle(t)
 	exe := filepath.Join(f.dir, "Applications", "Quillperch.app", "Contents", "MacOS", "PixelCompanion")
 	if err := os.MkdirAll(filepath.Dir(exe), 0700); err != nil {

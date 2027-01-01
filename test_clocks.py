@@ -11,7 +11,18 @@ from test_parity import opened, server
 
 DIALS = ["classic", "numbers", "roman", "railway", "dots", "minimal", "night"]
 DIGITS = ["plain", "flip", "segment", "pixel"]
-THEMES = ["pixel", "quiet", "press", "clean", "auto", "shelf", "type"]
+THEMES = [
+    "pixel",
+    "quiet",
+    "press",
+    "clean",
+    "auto",
+    "shelf",
+    "type",
+    "blueprint",
+    "botanical",
+    "month",
+]
 SET = "v=>{Object.assign(state,v);save();rows();update();tick()}"
 # The layout sweeps only draw. Hundreds of saves would still be queued at the end.
 SHOW = SET.replace("save();", "")

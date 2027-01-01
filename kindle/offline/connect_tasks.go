@@ -287,7 +287,7 @@ func (p taskPick) savedDay(today time.Time, ids []string, carried, alone bool) s
 }
 
 func (c *connector) deliver() error {
-	if len(c.cfg.Picks) == 0 {
+	if len(c.cfg.Picks) == 0 || !c.permitted() {
 		return nil
 	}
 	r, err := c.app.current()

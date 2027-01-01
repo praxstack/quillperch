@@ -346,6 +346,9 @@ func (a *app) setTimerHeld(on bool) {
 
 // peerNews is the sync state as the page shows it.
 func (a *app) peerNews() string {
+	if !currentPolicy().Pairing {
+		return "managed"
+	}
 	status := a.link().status
 	if status == nil {
 		return ""

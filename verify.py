@@ -44,7 +44,7 @@ with sync_playwright() as p:
             print(name, w, size)
             assert size[0] <= w
         shots.append(t.screenshot())
-    for name in ["shelf", "type"]:
+    for name in ["shelf", "type", "blueprint", "botanical", "month"]:
         choose(len(names))
         assert t.evaluate("state.theme") == name
         names.append(name)
@@ -64,6 +64,9 @@ with sync_playwright() as p:
             "Day cycle · evening",
             "Bookshelf",
             "Typewriter",
+            "Blueprint",
+            "Botanical",
+            "Month poster",
         ],
     ):
         data = base64.b64encode(shots[names.index(name)]).decode()
@@ -72,7 +75,7 @@ with sync_playwright() as p:
         "<style>body{background:#ddd;margin:0;display:flex;justify-content:center;flex-wrap:wrap;font:14px Arial}div{margin:0 10px}img{width:300px}h2{font-size:18px}</style>"
         + cards
     )
-    gallery.set_viewport_size({"width": 960, "height": 1395})
+    gallery.set_viewport_size({"width": 960, "height": 1860})
     if "--preview" in sys.argv:
         gallery.screenshot(path="preview.png")
     for h, phase in [(9, "morning"), (10, "study"), (17, "study"), (18, "night")]:

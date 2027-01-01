@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -504,6 +505,29 @@ END:VCALENDAR`
 		if err != nil || len(rows) != 0 || skipped != want {
 			t.Error(start, rows, skipped, err)
 		}
+	}
+}
+
+// A meeting of tomorrow that was moved into the past must not show at the time
+// it was moved from, also when its zone is unknown.
+func TestMovedAwayFromTomorrowUnknownZone(t *testing.T) {
+	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	data := `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:a
+DTSTART:20260201T100000Z
+RRULE:FREQ=DAILY;COUNT=60
+END:VEVENT
+BEGIN:VEVENT
+UID:a
+RECURRENCE-ID;TZID=Unknown:20260302T100000
+DTSTART;TZID=Unknown:20260210T100000
+END:VEVENT
+END:VCALENDAR`
+	skipped := 0
+	rows, err := parseFeed(data, "id", now, &skipped)
+	if err != nil || skipped != 1 || slices.ContainsFunc(rows, func(e feedEvent) bool { return e.Start == now.Add(34*time.Hour).Unix() }) {
+		t.Fatal(rows, skipped, err)
 	}
 }
 

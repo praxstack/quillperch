@@ -41,9 +41,12 @@ func cmdLight(x *tool, pos []string, _ map[string]string) (*answer, error) {
 
 // Run the installed bundle's login control before AppKit starts a window.
 // SMAppService.mainApp must run with the app's identity, not the CLI's.
-func cmdLogin(_ *tool, pos []string, _ map[string]string) (*answer, error) {
+func cmdLogin(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	if len(pos) != 1 || pos[0] != "on" && pos[0] != "off" && pos[0] != "status" {
 		return nil, usage("Use pixel login on, off or status.")
+	}
+	if !mac {
+		return x.loginService(pos[0])
 	}
 	home, _ := os.UserHomeDir()
 	for _, dir := range []string{filepath.Join(home, "Applications"), "/Applications"} {

@@ -36,12 +36,19 @@ func (d *draftFile) open(dir, writer string) (json.RawMessage, error) {
 	data, err := readBounded(d.path, maxDraftBytes)
 	if err != nil || !store.ValidDocument(data) || !validDraftMap(data, true) {
 		// Never let a later checkpoint replace the only unreadable copy.
-		if os.Rename(d.path, filepath.Join(dir, "unreadable-drafts-"+secret()+".json")) != nil {
+		if store.Rename(d.path, filepath.Join(dir, "unreadable-drafts-"+secret()+".json")) != nil {
 			d.path = ""
 		}
 		return nil, errSave
 	}
 	return data, nil
+}
+
+// close ends the page that may write drafts.
+func (d *draftFile) close() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.writer = ""
 }
 
 func (d *draftFile) save(w http.ResponseWriter, key, number string, data []byte) {

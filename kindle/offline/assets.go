@@ -12,12 +12,14 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"kindle-desk/panel/internal/panel"
+	"kindle-desk/panel/internal/store"
 )
 
-const maxAsset = 512 << 10
-const maxAssetSide = 800
+const maxAsset = panel.MaxPicture
+const maxAssetSide = panel.MaxHeight
 
 // How long an unused picture stays. Long enough for a new upload to reach the
 // desk and for a desk that was put away to come back.
@@ -73,7 +75,7 @@ func putAsset(dir string, data []byte) (string, error) {
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return "", errAsset
 	}
-	if os.Rename(f.Name(), assetPath(dir, id)) != nil {
+	if store.Rename(f.Name(), assetPath(dir, id)) != nil {
 		return "", errAsset
 	}
 	return id, nil
@@ -83,7 +85,7 @@ func getAsset(dir, id string) ([]byte, error) {
 	if dir == "" || !assetID.MatchString(id) {
 		return nil, errAsset
 	}
-	f, err := os.OpenFile(assetPath(dir, id), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(assetPath(dir, id), os.O_RDONLY|noFollow|noWait, 0)
 	if err != nil {
 		return nil, errAsset
 	}
@@ -165,16 +167,23 @@ func (a *app) tidyAssets(now time.Time) {
 	}
 }
 
-// keepTidy runs one pass now and one each day.
+// keepTidy looks for pictures to remove now and once a day, and for old years
+// to move every hour, and as soon as the other device is known to read them.
 func (a *app) keepTidy() {
+	var tidied time.Time
 	for {
-		a.tidyAssets(time.Now())
+		if time.Since(tidied) >= 24*time.Hour {
+			tidied = time.Now()
+			a.tidyAssets(tidied)
+		}
+		_ = a.archiveOld()
 		select {
 		case <-a.done:
 			return
 		case <-a.leaving:
 			return
-		case <-time.After(24 * time.Hour):
+		case <-a.tidyNow:
+		case <-time.After(time.Hour):
 		}
 	}
 }

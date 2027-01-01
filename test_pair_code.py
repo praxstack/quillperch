@@ -34,15 +34,40 @@ class Helper:
         self.peer = {"peer": "", "last": 0, "done": False, "pair": True}
         self.pair = {"state": "", "paired": False, "digits": 9}
         self.after = None  # what the next question about progress finds
+        self.stopped = None  # what Cancel finds when it comes too late
         self.sent = []
-        page.route("**/v2/peer", lambda route: route.fulfill(json=self.peer))
+        self.slow = None  # holds the answer to a code
+        self.silent = None  # holds what the page asks about sync
+        self.asked = []
+        self.listening = []  # the page waits here for news
+        page.route("**/v2/peer", self.answer_peer)
         page.route("**/v2/pair", self.answer)
+        page.route("**/v2/changes", lambda route: self.listening.append(route))
+
+    def answer_peer(self, route):
+        self.asked.append(route.request.post_data or "")
+        if self.silent is not None:
+            self.silent.append(route)
+        else:
+            route.fulfill(json=self.peer)
+
+    def news(self, page, state):
+        """The program on the Kindle says that sync has another state."""
+        self.peer["peer"] = state
+        for _ in range(500):
+            if self.listening:
+                break
+            page.wait_for_timeout(20)
+        self.listening.pop().fulfill(json={"revision": "0", "peer": state})
 
     def answer(self, route):
         body = route.request.post_data or ""
         self.sent.append(body)
         if body.startswith("code "):
             self.pair = {**self.pair, "state": "working", "reason": ""}
+            if self.slow is not None:
+                self.slow.append((route, dict(self.pair)))
+                return
         elif body == "" and self.pair["state"] == "working" and self.after:
             self.pair, self.after = {**self.pair, **self.after}, None
         elif body == "unpair":
@@ -50,7 +75,17 @@ class Helper:
             self.peer["peer"] = ""
         elif body == "stop":
             self.pair["state"] = "failed"
+            self.pair.update(self.stopped or {})
         route.fulfill(json=self.pair)
+
+
+def started(page):
+    # The page's own rules can refuse wait_for_function.
+    for _ in range(500):
+        if page.evaluate("!!(window.state&&window.el&&el('peerNow'))"):
+            return
+        page.wait_for_timeout(10)
+    raise AssertionError("the page did not start")
 
 
 def press(page, digits):
@@ -60,6 +95,9 @@ def press(page, digits):
 
 def pad(page, name):
     helper = Helper(page)
+    # The first page already waits for the real program's news.
+    page.reload()
+    started(page)
     code, go = page.locator("#joinCode"), page.locator("#joinGo")
     words, told = page.locator("#joinWords"), page.locator("#peerTold")
 
@@ -70,7 +108,17 @@ def pad(page, name):
     expect(code).to_have_text("___ ___ ___")
     expect(page.locator("#peerWords")).to_be_hidden()
     expect(words).to_contain_text("Pair a Kindle")
-    for theme in ("quiet", "press", "clean", "pixel", "shelf", "type"):
+    for theme in (
+        "quiet",
+        "press",
+        "clean",
+        "pixel",
+        "shelf",
+        "type",
+        "blueprint",
+        "botanical",
+        "month",
+    ):
         for rotation in ("portrait", "left", "right"):
             page.evaluate(
                 "([t,r])=>{Object.assign(state,{theme:t,rotation:r});tick()}",
@@ -136,6 +184,55 @@ def pad(page, name):
     expect(page.locator("#peerWords")).to_be_visible()
     assert helper.sent[-1] == "stop"
 
+    # Cancel can come too late, after this Kindle was paired.
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    helper.stopped = {"reason": "unconfirmed", "paired": True, "message": "This Kindle is paired, but your Mac did not confirm it."}  # fmt: skip
+    go.click()
+    page.locator("#joinCancel").click()
+    expect(told).to_contain_text("your Mac did not confirm it")
+    # Only news of the Mac itself settles that.
+    helper.news(page, "away")
+    expect(page.locator("#peerSync")).to_have_text("Mac away")
+    expect(told).to_contain_text("your Mac did not confirm it")
+    helper.news(page, "connected")
+    expect(told).to_be_hidden()
+    helper.news(page, "")
+    expect(page.locator("#peerPair")).to_be_visible()
+    # Cancel can overtake the code and find nothing to stop, so it asks again.
+    helper.stopped, helper.slow = None, []
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    page.locator("#joinCancel").click()
+    expect(page.locator("#peerPair")).to_be_visible()
+    assert helper.sent[-1] == "stop", helper.sent
+    stops = helper.sent.count("stop")
+    route, answer = helper.slow.pop()
+    helper.slow = None
+    route.fulfill(json=answer)
+    page.wait_for_timeout(200)
+    assert helper.sent.count("stop") == stops + 1, helper.sent
+    # A new attempt is not stopped by an old cancel.
+    helper.slow = []
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    page.locator("#joinCancel").click()
+    expect(page.locator("#peerPair")).to_be_visible()
+    route, answer = helper.slow.pop()
+    helper.slow, stops = None, helper.sent.count("stop")
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    route.fulfill(json=answer)
+    page.wait_for_timeout(200)
+    assert helper.sent.count("stop") == stops, helper.sent
+    page.locator("#joinCancel").click()
+    expect(page.locator("#peerPair")).to_be_visible()
+    helper.pair.update(reason="", paired=False)
+    page.evaluate("page('home');el('peerSync').click()")
+
     # Success closes the pad and shows the shared desk.
     page.locator("#peerPair").click()
     press(page, "007123456")
@@ -147,6 +244,22 @@ def pad(page, name):
     expect(page.locator("#peerPair")).to_be_hidden()
     expect(page.locator("#peerWords")).to_contain_text("is connected")
     shot(page, f"pad-{name}-paired")
+
+    # Pairing that ends while another page is read leaves that page alone.
+    helper.pair.update(state="", paired=False)
+    helper.peer["peer"] = ""
+    page.evaluate("page('home');el('peerSync').click()")
+    page.locator("#peerPair").click()
+    press(page, "007123456")
+    go.click()
+    page.evaluate("page('revise')")
+    page.evaluate("document.body.style.minHeight='3000px';scrollTo(0,400)")
+    helper.after = {"state": "paired", "reason": "", "paired": True}
+    page.wait_for_function(
+        "()=>!el('joinPad').offsetHeight&&!el('peerPanel').classList.contains('pairing')"
+    )
+    assert page.evaluate("scrollY") == 400
+    page.evaluate("document.body.style.minHeight='';scrollTo(0,0)")
 
     # Paired here, but the Mac did not confirm: say that and offer to unpair.
     helper.pair.update(state="", paired=False)
@@ -176,12 +289,30 @@ def pad(page, name):
     expect(part).to_have_text("Unpair this Kindle")
     expect(told).to_contain_text("Both desks are the same")
     assert "unpair" not in helper.sent
+    # The brightness panel offers the same, before the first news of the Mac.
+    page.evaluate("page('home')")
+    page.reload()
+    started(page)
+    page.evaluate("el('peerSync').click();el('peerNow').click()")
+    expect(told).to_contain_text("Both desks are the same")
+    # A wish that never got an answer ends with that visit.
+    helper.silent, helper.listening = [], []
+    page.reload()
+    started(page)
+    page.evaluate("el('peerSync').click();el('peerNow').click();page('home')")
+    helper.news(page, "away")
+    expect(page.locator("#peerSync")).to_have_text("Mac away")
+    helper.silent, helper.asked = None, []
+    page.evaluate("el('peerSync').click()")
+    expect(page.locator("#peerNow")).to_be_visible()
+    page.wait_for_timeout(700)
+    assert "now" not in helper.asked, helper.asked
     part.click()
     part.click()
     expect(told).to_contain_text("Unpaired")
     expect(page.locator("#peerPair")).to_be_visible()
     assert helper.sent.count("unpair") == 1
-    assert "007" not in page.evaluate("location.href+document.cookie")
+    assert "007123456" not in page.evaluate("location.href+document.cookie")
     assert not page.evaluate("Object.keys(localStorage).length")
 
     # Without Wi-Fi, and with an older helper that cannot pair.

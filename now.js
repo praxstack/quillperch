@@ -112,7 +112,8 @@ function paintNow(width, height) {
     focusButton(body, "Desk", leaveView, "nowDesk");
     var title = addNode(body, "div", "nowTitle", task || (state.tasks.some(Boolean) ?
       "All done. Enjoy the rest of your day." : "Add a priority on the desk to begin."));
-    title.style.fontSize = Math.min(56, Math.floor(width / 12), Math.floor(height / 13)) + "px";
+    var limit = Math.floor(56 * (window.deskPanelScale || 1));
+    title.style.fontSize = Math.min(limit, Math.floor(width / 12), Math.floor(height / 13)) + "px";
     if (i >= 0) focusButton(body, text || "Next step", function () { editStep(i); }, "nowStep");
     if (i >= 0 || running) {
       var bar = addNode(body, "div", "nowBar");

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 // How the reader finds the Mac. It dials every address it was given at pairing
@@ -62,8 +64,6 @@ func saveAddresses(home string, list []string) error {
 	return replaceFile(filepath.Join(home, "addresses"), []byte(strings.Join(clean, "\n")+"\n"))
 }
 
-var syncFolder = (*os.File).Sync
-
 // replaceFile swaps in a complete, synced file or leaves the old one.
 func replaceFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
@@ -76,7 +76,7 @@ func replaceFile(path string, data []byte) error {
 	if err == nil {
 		err = f.Sync()
 	}
-	if closeErr := f.Close(); err != nil || closeErr != nil || os.Rename(f.Name(), path) != nil {
+	if closeErr := f.Close(); err != nil || closeErr != nil || store.Rename(f.Name(), path) != nil {
 		return errSave
 	}
 	// Until the folder is synced, a power cut can bring the old file back.

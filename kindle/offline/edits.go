@@ -309,10 +309,10 @@ func (s fields) edit(op fields) bool {
 			delete(s, "clockHold")
 		}
 	case "Follow":
-		return s.follow(op)
+		return currentPolicy().Allows("kitestring") && s.follow(op)
 	case "Start", "Pause", "Reset", "Finish":
 		if kind == "Finish" && op["id"] != nil {
-			return s.confirm(op)
+			return currentPolicy().Allows("kitestring") && s.confirm(op)
 		}
 		return s.timer(op, kind)
 	default:

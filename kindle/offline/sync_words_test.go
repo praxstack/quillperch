@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -204,5 +206,25 @@ func TestADeskLeftOnTheScreenAsksLess(t *testing.T) {
 	}
 	if tries, whole := per(8*time.Hour, 9*time.Hour); whole > 7 || whole < 5 || tries > 361 {
 		t.Error("an hour in the night:", tries, whole)
+	}
+}
+
+// A word inside another one is a word of its own.
+func TestAWordInsideAnotherIsKept(t *testing.T) {
+	for _, words := range [][2]string{{"paid", "unpaid"}, {"unpaid", "paid"}, {"Room 1", "Room 12"}} {
+		p := newSyncPair(t, newDesk(deskNow()), newDesk(deskNow()))
+		p.linked()
+		edit(t, p.mac, noteOp(oldDay, words[0]))
+		edit(t, p.reader, noteOp(oldDay, words[1]))
+		p.meet()
+		p.meet()
+		for _, a := range []*app{p.mac, p.reader} {
+			got := strings.Split(everything(t, a)["2019"].Journal[oldDay], "\n\n")
+			slices.Sort(got)
+			if want := slices.Sorted(slices.Values(words[:])); !slices.Equal(got, want) {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		}
+		p.stopHub()
 	}
 }

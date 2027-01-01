@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Two devices edit copies of one desk. mergeDesks combines them against the last
@@ -214,6 +215,7 @@ type merged struct {
 	Edits        edits
 	Left         []leftover
 	CapturesFull bool
+	Old          oldYears // days that left the desk and must be stored first
 }
 
 // mergeDesks returns a valid desk holding the edits of both sides and the
@@ -267,7 +269,18 @@ func mergeCopies(base, mine, theirs json.RawMessage, a, b edits, never, fromMac,
 		m.mac = m.b
 	}
 	m.unused = never && unused(m.b)
+	// Days that one side archived are gone from its desk, not deleted. Leave
+	// them out on both sides, and hand over what either still had.
+	old, last := oldYears{}, max(archivedTo(m.a), archivedTo(m.b))
+	if last != "" {
+		before := m.base.takeOld(last)
+		old.join(m.a.takeOld(last).editedFrom(before))
+		old.join(m.b.takeOld(last).editedFrom(before))
+	}
 	out := m.run()
+	if last != "" {
+		out[archiveFeature] = encoded(last)
+	}
 	state := overlay(mine, encoded(out))
 	if !validDesk(state) {
 		// Unreachable for valid input. Keep one whole desk, never a broken one.
@@ -295,7 +308,7 @@ func mergeCopies(base, mine, theirs json.RawMessage, a, b edits, never, fromMac,
 			result.For[unit] = day
 		}
 	}
-	return merged{state, result, m.left, m.capturesFull}
+	return merged{state, result, m.left, m.capturesFull, old}
 }
 
 type merger struct {
@@ -859,9 +872,9 @@ func (m *merger) notes(out fields) {
 			switch {
 			case !inB || (y == before && known):
 				notes[day] = x
-			case !inA || (x == before && known) || strings.Contains(y, x):
+			case !inA || (x == before && known) || holdsWords(y, x):
 				notes[day] = y
-			case strings.Contains(x, y):
+			case holdsWords(x, y):
 				notes[day] = x
 			default:
 				if known && before != "" {
@@ -943,6 +956,18 @@ func joinLines(pieces ...string) string {
 // lineEdge reports whether a line begins or ends at this place.
 func lineEdge(s string, at int) bool {
 	return at <= 0 || at >= len(s) || s[at-1] == '\n' || s[at] == '\n'
+}
+
+// holdsWords reports whether s has the whole words of text in a row.
+func holdsWords(s, text string) bool {
+	for at := 0; at <= len(s)-len(text); at++ {
+		if s[at:at+len(text)] == text && goesOn(text, s[at:]) {
+			if last, _ := utf8.DecodeLastRuneInString(s[:at]); at == 0 || !inWord(last) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // holdsLines reports whether the whole lines of text stand together in s.

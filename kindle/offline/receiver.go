@@ -36,6 +36,7 @@ type receiver struct {
 var backupPath = regexp.MustCompile("^/v2/backups/([0-9a-f]{48})/([1-9][0-9]{0,19})$")
 var errUntrusted = errors.New("certificate not enrolled")
 var errDifferent = errors.New("different contents already stored for this revision")
+var errUnread = errors.New("the paired Mac could not read this backup")
 
 // Publish a fully synced file by creating a hard link. Never replace the
 // destination. A verified retry also syncs the containing directory.
@@ -73,13 +74,13 @@ func receive(dir string, ack acknowledgement, data []byte) error {
 	if err != nil {
 		return errPeer
 	}
-	return errors.Join(d.Sync(), d.Close())
+	return errors.Join(syncFolder(d), d.Close())
 }
 
 func (s *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.peer.active() || r.Host != macName || r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" {
+	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || !s.peer.usable() || r.Host != macName || r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" {
 		w.WriteHeader(403)
 		return
 	}
@@ -95,7 +96,7 @@ func (s *receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(reply)
 			return
 		case "/v2/timer", "/v2/busy":
-			if s.feed == nil || (r.URL.Path == "/v2/timer" && !s.timer) || (r.URL.Path == "/v2/busy" && !s.busy) {
+			if !feedAllowed(r.URL.Path) || s.feed == nil || (r.URL.Path == "/v2/timer" && !s.timer) || (r.URL.Path == "/v2/busy" && !s.busy) {
 				w.WriteHeader(403)
 				return
 			}
@@ -164,8 +165,10 @@ func localEndpoint(address string) bool {
 	return err == nil && ep.Port() != 0 && ep.Addr().Is4() && (ep.Addr().IsPrivate() || ep.Addr().IsLoopback())
 }
 
+var dialReceiver = (&net.Dialer{}).DialContext
+
 func (p *peer) request(ctx context.Context, address, path string, body []byte) ([]byte, error) {
-	if !p.active() || !localEndpoint(address) {
+	if !p.usable() || !feedAllowed(path) || !localEndpoint(address) {
 		return nil, errPeer
 	}
 	method := "GET"
@@ -194,7 +197,7 @@ func (p *peer) request(ctx context.Context, address, path string, body []byte) (
 	}
 	t := &http.Transport{TLSClientConfig: p.config.Clone(), DisableCompression: true, DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, network, ignored string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "tcp4", address)
+			return dialReceiver(ctx, "tcp4", address)
 		}}
 	client := http.Client{Transport: t, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
@@ -211,6 +214,10 @@ func (p *peer) request(ctx context.Context, address, path string, body []byte) (
 	}
 	if resp.StatusCode == 409 {
 		return nil, errDifferent
+	}
+	// An earlier version cannot read a look or a field that is newer than it.
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		return nil, errUnread
 	}
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/json" {
 		return nil, errPeer

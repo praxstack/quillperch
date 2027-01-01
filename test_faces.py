@@ -25,7 +25,7 @@ def first_run(page):
         "document.activeElement === el('rows').querySelector('button')"
     )
     page.tap("#theme")
-    assert page.locator("#choices [aria-pressed=false]").count() == 6
+    assert page.locator("#choices [aria-pressed=false]").count() == 9
     page.tap("#panel > button")
     for index in (2, 3, 1):
         page.tap("#faces")
@@ -132,7 +132,18 @@ def matrix(page):
     errors = []
     for height in [680, 800]:
         page.set_viewport_size({"width": 600, "height": height})
-        themes = ["pixel", "quiet", "press", "clean", "auto", "shelf", "type"]
+        themes = [
+            "pixel",
+            "quiet",
+            "press",
+            "clean",
+            "auto",
+            "shelf",
+            "type",
+            "blueprint",
+            "botanical",
+            "month",
+        ]
         for theme, face, fmt, rotation in itertools.product(
             themes,
             ["digital", "analogue", "both"],

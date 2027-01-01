@@ -970,7 +970,8 @@ def illustrated_taps(browser, url):
       },true);
     }""")
     for theme, target in itertools.product(
-        ("shelf", "type"), ("#due", "#start", ".row:nth-child(4) .mark")
+        ("shelf", "type", "blueprint", "botanical", "month"),
+        ("#due", "#start", ".row:nth-child(4) .mark"),
     ):
         before = page.evaluate(
             """theme=>{
@@ -1015,10 +1016,101 @@ def illustrated_taps(browser, url):
     page.close()
 
 
+def short_editing(page, theme):
+    """An open editor scrolls in a short window. It never covers a priority."""
+    for event in (False, True):
+        found = page.evaluate(
+            """event=>{
+          Object.assign(state,{end:0,events:event?lookEvents:[],tasks:Array(4).fill('W'.repeat(56))});
+          rows();tick();openPriority(0,state.tasks[0]);
+          const box=id=>el(id).getBoundingClientRect();
+          const save=document.querySelector('#edit button'), out=[];
+          if(box('edit').top<el('rows').lastChild.getBoundingClientRect().bottom-1)out.push('editor over a priority');
+          for(const e of [el('task'),save]){
+            e.scrollIntoView({block:'nearest'});
+            const r=e.getBoundingClientRect();
+            if(!e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))out.push(e.tagName+' covered');
+          }
+          show('edit',false);
+          el('work').scrollTop=0;
+          return out;
+        }""",
+            event,
+        )
+        assert not found, (theme, page.viewport_size, event, found)
+
+
+def narrow_desks(page):
+    """A phone's width keeps the clock, the date and the timer apart."""
+    before = page.viewport_size
+    page.evaluate(
+        "closeView();page('home');window.beforeNarrow={now,save,state};save=()=>{}"
+    )
+    for (width, height), rotation, theme, digits, form in itertools.product(
+        ((320, 540), (375, 812)),
+        ("portrait", "left", "right"),
+        ("blueprint", "botanical", "month"),
+        ("plain", "flip", "segment", "pixel"),
+        ("12", "24"),
+    ):
+        # The longest timer goes with the longest clock.
+        minutes = 120 if form == "12" else 25
+        page.set_viewport_size({"width": width, "height": height})
+        found = page.evaluate(
+            """([rotation,theme,digits,format,minutes])=>{
+          now=()=>new Date('2026-12-30T12:58:00Z');
+          state=Object.assign({},beforeNarrow.state,{theme,digits,format,face:'both',view:'desk',
+            rotation,end:0,duration:minutes,left:minutes*60});
+          rows();tick();
+          const out=[], range=document.createRange(), edge=el('hero').getBoundingClientRect();
+          const box=id=>el(id).getBoundingClientRect();
+          for(const id of ['date','remaining']){
+            range.selectNodeContents(el(id));
+            const tops=Array.from(range.getClientRects()).filter(r=>r.width).map(r=>Math.round(rotation==='portrait'?r.top:r.left));
+            if(Math.max(...tops)-Math.min(...tops)>8)out.push(id+' wraps');
+          }
+          for(const id of ['clock','date','remaining','mode']){
+            const r=box(id);
+            if(r.left<edge.left-1||r.right>edge.right+1||r.top<edge.top-1||r.bottom>edge.bottom+1)out.push(id+' outside header');
+          }
+          // Measure the drawn digits themselves, not only the box around them.
+          const over=(p,q)=>Math.min(p.right,q.right)-Math.max(p.left,q.left)>1 && Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>1;
+          const drawn=el('digits').querySelector('svg');
+          if((digits!=='plain')!==!!drawn)out.push('digits not drawn');
+          if(drawn){
+            const r=drawn.getBoundingClientRect(), after=box('meridiem');
+            if(r.left<edge.left-1||r.right>edge.right+1||r.top<edge.top-1||r.bottom>edge.bottom+1)out.push('digits outside header');
+            if(after.width && over(r,after))out.push('digits over '+el('meridiem').textContent);
+            for(const id of ['date','remaining','mode'])if(over(r,box(id)))out.push('digits over '+id);
+          }
+          for(const a of ['clock','date'])for(const b of ['remaining','mode']){
+            const p=box(a), q=box(b);
+            if(Math.min(p.right,q.right)-Math.max(p.left,q.left)>1 && Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>1)out.push(a+' over '+b);
+          }
+          if(theme==='month'){
+            const week=el('lookArt').querySelector('.today'), r=week.getBoundingClientRect(), a=box('lookArt');
+            if(!r.width||!r.height)out.push('no calendar');
+            if(a.left<edge.left-1||a.right>edge.right+1||a.top<edge.top-1||a.bottom>edge.bottom+1)out.push('calendar outside header');
+            for(const id of ['clock','date','remaining','mode']){
+              const q=box(id);
+              if(Math.min(a.right,q.right)-Math.max(a.left,q.left)>1 && Math.min(a.bottom,q.bottom)-Math.max(a.top,q.top)>1)out.push('calendar over '+id);
+            }
+          }
+          return out;
+        }""",
+            [rotation, theme, digits, form, minutes],
+        )
+        assert not found, (width, height, rotation, theme, digits, form, found)
+    page.evaluate(
+        "({now,save,state}=beforeNarrow);delete window.beforeNarrow;rows();tick()"
+    )
+    page.set_viewport_size(before)
+
+
 def illustrated_desks(page, wide=False):
     """Stress the live controls in both layouts, including the 2011 CSS path."""
     sizes = (
-        [(1100, 760), (1440, 900), (860, 605), (600, 760), (600, 550)]
+        [(1100, 760), (1440, 900), (860, 605), (800, 550), (600, 760), (600, 550)]
         if wide
         else [(600, 800), (600, 680)]
     )
@@ -1040,7 +1132,9 @@ def illustrated_desks(page, wide=False):
         body.type #home #clock, body.type #home #date, body.type #home #message,
         body.type #home .row button {font-family:"Absent face", monospace !important}
         body.shelf #home #clock, body.shelf #home #date, body.shelf #home #message,
-        body.shelf #home .row button {font-family:"Absent face", serif !important}`;
+        body.shelf #home .row button, body.botanical #home #clock, body.botanical #home .row button {font-family:"Absent face", serif !important}
+        body.blueprint #home #clock, body.blueprint #home #date, body.blueprint #home #message, body.blueprint #home .row button,
+        body.month #home #clock, body.month #home #date, body.month #home #message, body.month #home .row button {font-family:"Absent face", sans-serif !important}`;
       document.head.appendChild(fallback);
       state = {...state, view:'desk', face:'both', drafts:{}, captures:[], keepGoing:false,
         day:day(), restartDay:day(), done:[], duration:25, left:1500, rest:false, localSelected:true,
@@ -1050,7 +1144,7 @@ def illustrated_desks(page, wide=False):
     }""")
     for width, height in sizes:
         page.set_viewport_size({"width": width, "height": height})
-        for theme in ("shelf", "type"):
+        for theme in ("shelf", "type", "blueprint", "botanical", "month"):
             page.evaluate(
                 "t=>{state.theme=t;state.done=[];rows();tick();page('themes')}", theme
             )
@@ -1105,9 +1199,33 @@ def illustrated_desks(page, wide=False):
                           const rgb=c=>c.match(/[\d.]+/g).map(Number);
                           if(frame.scrollWidth>frame.clientWidth+1 || frame.scrollHeight>frame.clientHeight+1 ||
                              document.documentElement.scrollHeight>innerHeight+1 || document.documentElement.scrollWidth>innerWidth+1)out.push('frame');
-                          const type=state.theme==='type';
+                          const type=state.theme==='type', shelf=state.theme==='shelf', struck=['botanical','month'].includes(state.theme);
                           for(const id of ['date','clock','remaining','message','agenda','start','due','planning','minutes','faces','theme',type?'mode':'pet'])
                             if(!el(id).offsetWidth)out.push(id+' missing');
+                          if(!type && !shelf){
+                            const art=el('lookArt'), box=art.getBoundingClientRect(), edge=el('hero').getBoundingClientRect();
+                            if(!box.width||!box.height||box.left<edge.left-1||box.right>edge.right+1||box.top<edge.top-1||box.bottom>edge.bottom+1)out.push('drawing outside header');
+                            for(const id of ['timeCard','counter','pet']){
+                              const r=el(id).getBoundingClientRect();
+                              if(Math.min(r.right,box.right)-Math.max(r.left,box.left)>1&&Math.min(r.bottom,box.bottom)-Math.max(r.top,box.top)>1)out.push('drawing under '+id);
+                            }
+                            if(state.theme==='month'){
+                              const today=art.querySelector('.today'), r=today.getBoundingClientRect();
+                              if(today.textContent!==String(now().getUTCDate()) || !r.width || !r.height)out.push('today');
+                            }
+                            if(state.theme==='botanical'){
+                              const drawn=Array.from(art.querySelectorAll('path')).filter(p=>{
+                                const c=getComputedStyle(p), r=p.getBoundingClientRect();
+                                return c.stroke!=='none' && r.width+r.height>0;
+                              });
+                              if(!drawn.length)out.push('no fern');
+                              const mark=el('rows').querySelector('.mark'), was=mark.getAttribute('aria-pressed');
+                              const leaf=()=>getComputedStyle(mark,'::before').backgroundImage, one=leaf();
+                              mark.setAttribute('aria-pressed',String(was!=='true'));
+                              if(leaf()===one)out.push('finished leaf looks the same');
+                              mark.setAttribute('aria-pressed',was);
+                            }
+                          }
                           const events=!['free','quote'].includes(sample);
                           if(state.events.length!==(events?3:0))out.push('event count');
                           if(events && !el('agenda').textContent.includes('Study group 0'))out.push('next event');
@@ -1155,13 +1273,32 @@ def illustrated_desks(page, wide=False):
                               out.push(clock.textContent+' overflow');
                             for(const id of period?['digits','meridiem']:['digits']){
                               const ink=lines(el(id)), r=ink[0];
-                              if(ink.length!==1 || inset(card,r)<(type?0:6) || r.top<card.top ||
+                              if(ink.length!==1 || inset(card,r)<(shelf?6:0) || r.top<card.top ||
                                  r.bottom>card.bottom || r.left<card.left || r.right>card.right)
                                 out.push(id+' outside clock frame');
                             }
                           }
                           put('digits',digits);
                           put('meridiem',suffix);
+                          if(['empty','running'].includes(sample)){
+                            const real=now, was=state.digits;
+                            const at=new Date(day()+'T22:58:00Z');now=()=>at;
+                            for(const style of ['flip','segment','pixel']){
+                              state.digits=style;tick();
+                              const box=el('timeCard').getBoundingClientRect(), drawn=el('digits').querySelector('svg').getBoundingClientRect();
+                              const past=el('meridiem').getBoundingClientRect();
+                              for(const r of past.width?[drawn,past]:[drawn])
+                                if(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1)out.push(style+' digits outside card');
+                              if(past.width&&Math.min(drawn.right,past.right)-Math.max(drawn.left,past.left)>1&&Math.min(drawn.bottom,past.bottom)-Math.max(drawn.top,past.top)>1)out.push(style+' digits over '+suffix);
+                              for(const id of ['remaining','mode',type?'score':'pet']){
+                                const s=el(id).getBoundingClientRect();
+                                if(!s.width)continue;
+                                for(const r of past.width?[drawn,past]:[drawn])
+                                  if(Math.min(r.right,s.right)-Math.max(r.left,s.left)>1&&Math.min(r.bottom,s.bottom)-Math.max(r.top,s.top)>1)out.push(style+' digits over '+id);
+                              }
+                            }
+                            now=real;state.digits=was;tick();
+                          }
                           if(type){
                             if(turned && sample==='free' && lines(el('message')).length>2)
                               out.push('wrapped next priority');
@@ -1193,13 +1330,14 @@ def illustrated_desks(page, wide=False):
                             if(type?!art.content.includes(state.done[i]?'[x]':'[ ]'):art.backgroundImage==='none')out.push('mark '+i);
                             if(!wide){
                               const free=sample==='free';
-                              const expected=height===800?(turned?(free?62:56):(free?78:64)):
+                              const month=state.theme==='month';
+                              const expected=height===800?(turned?(free?62:56):month?(free?66:56):(free?78:64)):
                                 type?(turned?48:52):56;
                               if(mark.offsetHeight!==expected || title.offsetHeight!==expected)out.push('row height '+i);
                             }
                             if((height===680 || wide && height<=605) && parseFloat(getComputedStyle(title).fontSize)<18)
                               out.push('small priority '+i);
-                            if(!type){
+                            if(shelf){
                               const top=parseFloat(art.top), h=parseFloat(art.height);
                               if(mark.offsetParent!==row || art.position!=='absolute' || top!==0 ||
                                  h!==(state.done[i]?45:34) || top+h>row.clientHeight-4 ||
@@ -1214,7 +1352,7 @@ def illustrated_desks(page, wide=False):
                             }
                             if(!state.done[i])return;
                             const marked=type?run:title;
-                            if(!marked || getComputedStyle(marked).backgroundImage==='none')out.push('done '+i);
+                            if(struck?!getComputedStyle(run).textDecorationLine.includes('line-through'):!marked || getComputedStyle(marked).backgroundImage==='none')out.push('done '+i);
                             if(type && run){
                               const gray=e=>Math.round(rgb(getComputedStyle(e).color)[0]/17);
                               if((sample==='free' && gray(run)-gray(rows[1].lastChild)<3) ||
@@ -1242,8 +1380,19 @@ def illustrated_desks(page, wide=False):
                               if(parseFloat(c.fontSize)<16)out.push(name+' font');
                               let b=e,bg;
                               do{bg=rgb(getComputedStyle(b).backgroundColor);b=b.parentElement;}while(bg[3]===0 && b);
-                              const a=light(rgb(c.color)),d=bg[3]===0?1:light(bg);
-                              if((Math.max(a,d)+.05)/(Math.min(a,d)+.05)<4.5)out.push(name+' contrast');
+                              if(bg[3]===0)bg=[255,255,255];
+                              let shown=1;
+                              for(let p=e;p;p=p.parentElement)shown*=+getComputedStyle(p).opacity;
+                              // Faded ink lets the paper through. A hatch lies behind the words.
+                              const words=getComputedStyle(e.closest('.row')&&e.querySelector('span')||e).color;
+                              const ink=rgb(words).slice(0,3).map((v,i)=>v*shown+bg[i]*(1-shown));
+                              const papers=[bg];
+                              if(!type&&e.matches('.done'))for(const [,hex] of c.backgroundImage.matchAll(/stroke='(?:%23|#)([0-9a-f]+)'/g))
+                                papers.push((hex.length===3?hex.replace(/./g,'$&$&'):hex).match(/../g).map(v=>parseInt(v,16)));
+                              for(const paper of papers){
+                                const a=light(ink),d=light(paper);
+                                if((Math.max(a,d)+.05)/(Math.min(a,d)+.05)<4.5)out.push(name+' contrast');
+                              }
                             }
                             for(const [other,s] of boxes)
                               if(Math.min(s.right,r.right)-Math.max(s.left,r.left)>1 &&
@@ -1256,20 +1405,34 @@ def illustrated_desks(page, wide=False):
                         )
                         assert not issues, (tag, issues)
                         png = base64.b64encode(page.screenshot()).decode()
-                        dark = page.evaluate(
+                        dark, light = page.evaluate(
                             """async png=>{
                           const img=new Image(); img.src='data:image/png;base64,'+png; await img.decode();
                           const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
                           canvas.width=img.width;canvas.height=img.height;ctx.drawImage(img,0,0);
                           const pixels=ctx.getImageData(0,0,img.width,img.height).data;
-                          let n=0;
-                          for(let i=0;i<pixels.length;i+=4)
-                            if(.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2]<128)n++;
-                          return n/(img.width*img.height);
+                          let n=0, light=0;
+                          for(let i=0;i<pixels.length;i+=4){
+                            const v=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
+                            if(v<128)n++;
+                            if(v>200)light++;
+                          }
+                          return [n,light].map(v=>v/(img.width*img.height));
                         }""",
                             png,
                         )
-                        assert dark < 0.15, (tag, dark)
+                        # The Mac draws Blueprint on blue paper. E-ink keeps it white.
+                        if wide and theme == "blueprint" and width >= 800:
+                            assert light > 0.02, (tag, light)
+                        else:
+                            assert dark < 0.15, (tag, dark)
+            if (
+                wide
+                and height <= 605
+                and width >= 800
+                and theme not in ("shelf", "type")
+            ):
+                short_editing(page, theme)
     page.evaluate(
         "fallback.remove();delete window.lookEvents;state=beforeLooks;save=beforeSave;rows();tick()"
     )
@@ -1297,6 +1460,7 @@ def hosted(engine, handler):
             if engine.name == "chromium":
                 illustrated_taps(browser, page.url)
             illustrated_desks(page)
+        narrow_desks(page)
         for check in (library, pickers, views, quiet_screen, short_layout, writing):
             check(page)
         every_line_fits(page)

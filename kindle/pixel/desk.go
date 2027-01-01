@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,12 +45,18 @@ func cmdOpen(x *tool, pos []string, _ map[string]string) (*answer, error) {
 		return nil, err
 	}
 	if x.launch() != nil {
+		if !mac {
+			return nil, noHelper()
+		}
 		return nil, &problem{exitDown, "not_installed", "macOS could not open Quillperch.", "Move the app to Applications, open it once, then try again."}
 	}
 	var s status
 	var err error
 	for stop := time.Now().Add(20 * time.Second); time.Now().Before(stop); {
 		if err = x.client.json("GET", "/status", nil, 3*time.Second, &s); err == nil {
+			if !mac && !x.quiet {
+				return x.page()
+			}
 			return saved(s.Revision, "Quillperch is open.", nil), nil
 		}
 		var p *problem
@@ -57,6 +64,9 @@ func cmdOpen(x *tool, pos []string, _ map[string]string) (*answer, error) {
 			return nil, err
 		}
 		time.Sleep(250 * time.Millisecond)
+	}
+	if !mac {
+		return nil, &problem{exitDown, "not_ready", "The desk helper did not answer.", "It writes the reason to " + filepath.Join(dataFolder(), "helper.log") + ", or to: journalctl --user -u quillperch"}
 	}
 	return nil, &problem{exitDown, "not_ready", "The app opened but its control socket did not answer.", "Update the Mac app to a version with the control socket, or look at its window."}
 }

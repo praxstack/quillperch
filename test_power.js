@@ -122,6 +122,8 @@ function offline(watch=false, initial, start="2026-12-23T22:00:00Z",pendingDraft
   for(const [begin,end] of [["function pad","var state"],["function save","function node"],
     ["function init()","var editingDay"],["function secondsLeft","function toggle"],["var drawn =","var active;"]])
     vm.runInContext(source.slice(source.indexOf(begin),source.indexOf(end)),c);
+  const faces=fs.readFileSync("faces.js","utf8");
+  vm.runInContext(faces.slice(faces.indexOf("function illustrated("),faces.indexOf("// Use the actual controls")),c);
   c.tick();
   c.document.head.children[0].onload();
   return c;

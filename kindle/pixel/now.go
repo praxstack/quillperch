@@ -33,7 +33,7 @@ func cmdPark(x *tool, pos []string, _ map[string]string) (*answer, error) {
 	}
 	row := map[string]any{"id": newID(), "text": value, "at": x.now().UnixMilli(), "done": false}
 	rev, err := x.change(func(d *desk, _ time.Time) ([]op, bool, error) {
-		if len(d.Captures) >= 100 && !slices.ContainsFunc(d.Captures, func(row struct{ Done bool }) bool { return row.Done }) {
+		if len(d.Captures) >= 100 && !slices.ContainsFunc(d.Captures, func(row parkedThought) bool { return row.Done }) {
 			return nil, false, refused("Your list is full. Tick some off first.", "")
 		}
 		return []op{{"kind": "AddCapture", "value": row}}, false, nil

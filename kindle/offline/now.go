@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -10,7 +11,7 @@ const featuresHeader = "X-Pixel-Features"
 
 // A bare name is an optional field. A dotted name extends an existing
 // choice. The timer header predates this list and remains independent.
-var deskFeatures = []string{"captures", "pins", "cardSources", "step0", "step1", "step2", "step3", "restartDay", "nowIndex", "keepGoing", "view.now", "theme.shelf", "theme.type", "slot", "dial", "digits", "hide", "pet.fox", "pet.bear", "pet.penguin", "pet.frog"}
+var deskFeatures = []string{"captures", "pins", "cardSources", "step0", "step1", "step2", "step3", "restartDay", "nowIndex", "keepGoing", "view.now", "theme.shelf", "theme.type", "theme.blueprint", "theme.botanical", "theme.month", "slot", "dial", "digits", "hide", "pet.fox", "pet.bear", "pet.penguin", "pet.frog", archiveFeature}
 
 // announced is what this build tells the other device it understands.
 var announced = strings.Join(append(slices.Clone(deskFeatures), agendaMore), ",")
@@ -21,6 +22,9 @@ var baseChoices = map[string][]string{
 	"theme": {"pixel", "quiet", "press", "clean", "auto"},
 	"pet":   {"cat", "rabbit", "owl"},
 }
+
+// Builds up to 0.28.2 agreed on these but kept only the ordinary choice.
+var forgottenChoices = []string{"view.now", "theme.shelf", "theme.type", "pet.fox", "pet.bear", "pet.penguin", "pet.frog"}
 
 func deskChoice(key string, raw json.RawMessage) bool {
 	value, ok := deskString(raw)
@@ -206,11 +210,103 @@ func (l syncLink) rememberChoices(state json.RawMessage) fields {
 	for key, values := range baseChoices {
 		if deskEnum(m[key], values...) {
 			choices[key] = m[key]
-		} else if l.Last[key] != nil {
+			continue
+		}
+		if l.Last[key] != nil {
 			choices[key] = l.Last[key]
+		}
+		// A choice that only some versions know is kept beside it.
+		if m[key] != nil {
+			choices[key+".more"] = m[key]
 		}
 	}
 	return choices
+}
+
+// Older links kept only ordinary choices. Fill gaps from a desk that was
+// probably agreed, without replacing a choice already remembered.
+func (l *syncLink) recoverChoices(agreed json.RawMessage) bool {
+	if l.Last == nil {
+		l.Last = l.rememberChoices(agreed)
+		return true
+	}
+	changed := false
+	for key, value := range l.rememberChoices(agreed) {
+		if strings.HasSuffix(key, ".more") && l.Last[key] == nil {
+			l.Last[key] = value
+			changed = true
+		}
+	}
+	return changed
+}
+
+const (
+	choicesAgreed  = "agreed"
+	choicesGuessed = "guessed" // proof can still correct it
+)
+
+// restoreChoices finds what an older link agreed on without remembering it.
+// If the agreed desk cannot be found or rebuilt, it uses the look saved here.
+// The older build would have sent it too, and a peer that does not know it
+// gets an ordinary one. It guesses only once: later looks were never agreed.
+func (l *syncLink) restoreChoices(logged, saved deskCopy) bool {
+	if l.Choices == choicesAgreed || saved.ID == "" {
+		return false
+	}
+	changed, proven := l.proveChoices(logged.State)
+	if !proven && saved.ID != logged.ID {
+		changed, proven = l.proveChoices(saved.State)
+	}
+	was := l.Choices
+	if proven {
+		l.Choices = choicesAgreed
+	} else if was == "" {
+		changed = l.recoverChoices(saved.State)
+		l.Choices = choicesGuessed
+	}
+	return changed || l.Choices != was
+}
+
+// proveChoices looks for the agreed desk by undoing choices made here while
+// apart. A desk with the agreed ID is proof, so its choices replace a guess
+// saved earlier. The second result says whether there is proof.
+func (l *syncLink) proveChoices(state json.RawMessage) (changed, proven bool) {
+	var own fields
+	if !deskDecode(state, &own) {
+		return false, false
+	}
+	// The agreed value is the one here, the last ordinary one, or one that
+	// earlier builds could agree on without remembering it.
+	tries := []fields{own}
+	for key := range baseChoices {
+		if own[key] == nil {
+			continue
+		}
+		values := []json.RawMessage{l.Last[key]}
+		for _, feature := range forgottenChoices {
+			if name, value, _ := strings.Cut(feature, "."); name == key {
+				values = append(values, encoded(value))
+			}
+		}
+		for _, m := range slices.Clone(tries) {
+			for _, value := range values {
+				if value != nil && !same(value, own[key]) {
+					m = maps.Clone(m)
+					m[key] = value
+					tries = append(tries, m)
+				}
+			}
+		}
+	}
+	for _, m := range tries {
+		if d := shared(encoded(m)); d.ID == l.Base || m["captures"] != nil && withoutCaptures(d).ID == l.Base {
+			last := l.rememberChoices(d.State)
+			changed = !maps.EqualFunc(l.Last, last, func(a, b json.RawMessage) bool { return same(a, b) })
+			l.Last = last
+			return changed, true
+		}
+	}
+	return false, false
 }
 
 func hasExtensions(state json.RawMessage) bool {
@@ -240,7 +336,9 @@ func (h *withheld) limit(header string, known fields) {
 			continue
 		}
 		fallback := known[key]
-		if !deskEnum(fallback, baseChoices[key]...) {
+		if last, _ := deskString(known[key+".more"]); last != "" && slices.Contains(peer, key+"."+last) {
+			fallback = known[key+".more"]
+		} else if !deskEnum(fallback, baseChoices[key]...) {
 			fallback = encoded(baseChoices[key][0])
 		}
 		h.choices = append(h.choices, heldChoice{key, value, fallback})

@@ -11,48 +11,37 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
-	"strings"
 	"time"
+
+	"kindle-desk/panel/internal/panel"
 )
 
-var panelMode = regexp.MustCompile(`(?m)^[A-Za-z]:600x800[pia]-[0-9]+$`)
-
-// This panel pads every row and may advertise several virtual pages. Never
-// send the padding or a second page. An empty mode is normal on the reader.
-func screenPNG(sys, fb string) ([]byte, error) {
-	read := func(name string) string {
-		b, err := os.ReadFile(filepath.Join(sys, name))
-		if err != nil {
-			return "?"
-		}
-		return strings.TrimSpace(string(b))
-	}
-	w, h, ok := strings.Cut(read("virtual_size"), ",")
-	width, e1 := strconv.Atoi(w)
-	height, e2 := strconv.Atoi(h)
-	if !ok || e1 != nil || e2 != nil || width < 600 || width > 608 || height < 800 || read("bits_per_pixel") != "8" || read("stride") != "608" {
-		return nil, unsafeDisplay
-	}
-	mode := read("mode")
-	if mode == "" {
-		mode = read("modes")
-	}
-	if !panelMode.MatchString(mode) || read("pan") != "0,0" {
-		return nil, unsafeDisplay
+// screenImage returns the visible size in Rect and the row length in bytes
+// in Stride. Read only the first page, including its row padding.
+func screenImage(sys, fb, usid string) (*image.Gray, error) {
+	layout, err := panel.Read(sys, usid)
+	if err != nil {
+		return nil, err
 	}
 	f, err := os.Open(fb)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	pixels := make([]byte, 608*800)
+	pixels := make([]byte, layout.Stride*layout.Height)
 	if _, err = io.ReadFull(f, pixels); err != nil {
 		return nil, err
 	}
+	return &image.Gray{Pix: pixels, Stride: layout.Stride, Rect: image.Rect(0, 0, layout.Width, layout.Height)}, nil
+}
+
+func screenPNG(sys, fb string) ([]byte, error) {
+	picture, err := screenImage(sys, fb, "/proc/usid")
+	if err != nil {
+		return nil, err
+	}
 	var data bytes.Buffer
-	err = png.Encode(&data, &image.Gray{Pix: pixels, Stride: 608, Rect: image.Rect(0, 0, 600, 800)})
+	err = png.Encode(&data, picture)
 	return data.Bytes(), err
 }
 
@@ -85,7 +74,7 @@ func (a *app) captureScreen(ctx context.Context) ([]byte, error) {
 // The sync poll may still be waiting. Use its pinned client without changing
 // the round's timer negotiation or retrying an unconfirmed POST.
 func (c *twin) sendScreen(ctx context.Context) bool {
-	if c.status.apart() || !c.peer.usable() || !c.sending.CompareAndSwap(false, true) {
+	if !currentPolicy().Screenshots || c.status.apart() || !c.peer.usable() || !c.sending.CompareAndSwap(false, true) {
 		return false
 	}
 	defer c.sending.Store(false)
@@ -107,7 +96,7 @@ func (c *twin) sendScreen(ctx context.Context) bool {
 }
 
 func (h *hub) receiveScreen(w http.ResponseWriter, r *http.Request) {
-	if h.status.apart() {
+	if !currentPolicy().Screenshots || h.status.apart() {
 		w.WriteHeader(403)
 		return
 	}
@@ -126,7 +115,7 @@ func (h *hub) receiveScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	config, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil || config.Width != 600 || config.Height != 800 || config.ColorModel != color.GrayModel || data[24] != 8 {
+	if err != nil || !panel.Supported(config.Width, config.Height) || config.ColorModel != color.GrayModel || data[24] != 8 {
 		w.WriteHeader(422)
 		return
 	}
@@ -146,6 +135,9 @@ func (h *hub) receiveScreen(w http.ResponseWriter, r *http.Request) {
 // Reserve a slot before writing. Restarting the helper must not reset the
 // rolling limit. Only these timestamps, never paths or pixels, live by the desk.
 func (h *hub) saveScreen(picture image.Image, now time.Time) int {
+	if !currentPolicy().Screenshots {
+		return http.StatusForbidden
+	}
 	log := filepath.Join(h.a.dir, "screen-times.json")
 	var times []time.Time
 	data, err := readBounded(log, 4096)

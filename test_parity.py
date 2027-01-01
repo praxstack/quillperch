@@ -21,7 +21,18 @@ from test_sync import OLD_DATES
 ROTATIONS = ["portrait", "left", "right"]
 TURNS = {"portrait": 0, "left": 1, "right": -1}
 FACES = ["digital", "analogue", "both"]
-THEMES = ["quiet", "press", "clean", "pixel", "auto", "shelf", "type"]
+THEMES = [
+    "quiet",
+    "press",
+    "clean",
+    "pixel",
+    "auto",
+    "shelf",
+    "type",
+    "blueprint",
+    "botanical",
+    "month",
+]
 VIEWS = ["desk", "simple", "clock", "analogue", "wallpaper", "photo", "now"]
 PANELS = ["watches", "themes", "review", "plan", "week", "schedule", "links"]
 LIBRARIES = {"wallpapers": "wallpapers()", "quotes": "quoteLibrary('focus')"}

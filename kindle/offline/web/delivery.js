@@ -51,6 +51,8 @@ function deskDelivery(send, token, revision) {
       summary.textContent = "Saved here · Update Quillperch on the paired Mac before sending backups.";
     } else if (info.sharing && !info.sharing.backups) {
       summary.textContent = "Saved here · Backups off on the paired Mac. On that Mac, choose Connections → Stop Sharing, then Share from This Mac → Accept private desk backups.";
+    } else if (info.refused && info.pending === current) {
+      summary.textContent = "Saved here · The paired Mac could not read this backup. Update Quillperch there, or choose an older look here.";
     } else if (info.pending || info.confirmed || edited) {
       var hint = mode === "paused" ? "Choose Manual or Automatic to continue." :
         mode === "manual" && !running ? "Tap Sync now to send it." :

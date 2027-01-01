@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func TestConnectPanelAndReader(t *testing.T) {
 		t.Fatal("write token")
 	}
 	w := call(a, "POST", "/v2/connect", a.write, list)
-	if w.Code != 200 || strings.Count(w.Body.String(), `"status":`) != 9 {
+	if w.Code != 200 || strings.Count(w.Body.String(), `"status":`) != 10 {
 		t.Fatal(w.Code, w.Body)
 	}
 	folder := t.TempDir()
@@ -212,14 +213,38 @@ func TestConnectMCPSetup(t *testing.T) {
 			t.Fatal(v)
 		}
 	}
+	// A Windows path has backslashes and ends in .exe.
+	writeMD(t, filepath.Join(home, ".codex/config.toml"), "[mcp_servers.pixel-desk]\ncommand = 'C:\\Quillperch\\pixel.exe'\nargs = [\"mcp\"]\n")
+	writeMD(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"pixel-desk":{"command":"C:\\Quillperch\\pixel.exe","args":["mcp"]}}}`)
+	for _, id := range []string{"claude", "codex"} {
+		if v := connectCall(t, a, connectRequest{ID: id, Action: "check"}); v.Status != "connected" {
+			t.Error(id, v)
+		}
+	}
+	writeMD(t, filepath.Join(home, ".codex/config.toml"), "[mcp_servers.pixel-desk]\ncommand = \"/bin/notpixel\"\nargs = [\"mcp\"]\n")
+	if v := connectCall(t, a, connectRequest{ID: "codex", Action: "check"}); v.Status == "connected" {
+		t.Error("took another program for pixel")
+	}
 }
 
 func TestConnectTimerGate(t *testing.T) {
 	a, _ := fixtureConnect(t)
 	a.connectors.desktop = true
+	// KiteString can also start the desk's own lengths without Follow, so it has
+	// to be told, and not just miss the feature as with an older desk.
+	features := func(want string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		a.controlRoutes().ServeHTTP(w, httptest.NewRequest("GET", "/status", nil))
+		var got struct{ Features []string }
+		if json.Unmarshal(w.Body.Bytes(), &got) != nil || !slices.Equal(got.Features, []string{want}) {
+			t.Fatal("wrong features", want, w.Body)
+		}
+	}
 	if a.timerAllowed() {
 		t.Fatal("timer on before opt in")
 	}
+	features("timer-off")
 	file := filepath.Join(a.connectors.home, "Applications/Kitestring.app/Contents/MacOS/Kitestring")
 	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
 		t.Fatal(err)
@@ -229,9 +254,14 @@ func TestConnectTimerGate(t *testing.T) {
 	if !a.timerAllowed() {
 		t.Fatal("timer off after opt in")
 	}
+	features("follow")
 	connectCall(t, a, connectRequest{ID: "kitestring", Action: "remove"})
 	if a.timerAllowed() {
 		t.Fatal("timer still on")
+	}
+	features("timer-off")
+	if v := a.connectors.byID("kitestring").view; v.Write == "Nothing" {
+		t.Fatal("the card hides that KiteString works the desk's timer")
 	}
 }
 

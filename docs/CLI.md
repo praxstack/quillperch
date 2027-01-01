@@ -93,28 +93,123 @@ pixel watch --json | while read -r change; do echo "$change"; done
 | `next <1-4> <text>` | Set the next step for a priority, up to 80 characters |
 | `focus 5` | Start five minutes of focus. The desk offers another 20 when it ends |
 | `park <text\|->` | Save one line of up to 280 characters without changing the timer. Use `pixel park -` to read from standard input |
+| `parked list`, `parked done <id>`, `parked move <id> <today\|tomorrow> [title]` | The thoughts you parked. `move` uses the first empty place and needs a title when the thought is longer than 56 characters |
+| `now <1-4>` | Choose the priority that the Now view shows |
 | `timer start [1-600] [--rest] [--force]`, `pause`, `resume`, `reset` | 5 is a break, and so is any length with `--rest`. With no length, `start` continues the selected timer |
 | `view` | `desk`, `simple`, `clock`, `analogue`, `wallpaper`, `photo`, `now` |
-| `theme` | `quiet`, `press`, `clean`, `pixel`, `auto`, `shelf`, `type` |
+| `theme` | `quiet`, `press`, `clean`, `pixel`, `auto`, `shelf`, `type`, `blueprint`, `botanical`, `month` |
 | `face`, `format`, `rotate`, `pet`, `slot`, `dial`, `digits` | `pixel help <name>` lists the values |
-| `quote list`, `set`, `pick <id>`, `add <text>`, `remove <id>` | 200 of your own, 160 characters each |
+| `daily <on\|off>` | Let the companion's look change through the day |
+| `daylight <latitude> <longitude>`, `daylight off` | The place for sunrise and sunset on the Kindle, rounded to a tenth of a degree. Use `--` before a latitude below zero |
+| `quote list`, `next`, `set`, `pick <id>`, `add <text>`, `remove <id>` | 200 of your own, 160 characters each |
 | `wallpaper list`, `set <id\|none>`, `add <file>`, `remove <id>` | 24 of your own |
 | `event list`, `add <date> <HH:MM> <title>`, `remove <id>` | Saved on the desk, separate from shared calendars |
-| `note show [date]`, `note set <text>` | `--append` keeps the existing text. `-` reads stdin. 1500 characters |
+| `note show [date]`, `note set <text>` | `--append` keeps the existing text. `-` reads stdin. 1500 characters. A day that left the desk is read from the archive |
+| `archive list`, `archive show <year>` | Years that left the desk to keep it small, and the notes and focus minutes of one |
 | `notes link <folder> [--daily <format>] [--inbox <file>] [--into-daily]` | Link a Markdown folder. The default inbox is `Inbox.md` |
 | `notes status`, `notes unlink` | Check the folder now or stop using it |
+| `notes weekly <on\|off>` | Keep a note each week of what you did. Off by default |
 | `notes dismiss` | Hide current notices about other copies. The files stay in the folder |
 | `notes pin <path>`, `notes unpin <path>` | Show or hide a note on the desk. Paths start in the linked folder |
 | `plan show`, `plan set` | Replaces tomorrow's four priorities |
-| `card list`, `card add` | Subject, question, answer |
+| `card list`, `card add <subject> <question> <answer>` | List your revision cards with IDs or add one |
+| `card remove <id>`, `card remove --subject <subject>` | Remove one card or every card with that exact subject |
+| `card import <file\|-> [--subject <subject>] [--dry-run]` | Read CSV, TSV or Anki notes in plain text. Use `-` for standard input |
+| `card due`, `card review <id> [again\|hard\|good]` | Your own cards that are due, with their IDs. Without a grade, `review` shows the answer |
 | `calendar status`, `calendar allow` | Check calendar access or ask macOS to enable it |
 | `calendar list` | All calendars on this Mac by account, with shared calendars ticked |
 | `calendar share <name or id>`, `calendar unshare <name or id>` | Tick or untick a calendar in the Mac app |
 | `calendar show <calendar or title>`, `calendar hide <calendar or title>` | Choose what the home page shows. `desk` means events added on the desk. The calendar page keeps everything |
 | `calendar today` | Today's events from the shared calendars |
+| `managed` | Show [system rules](MANAGED.md) and file status, even with the app closed. Add `--json` for scripts. |
 | `connect list`, `show <id>`, `check <id>` | Connectors and what each one reads, writes and shares |
 | `connect add <id> [--name <name>] [--target <id>] [--folder <path>]`, `connect remove <id> [--target <id>]` | Connect or disconnect one. Give a token or private link on standard input, never as an argument |
+| `connect pick <id> --target <item>` | Use an item that `connect show` lists, as a priority or a revision card |
+| `sync` | Sync with the Kindle now |
+| `kept list`, `kept done <name>` | Words that sync could not fit on the desk and kept for you |
+| `pair remove` | Unpair this Mac without SSH. Unpair on the Kindle too |
+| `backup [file.json]` | Save the desk, its pictures and old years, checked after writing. Never replaces a file |
+| `restore <file.json> [--confirm <code>]` | Shows what is in a backup and its code. With the code, restores it as a separate desk. On a Mac you then choose that desk in the app. On Linux and Windows it takes the place of the present desk, which stays beside it. At the next sync the priorities and look of a paired Kindle win over the backup's, so unpair first to keep the backup as it is |
 | `mcp` | MCP server, below |
+
+### Revision cards
+
+```sh
+pixel card import cards.csv --dry-run
+pixel card import cards.csv
+printf 'What is 3 squared?\t9\n' | pixel card import - --subject Maths
+pixel card list
+pixel card remove --subject Maths
+```
+
+Give each CSV or TSV row a question and answer, or put the subject first.
+The default subject is `My revision`. An optional header can name the columns
+in any order. Keep the same number of columns throughout. Use double quotes
+around fields containing a separator, a line break or a double quote. Write
+each double quote inside the field twice.
+
+```csv
+subject,question,answer
+Maths,What is 2 cubed?,8
+Geography,"Which city is in Peru, Lima or Quito?",Lima
+```
+
+In Anki, choose **File > Export > Notes in Plain Text**. Keep the lines
+beginning with `#`. The importer reads the separator, HTML setting, column
+names and positions of the deck, note type, tags and GUID. It uses the deck
+as the subject and the front and back as the question and answer. Without
+those names it takes the first two fields left after the metadata. Use
+`--subject` to override the subject on every row.
+
+**Older Anki exports without headers** follow the same rules as plain CSV
+and TSV. Tags such as `<img>` and text such as `[sound:bell.mp3]` stay literal.
+To convert an older HTML export, add `#html:true` on a line at the top. If
+the third column holds tags, add `#tags column:3` on its own line too.
+
+Only `#html:true` turns simple HTML into plain text. Anki files with headers
+also treat `[sound:...]` as audio. If a side combines words and media, the
+importer keeps the words and reports the omitted media on that line.
+
+**Import limits**
+
+* Both files and standard input must be UTF-8 text, at most 8 MiB and
+  100,000 data rows, including skips and repeats.
+* One import can add up to 1,000 cards, including restorations.
+* The desk can hold up to 2,000 personal cards after an import. Removed cards
+  still count because they keep their place. Restoring one uses the same place.
+* Imports leave 256 KiB of the 4 MiB desk free for daily writing. The size
+  check includes existing desk contents and the space needed to encode each edit.
+
+The tool checks the whole file against the current desk before the first save.
+Broken quoting, inconsistent column counts, bad headers, invalid UTF-8 or an
+import limit stop the whole import. The message gives the line and reason.
+Use `--dry-run` to see the counts, warnings and skipped lines without saving.
+
+The importer skips cloze notes, empty rows or fields, sides containing only
+media and rows with a field over its limit. It never shortens a field to fit.
+The limits in UTF-16 units are 60 for the subject, 180 for the question and
+500 for the answer. Many emoji count as two units.
+
+`pixel card list` shows each card's ID in text and JSON. Give `pixel card remove`
+the full ID or a unique start of at least four characters. IDs follow the
+words when sync moves a card. Identical copies have separate IDs. Removing
+a card hides it from review. To remove a whole subject, use its exact name.
+
+Import matches the subject, question and answer exactly after trimming the
+fields. If any copy is still in review, the row counts as already there.
+A repeat in the file points to its first line. If all copies were removed,
+one comes back due now.
+
+**If an import stops**, run it again with the same file and options. Each
+save covers up to 64 edits. Earlier saves stand. The report counts only
+confirmed additions. If the last reply was lost, that batch may already be
+saved. The next run checks the desk again and adds only what remains.
+
+With `--json`, the report includes `added`, `restored`, `already`, `skipped`,
+`pending`, `dryRun` and a `rows` list with line numbers, outcomes, reasons and
+warnings. `restored` is part of `added`. If a save is uncertain, `unconfirmed`
+is the part of `pending` that may already be saved. On a dry run the counts
+show what would happen.
 
 ### Markdown and Obsidian
 
@@ -139,6 +234,55 @@ The Mac remembers delivered thoughts even if you delete their inbox lines.
 At 100 thoughts the oldest ticked one makes room for the next. Pin up to eight notes of 20 KB each.
 Put `Q:: What bends light?` and `A:: A change in refractive index.` on adjacent
 lines to add a revision card. The card stays when you unpin the note.
+
+#### Weekly note
+
+Run `pixel notes weekly on`, or use the button on the Obsidian page under
+**Connectors**. The Mac keeps one note a week, such as `Pixel/Weekly/2026-W53.md`.
+It lists the priorities you finished and the minutes you focused, day by day.
+It never mentions a day without either, or a priority you left open. A week
+with nothing done gets no note.
+
+Write around the two Pixel comments as you like. If you change or delete the
+part between them, the desk leaves that week alone from then on. Weeks before the
+one you switch it on in are not written, unless the desk itself wrote last week's note. Linking another folder switches it off.
+Switching it on again brings back a part you deleted this week, with what the desk
+and your daily notes still know, but not one you changed. A priority that you wrote
+and finished on a Kindle away from the Mac until after midnight is not listed. If you
+tick or untick one on either device while they are apart over midnight, that day can
+miss it or still show it. The same goes for one that you finish and replace in the
+last seconds before the Mac app quits. Correct the note by hand and it stays as you wrote it.
+
+### Kindle highlights
+
+Run `pixel connect add highlights`. While the desk is open on a paired Kindle, the
+Kindle looks once a minute whether `documents/My Clippings.txt` changed, and sends
+it to the Mac if it did. While the Mac does not take highlights it asks every five minutes. Both sides need a version with this feature. Nothing on the Kindle
+is changed.
+
+With a folder linked, the Mac adds each new highlight and note to one file for
+each book in `Pixel/Highlights`. It only ever adds. Edit, move or delete what is
+there and it does not come back in that folder. A note you add to a highlight later on the
+Kindle is added below the others.
+
+`pixel connect show highlights` lists the newest 30 that can become revision
+cards. Nothing becomes a card until you choose it:
+
+```sh
+pixel connect pick highlights --target <item>
+```
+
+A note you wrote on the Kindle becomes the question. Without one, the card shows
+the first words and asks for the rest.
+
+- The Kindle keeps a highlight in that file after you delete it from the book, so it still arrives.
+- If you make a highlight longer after it arrived, the longer one is added below the first.
+- After you connect, the first highlights can take up to five minutes to arrive.
+- Books that limit copying leave some highlights out of the file.
+- Only the newest 4 MB of the file are read.
+- An AI tool you connected to the desk can read the list of offered cards.
+- `pixel connect remove highlights` deletes the Mac's copy. Your notes and cards stay. So does a list of
+  digests that keeps a deleted highlight from coming back. It holds no titles or words.
 
 Every command takes `--json` and `--socket <path>`. `PIXEL_SOCKET` sets the socket too. Use full calendar IDs. Other IDs can be shortened to a unique start of four or more characters. Put `--` before text that starts with two dashes.
 
@@ -188,7 +332,7 @@ The Mac learns the Kindle’s address when the paired Kindle connects to sync. T
 
 Status reads the foreground app and power state from the Kindle. `deskOpen` checks the reader executable, `version` comes from the running desk when available, and `paired` reports whether the Kindle has its peer certificate. A failed SSH connection returns `reachable: false` with exit 3. If the host key changes, verify it independently before reconnecting.
 
-Opening requires an awake Kindle. A desk that already works is left alone. Use `pixel kindle open --home` to leave a book or app for Home first. Allow up to 105 seconds if an earlier desk is still closing. Close sends TERM only to the installed reader or its private temporary copy, waits for its pilot processes and checks that sleep prevention is off. Pictures are allowed while awake on Home or with that exact reader running. Other apps and books can be private. The tool checks the 600 × 800 grayscale panel and its row stride, then removes padding and encodes the PNG on the Mac. Nothing is saved on the Kindle.
+Opening requires an awake Kindle. A desk that already works is left alone. Use `pixel kindle open --home` to leave a book or app for Home first. Allow up to 105 seconds if an earlier desk is still closing. Close sends TERM only to the installed reader or its private temporary copy, waits for its pilot processes and checks that sleep prevention is off. Pictures are allowed while awake on Home or with that exact reader running. Other apps and books can be private. The tool checks the [grey screen size](KINDLES.md) and the length of each row, then removes padding and encodes the PNG on the Mac. Nothing is saved on the Kindle.
 
 `pixel pair --code` shows the same code as **Pair a Kindle…** in the Mac menu. On the Kindle, tap the sync button, then **Pair a Mac**, and type it. The code works once and ends after 5 minutes, after three wrong tries or when you press Control-C. Both desks stay open. AI tools cannot start this.
 
@@ -240,6 +384,8 @@ args = ["mcp"]
 ```
 
 The server offers `desk_show`, `desk_calendar`, `desk_calendar_show`, `desk_task`, `desk_next`, `desk_focus`, `desk_park`, `desk_timer`, `desk_look`, `desk_quote`, `desk_wallpaper`, `desk_event`, `desk_note`, `desk_notes`, `desk_plan`, `desk_card` and `desk_connect`. It checks every argument and tells agents to treat your saved text as data.
+
+`desk_card` can list cards, add one or remove one by ID. Importing files and removing a whole subject are only available from the command line.
 
 `desk_screenshot` saves the Mac page. `desk_kindle` accepts an `action` of `connect`, `status`, `open`, `close`, `wake`, `sleep`, `screenshot`, `pair` or `unpair`. An agent is refused `connect`, `pair` and `unpair`, and `link` and `unlink` in `desk_notes`: it is told to ask you, and you run them yourself with `pixel`. Both screenshots accept an optional absolute `path`, and Kindle screenshots accept `open` (boolean).
 

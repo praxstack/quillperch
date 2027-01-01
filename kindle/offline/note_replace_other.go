@@ -4,11 +4,10 @@ package main
 
 import (
 	"os"
-	"syscall"
 )
 
 func canSwap(string) bool                     { return false }
-func swapNotes(string, string) error          { return syscall.ENOTSUP }
+func swapNotes(string, string) error          { return errNoSwap }
 func copyNoteMetadata(string, *os.File) error { return nil }
 
 func removeNoteTemp(path string) error { return os.Remove(path) }

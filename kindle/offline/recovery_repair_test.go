@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +11,29 @@ import (
 
 	"kindle-desk/panel/internal/store"
 )
+
+// The note is told in this launch even when its mark could not be saved, and
+// only until someone closes it.
+func TestRebuiltNoteWithoutItsMark(t *testing.T) {
+	a := openDesk(t, filepath.Join(privateRoot(t), "desk"), newDesk(time.Now()))
+	told := func() bool {
+		w := httptest.NewRecorder()
+		a.view(w)
+		var v struct{ Repaired bool }
+		if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v.Repaired
+	}
+	a.rebuilt.Store(true)
+	if !told() || !told() {
+		t.Fatal("not told")
+	}
+	a.serveKept(httptest.NewRecorder(), rebuiltMark)
+	if told() {
+		t.Fatal("told again after it was closed")
+	}
+}
 
 // A power cut during a save can leave one of the two copies unreadable. The
 // desk used to stay closed for good, and the only way out was a USB cable

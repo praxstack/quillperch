@@ -107,6 +107,9 @@ var themes = [
   ],
   ["shelf", "Bookshelf", "Mark each book with a ribbon as you finish."],
   ["type", "Typewriter", "Type your list and use the round keys below."],
+  ["blueprint", "Blueprint", "Your day as a measured drawing."],
+  ["botanical", "Botanical", "Each finished priority opens a flower on the stem."],
+  ["month", "Month poster", "The whole month beside your four priorities."],
 ];
 try {
   state = window.readerDesk ? window.readerDesk.initial : JSON.parse(localStorage.desk || "{}");
@@ -528,7 +531,7 @@ function tick() {
     h = d.getUTCHours(),
     hh = pad(h) + ":" + pad(d.getUTCMinutes()),
     phase = h < 10 ? "morning" : h < 18 ? "study" : "night";
-  var cls = state.theme + " " + phase;
+  var cls = state.theme + (illustrated(state.theme) ? " drawn " : " ") + phase;
   if (document.body.className !== cls) document.body.className = cls;
   putTime("digits", timeText(hh).split(" ")[0]);
   put("meridiem", timeText(hh).split(" ")[1] || "");
@@ -639,7 +642,7 @@ function tick() {
         ? state.rest
           ? "Stretch a little."
           : "I’ll keep time."
-        : nextTask ? (typed || state.theme === "shelf" ? "Next up · " : "Next up — ") + screenText(nextTask) : "Add a priority to begin.";
+        : nextTask ? (illustrated(state.theme) ? "Next up · " : "Next up — ") + screenText(nextTask) : "Add a priority to begin.";
   if (state.theme === "auto" && h >= 18)
     msg = state.tomorrow
       ? "Tomorrow’s plan is saved."
@@ -699,7 +702,7 @@ function tick() {
     (state.tomorrow && h >= 18 && msg === "Tomorrow’s plan is saved."), event);
   if (el("watches").style.display === "block") quotePreview();
   var horizon = document.body.hasAttribute("data-native-mac") ? "" : period;
-  if (state.theme === "shelf") {
+  if (illustrated(state.theme) && !typed) {
     horizon = "";
     mood = state.end ? mood : "idle";
   }
@@ -883,6 +886,42 @@ function plan() {
         node("p", "past", state.journal[k]);
       }
     });
+  if (state.archived && window.readerDesk) oldYears();
+}
+// Years that left the desk are read one at a time.
+function oldYears() {
+  var list = node("div", "past");
+  list.id = "oldYears";
+  window.readerDesk.archive("", function (code, answer) {
+    if (el("oldYears") !== list) return;
+    if (code !== 200) return void node("p", "oldYears", "Older years could not be listed. Open this page again to retry.");
+    answer.years.forEach(function (year) {
+      var button = node("button", "oldYears", "Show " + year);
+      button.type = "button";
+      button.onclick = function () {
+        button.disabled = true;
+        window.readerDesk.archive(year, function (code, days) {
+          if (el("oldYears") !== list) return;
+          button.disabled = false;
+          if (code !== 200) return void (button.textContent = year + " could not be read. Tap to retry");
+          var shown = document.createElement("div"), minutes = 0;
+          function add(tag, words) {
+            var part = document.createElement(tag);
+            part.textContent = words;
+            shown.appendChild(part);
+          }
+          Object.keys(days.history).forEach(function (k) { minutes += days.history[k]; });
+          add("h2", year + (minutes ? " · " + Math.floor(minutes / 60) + "h " + minutes % 60 + "m of focus" : ""));
+          Object.keys(days.journal).sort().reverse().forEach(function (k) {
+            if (!days.journal[k]) return;
+            add("h2", k);
+            add("p", days.journal[k]);
+          });
+          list.replaceChild(shown, button);
+        });
+      };
+    });
+  });
 }
 el("journal").onsubmit = function (e) {
   e.preventDefault();

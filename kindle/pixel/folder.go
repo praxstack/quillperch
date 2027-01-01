@@ -15,7 +15,7 @@ func notesCommand(action string) func(*tool, []string, map[string]string) (*answ
 			return nil, usage("Ask the person first. They can choose the folder on their Mac.")
 		}
 		n := 0
-		if action == "link" || action == "pin" || action == "unpin" {
+		if action == "link" || action == "pin" || action == "unpin" || action == "weekly" {
 			n = 1
 		}
 		if err := count(pos, n, n, "notes "+action+" "+commands["notes "+action].args); err != nil {
@@ -25,6 +25,9 @@ func notesCommand(action string) func(*tool, []string, map[string]string) (*answ
 		if n != 0 {
 			if strings.TrimSpace(pos[0]) == "" {
 				return nil, usage("Choose a folder or note.")
+			}
+			if action == "weekly" && pos[0] != "on" && pos[0] != "off" {
+				return nil, usage("Use: pixel notes weekly <on|off>")
 			}
 			if action == "link" {
 				if x.agent && !filepath.IsAbs(pos[0]) {
@@ -47,6 +50,9 @@ func notesCommand(action string) func(*tool, []string, map[string]string) (*answ
 		message := "No notes folder is linked."
 		if data["linked"] == true {
 			message = "Folder: " + word(data, "folder") + "\nDaily note: " + word(data, "daily") + "\nInbox: " + word(data, "inbox")
+			if weekly := word(data, "weekly"); weekly != "" {
+				message += "\nWeekly note: " + weekly
+			}
 			if warning, ok := data["warning"].(string); ok {
 				message += "\n" + warning
 			}

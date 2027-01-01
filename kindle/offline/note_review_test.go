@@ -229,11 +229,16 @@ func TestNoteCreateExclusive(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "Inbox.md")
 	writeMD(t, path, "Keep")
-	if err := createNote(path, "New", 0600); err != errAgain || readMD(t, path) != "Keep" {
+	if err := createNote(path, "New", 0600, nil); err != errAgain || readMD(t, path) != "Keep" {
 		t.Fatal(err)
 	}
 	path = filepath.Join(dir, "Next.md")
-	if err := createNote(path, "New", 0600); err != nil || readMD(t, path) != "New" {
+	if err := createNote(path, "New", 0600, func() bool { return true }); err != errDisconnected {
+		t.Fatal(err)
+	} else if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("left a note nobody wants")
+	}
+	if err := createNote(path, "New", 0600, nil); err != nil || readMD(t, path) != "New" {
 		t.Fatal(err)
 	}
 }

@@ -25,6 +25,7 @@ type linkStatus struct {
 	Confirmed      string          `json:"confirmed"`
 	Pending        string          `json:"pending"`
 	Conflict       bool            `json:"conflict"`
+	Refused        bool            `json:"refused,omitempty"`
 	Running        bool            `json:"running"`
 	Unavailable    bool            `json:"unavailable"`
 }
@@ -43,6 +44,8 @@ func (r *retryDelay) fail() {
 
 type delivery struct {
 	confirmation                acknowledgement
+	refusedLineage              string
+	refusedRevision             uint64
 	browse                      discovery
 	blocked                     map[string]bool
 	lookup                      func(string) scope
@@ -201,7 +204,7 @@ func (d *delivery) launch(manual bool, addr string) {
 			if manual || (!now.Before(d.backupRetry.after) && (!waiting || timer || busy)) {
 				snapshot = r
 			}
-			d.state.Pending = decimal(r.Revision)
+			d.pending(r)
 		}
 	}
 	if !timer && !busy && snapshot.Revision == 0 {
@@ -316,6 +319,10 @@ func (d *delivery) launch(manual bool, addr string) {
 			published := false
 			d.mu.Lock()
 			if d.epoch == epoch {
+				// A transport failure says nothing about readability.
+				if errors.Is(e, errUnread) {
+					d.refusedLineage, d.refusedRevision = snapshot.LineageID, snapshot.Revision
+				}
 				if errors.Is(e, errDifferent) {
 					d.state.Conflict = true
 				}
@@ -325,11 +332,11 @@ func (d *delivery) launch(manual bool, addr string) {
 				if e == nil {
 					d.backupRetry = retryDelay{}
 					d.confirmation = ack
-					d.refreshPending(false)
 					if staged != "" {
-						published = os.Rename(staged, d.client.receiptPath(ack.Lineage)) == nil
+						published = store.Rename(staged, d.client.receiptPath(ack.Lineage)) == nil
 					}
 				}
+				d.refreshPending(false)
 			}
 			d.mu.Unlock()
 			if published {

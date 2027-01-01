@@ -6,10 +6,254 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestOldLinkLook(t *testing.T) {
+	const features = "captures,pins,cardSources,step0,step1,step2,step3,restartDay,nowIndex,keepGoing,view.now,theme.shelf,theme.type,slot,dial,digits,hide,pet.fox,pet.bear,pet.penguin,pet.frog,agendaMore"
+	for _, role := range []string{"hub", "reader"} {
+		for _, tc := range [][2]string{{"shelf"}, {"type"}, {"shelf", "edited"}, {"type", "full"}} {
+			theme, since := tc[0], tc[1]
+			t.Run(role+"/"+theme+since, func(t *testing.T) {
+				p := &syncPair{t: t, macDir: filepath.Join(privateRoot(t), "mac"), rDir: filepath.Join(privateRoot(t), "reader")}
+				p.macPeer, p.readerPeer = pairFixture(t)
+				open := func(initial []byte, header string) {
+					p.mac, p.reader = openDesk(t, p.macDir, initial), openDesk(t, p.rDir, initial)
+					h := newHub(p.mac, p.macPeer, &syncStatus{a: p.mac, state: "away"})
+					p.hub = h
+					p.startTwin()
+					server := h.server()
+					if role == "hub" {
+						server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+							r.Header.Set(featuresHeader, header)
+							h.ServeHTTP(w, r)
+						})
+					}
+					tr := &http.Transport{DialContext: pipeDial(t, server), TLSClientConfig: p.readerPeer.config.Clone()}
+					t.Cleanup(tr.CloseIdleConnections)
+					p.twin.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+						resp, err := tr.RoundTrip(r)
+						if err == nil && role == "reader" {
+							resp.Header.Set(featuresHeader, header)
+						}
+						return resp, err
+					})
+				}
+				var thoughts []fields
+				if since == "full" {
+					for i := range 99 {
+						thoughts = append(thoughts, captureAdd(i+1, "thought"))
+					}
+				}
+				open(deskWith(t, newDesk(mergeDay), thoughts...), announced)
+				edit(t, p.mac, set("theme", "quiet"))
+				p.meet()
+				edit(t, p.mac, set("theme", theme))
+				if since == "full" {
+					// Each keeps its own hundredth, so neither desk is the agreed one.
+					edit(t, p.mac, captureAdd(100, "Mac"))
+					edit(t, p.reader, captureAdd(101, "reader"))
+					p.rounds(3)
+				} else {
+					p.meet()
+				}
+				m := parts(t, stateOf(t, p.reader))
+				if !same(m["theme"], encoded(theme)) {
+					t.Fatal("no agreement on the look")
+				}
+				if since == "edited" {
+					edit(t, p.reader, setTask(1, "Offline", "2024-01-01"))
+					p.twin.s.observe()
+				}
+				// 31da4dd kept only ordinary choices. Keep the actual save
+				// marks and IDs. Only the hub stored Sent and Seen.
+				for _, s := range []*syncState{p.hub.s, p.twin.s} {
+					s.remember()
+					link := s.file.Link
+					link.Last, link.Choices = fields{"theme": encoded("quiet"), "pet": m["pet"]}, ""
+					if err := replaceFile(s.path("sync.json"), encoded(syncFile{Version: 1, Link: link})); err != nil {
+						t.Fatal(err)
+					}
+				}
+				open(nil, features)
+				holder, older := p.mac, p.reader
+				if role == "reader" {
+					holder, older = older, holder
+				}
+				edit(t, holder, set("theme", "blueprint"), setTask(0, "Shared", "2024-01-01"))
+				p.rounds(2)
+				expect(t, stateOf(t, holder), map[string]string{"theme": `"blueprint"`})
+				tasks := `["Shared","","",""]`
+				if since == "edited" {
+					tasks = `["Shared","Offline","",""]`
+				}
+				expect(t, stateOf(t, older), map[string]string{"theme": string(encoded(theme)), "tasks": tasks})
+			})
+		}
+	}
+}
+
+func TestOldLinkEvidence(t *testing.T) {
+	_, reader := pairFixture(t)
+	desk := func(theme string) deskCopy {
+		return shared(deskWith(t, newDesk(mergeDay), set("theme", theme)))
+	}
+	for _, tc := range []struct{ base, saved, logged, more, want string }{
+		{"shelf", "shelf", "type", "", "shelf"}, // only the saved desk agrees
+		{"type", "shelf", "type", "", "type"},   // only the log agrees
+		{"shelf", "type", "type", "", "shelf"},  // rebuilt from a look that was dropped
+		{"shelf", "quiet", "quiet", "", "shelf"},
+		{"shelf", "month", "month", "", "shelf"},
+		{"quiet", "type", "type", "", "quiet"},
+		{"press", "type", "type", "", "type"}, // no proof, so the last look chosen here
+		{"press", "month", "month", "", "quiet"},
+		{"press", "shelf", "shelf", "type", "type"}, // a guess never replaces a remembered look
+		{"month", "month", "month", "", "quiet"},
+		{"shelf", "shelf", "shelf", "type", "shelf"}, // proof does
+	} {
+		a := openDesk(t, filepath.Join(privateRoot(t), "desk"), newDesk(mergeDay))
+		edit(t, a, set("theme", tc.saved))
+		link := syncLink{Peer: fingerprint(reader.pinned), N: 1, Base: desk(tc.base).ID, Last: fields{"theme": encoded("quiet")}}
+		if tc.more != "" {
+			link.Last["theme.more"] = encoded(tc.more)
+		}
+		for name, data := range map[string]any{"sync.json": syncFile{Version: 1, Link: link}, "edited.json": editLog{Desk: desk(tc.logged)}} {
+			if err := replaceFile(filepath.Join(a.dir, name), encoded(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c := newTwin(a, reader, &syncStatus{a: a})
+		var h withheld
+		h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
+		if !deskEnum(parts(t, h.outgoing(desk("blueprint").State))["theme"], tc.want) {
+			t.Errorf("wrong fallback for %+v", tc)
+		}
+	}
+}
+
+// A look tried while apart and dropped again must not reach the older Mac.
+func TestOldLinkDroppedLook(t *testing.T) {
+	_, reader := pairFixture(t)
+	for _, full := range []bool{false, true} {
+		var ops []fields
+		if full {
+			ops = append(ops, captureAdd(1, "thought"))
+		}
+		a := openDesk(t, filepath.Join(privateRoot(t), "desk"), deskWith(t, newDesk(mergeDay), append(ops, set("theme", "quiet"))...))
+		agreed := shared(a.db.View().Payload)
+		if full {
+			agreed = withoutCaptures(agreed) // each side kept its own full list
+		}
+		link := syncLink{Peer: fingerprint(reader.pinned), N: 1, Base: agreed.ID, Last: fields{"theme": encoded("quiet")}}
+		edit(t, a, set("theme", "shelf"))
+		tried := editLog{Desk: shared(a.db.View().Payload)}
+		for name, data := range map[string]any{"sync.json": syncFile{Version: 1, Link: link}, "edited.json": tried} {
+			if err := replaceFile(filepath.Join(a.dir, name), encoded(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		newTwin(a, reader, &syncStatus{a: a})
+		edit(t, a, set("theme", "quiet"))
+		a = openDesk(t, a.dir, nil)
+		c := newTwin(a, reader, &syncStatus{a: a})
+		edit(t, a, set("theme", "blueprint"))
+		var h withheld
+		h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
+		expect(t, h.outgoing(stateOf(t, a)), map[string]string{"theme": `"quiet"`})
+	}
+}
+
+// Agreed on one newer look, tried another while apart and went back.
+func TestOldLinkTriedAnother(t *testing.T) {
+	_, reader := pairFixture(t)
+	for _, tc := range [][2]string{{"shelf", "type"}, {"type", "shelf"}, {"shelf", "quiet"}, {"shelf", "clean"}} {
+		for _, guess := range []bool{false, true} {
+			a := openDesk(t, filepath.Join(privateRoot(t), "desk"), deskWith(t, newDesk(mergeDay), set("theme", tc[0])))
+			agreed := shared(a.db.View().Payload)
+			link := syncLink{Peer: fingerprint(reader.pinned), N: 1, Base: agreed.ID, Last: fields{"theme": encoded("quiet"), "pet": parts(t, agreed.State)["pet"]}}
+			if guess {
+				link.Last["theme.more"] = encoded(tc[1]) // saved by a build that guessed
+			}
+			edit(t, a, set("theme", tc[1]))
+			tried := editLog{Desk: shared(a.db.View().Payload)}
+			for name, data := range map[string]any{"sync.json": syncFile{Version: 1, Link: link}, "edited.json": tried} {
+				if err := replaceFile(filepath.Join(a.dir, name), encoded(data)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sends := func(c *twin) {
+				t.Helper()
+				var h withheld
+				h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
+				expect(t, h.outgoing(deskWith(t, stateOf(t, a), set("theme", "blueprint"))), map[string]string{"theme": string(encoded(tc[0]))})
+			}
+			sends(newTwin(a, reader, &syncStatus{a: a}))
+			edit(t, a, set("theme", tc[0]))
+			a = openDesk(t, a.dir, nil)
+			sends(newTwin(a, reader, &syncStatus{a: a}))
+		}
+	}
+}
+
+// A link made by this build has forgotten nothing, so it never guesses. An
+// older link guesses once. A look tried later was not agreed either.
+func TestLinkGuessesOnce(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		p := newSyncPair(t, newDesk(mergeDay), newDesk(mergeDay))
+		edit(t, p.mac, set("theme", "quiet"))
+		p.meet()
+		if old {
+			link := p.twin.s.file.Link
+			link.Choices = ""
+			if err := p.twin.s.save(syncFile{Link: link}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := `"quiet"`
+		for i, theme := range []string{"shelf", "type"} {
+			edit(t, p.reader, set("theme", theme), setTask(i, "Offline", "2024-01-01"))
+			p.twin.s.observe()
+			p.twin.s.remember()
+			p.restartTwin()
+			if old {
+				want = `"shelf"` // the older build would have sent this one
+			}
+			var h withheld
+			h.limit("theme.shelf,theme.type", p.twin.s.file.Link.Last)
+			expect(t, h.outgoing(deskWith(t, stateOf(t, p.reader), set("theme", "blueprint"))), map[string]string{"theme": want})
+		}
+		p.stopHub()
+	}
+}
+
+// Trying a newer pet while apart must not hide the look that was agreed.
+func TestOldLinkOtherChoice(t *testing.T) {
+	_, reader := pairFixture(t)
+	for _, tc := range []struct {
+		agreed, tried string // the look on both sides, then the look here
+		want          string
+	}{{"shelf", "shelf", "shelf"}, {"type", "type", "type"}, {"quiet", "shelf", "quiet"}} {
+		a := openDesk(t, filepath.Join(privateRoot(t), "desk"), deskWith(t, newDesk(mergeDay), set("theme", tc.agreed)))
+		agreed := shared(a.db.View().Payload)
+		link := syncLink{Peer: fingerprint(reader.pinned), N: 1, Base: agreed.ID, Last: fields{"theme": encoded("quiet"), "pet": parts(t, agreed.State)["pet"]}}
+		edit(t, a, set("pet", "fox"), set("theme", tc.tried))
+		tried := editLog{Desk: shared(a.db.View().Payload)}
+		for name, data := range map[string]any{"sync.json": syncFile{Version: 1, Link: link}, "edited.json": tried} {
+			if err := replaceFile(filepath.Join(a.dir, name), encoded(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c := newTwin(a, reader, &syncStatus{a: a})
+		edit(t, a, set("theme", "blueprint"))
+		var h withheld
+		h.limit("theme.shelf,theme.type", c.s.file.Link.Last)
+		expect(t, h.outgoing(stateOf(t, a)), map[string]string{"theme": string(encoded(tc.want)), "pet": string(link.Last["pet"])})
+	}
+}
 
 func TestNowSteps(t *testing.T) {
 	base := deskWith(t, newDesk(mergeDay), set("view", "now"), set("nowIndex", 1))
@@ -119,8 +363,8 @@ func (p *syncPair) legacyDesk(features string) {
 		if features == "" && !readableBy6b4d9c7(msg.State) {
 			p.t.Error("desk rejected by 6b4d9c7")
 		}
-		if deskEnum(m["theme"], "shelf", "type") {
-			p.t.Error("unsupported theme on wire")
+		if theme, _ := deskString(m["theme"]); !slices.Contains(baseChoices["theme"], theme) && !slices.Contains(strings.Split(features, ","), "theme."+theme) {
+			p.t.Error("unsupported theme on wire", theme)
 		}
 
 		if deskEnum(m["view"], "now") {
@@ -328,6 +572,13 @@ func TestChoiceProjection(t *testing.T) {
 	result := h.restore(own, merged{State: shown, Edits: at(2)}, at(1), at(2))
 	if !same(result.State, own) || result.Edits.at("theme") != 1 || result.Edits.at("view") != 1 {
 		t.Fatal("lost local choice")
+	}
+	// A device that knows Bookshelf keeps it. One that does not gets the look before it.
+	last := syncLink{Last: fields{"theme": encoded("quiet")}}.rememberChoices(deskFrom(t, map[string]any{"theme": "shelf"}))
+	for header, want := range map[string]string{"theme.shelf": `"shelf"`, "": `"quiet"`} {
+		h = withheld{}
+		h.limit(header, last)
+		expect(t, h.outgoing(own), map[string]string{"theme": want})
 	}
 }
 

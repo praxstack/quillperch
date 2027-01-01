@@ -33,6 +33,25 @@ func TestFolderCommands(t *testing.T) {
 	}
 }
 
+func TestWeeklyNoteCommand(t *testing.T) {
+	f := open(t, nil)
+	root := t.TempDir()
+	f.fails(exitRefused, "notes", "weekly", "on")
+	f.fails(exitUsage, "notes", "weekly", "maybe")
+	f.fails(exitUsage, "notes", "weekly")
+	f.ok("task", "set", "1", "Read")
+	f.ok("task", "done", "1")
+	f.ok("notes", "link", root)
+	path := fmt.Sprint(f.ok("notes", "weekly", "on")["weekly"])
+	data, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil || !strings.Contains(string(data), "- Read\n") {
+		t.Fatal(err, string(data))
+	}
+	if f.ok("notes", "weekly", "off")["weekly"] != nil {
+		t.Fatal("still on")
+	}
+}
+
 func TestFolderMCP(t *testing.T) {
 	f := open(t, nil)
 	root := t.TempDir()

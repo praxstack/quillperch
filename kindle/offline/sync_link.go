@@ -3,14 +3,14 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"kindle-desk/panel/internal/store"
 )
 
 var errClock = errors.New("the clocks of the two devices differ")
@@ -39,7 +39,9 @@ type syncLink struct {
 	Sent  deskCopy `json:"sent"`
 	Saved saveMark `json:"saved"`             // the reader's save that held Seen
 	Last  fields   `json:"choices,omitempty"` // compatible values for older peers
-	Timer fields   `json:"timer,omitempty"`   // on the reader: the last agreed timer
+	// How the reader knows Last. An older build leaves it out when it saves.
+	Choices string `json:"choicesFrom,omitempty"`
+	Timer   fields `json:"timer,omitempty"` // on the reader: the last agreed timer
 	// On the Mac, a full-list reply omits captures from both Sent and Seen.
 	HeldCaptures json.RawMessage `json:"heldCaptures,omitempty"`
 	// The save this link was made after. A desk that lacks it is an older copy
@@ -400,6 +402,7 @@ type syncRequest struct {
 	Edits   edits           `json:"edits"`
 	Agenda  string          `json:"agenda"`
 	Wait    bool            `json:"wait"`
+	Archive *string         `json:"archive,omitempty"` // the last digest of the Mac's year files that the reader heard
 	awakeOK bool
 	reads   bool // the reader knows every timer
 	knows   string
@@ -416,6 +419,7 @@ type syncReply struct {
 	Agenda       string          `json:"agenda"`
 	Want         []string        `json:"want,omitempty"`
 	Addresses    []string        `json:"addresses,omitempty"`
+	Archive      string          `json:"archive,omitempty"` // names the years beside the Mac's desk
 }
 
 // answer is the desk both devices hold from here on.
@@ -443,6 +447,9 @@ func (s *syncState) exchange(q syncRequest) (answer, error) {
 	if err = ready(r.State); err != nil {
 		return answer{}, err
 	}
+	if !readable(r.State, q.knows) {
+		return answer{}, errEdit
+	}
 	link := s.file.Link
 	if link.Other != "" && link.Other != q.Lineage {
 		link = syncLink{Peer: s.peer, N: link.N}
@@ -467,8 +474,8 @@ func (s *syncState) exchange(q syncRequest) (answer, error) {
 	}
 	hide, whole := withhold(q.reads, own.State, timerPart(base.State), timerPart(theirs.State)), own.ID
 	hide.hideAwake = !q.awakeOK
-	if link.Last == nil && base.State != nil {
-		link.Last = link.rememberChoices(base.State)
+	if base.State != nil && (link.Last == nil || q.knows != announced) {
+		link.recoverChoices(base.State)
 	}
 	hide.limit(q.knows, link.Last)
 	own = shared(hide.outgoing(own.State))
@@ -550,6 +557,9 @@ func (s *syncState) exchange(q syncRequest) (answer, error) {
 		// A draft may have changed without changing the shared desk.
 		result.State = overlay(state, result.State)
 		result = hide.restore(state, result, now, q.Edits)
+		if err := storeYears(s.a.dir, result.Old); err != nil {
+			return result, err
+		}
 		return result, s.a.keepLeft(own, theirs, result.Left)
 	})
 	if err == nil && base.ID == "" {
@@ -578,7 +588,7 @@ func (s *syncState) finishCopy() {
 	if s.file.Pending != "" {
 		// Give it a permanent name in case an old sync.json is put back by hand.
 		// Even if the rename fails the link no longer names this slot.
-		_ = os.Rename(s.pendingPath(), filepath.Join(s.home, "before-"+secret()+"-"+s.peer[:12]+".json"))
+		_ = store.Rename(s.pendingPath(), filepath.Join(s.home, "before-"+secret()+"-"+s.peer[:12]+".json"))
 		s.file.Pending = ""
 	}
 }
@@ -613,11 +623,8 @@ func (s *syncState) keepCopy(state json.RawMessage) error {
 const spareSpace = 1 << 20
 
 var freeSpace = func(dir string) uint64 {
-	var info syscall.Statfs_t
-	if syscall.Statfs(dir, &info) != nil {
-		return 0
-	}
-	return uint64(info.Bavail) * uint64(info.Bsize)
+	free, _ := freeBytes(dir)
+	return free
 }
 
 // saves lists what the desk was lately saved as. The Mac looks for the save it
@@ -660,7 +667,7 @@ func (s *syncState) adopt(sent string, got answer, hide withheld) error {
 	next := s.file.Link
 	first := !next.met()
 	next.Again = false
-	next.Last = next.rememberChoices(got.State)
+	next.Last, next.Choices = next.rememberChoices(got.State), choicesAgreed
 	next.Base, next.N, next.Timer = got.ID, got.N, timerPart(got.State)
 	err := s.commit(next, func(state json.RawMessage, now edits) (merged, error) {
 		if shared(state).ID != sent {
@@ -668,7 +675,8 @@ func (s *syncState) adopt(sent string, got answer, hide withheld) error {
 		}
 		// The request may still use an ID the Mac just reassigned.
 		own := retryCaptures(hide.outgoing(state), got.State)
-		return hide.restore(state, takeAnswer(own, got.State, now, got.Edits), now, got.Edits), nil
+		result := takeAnswer(own, got.State, now, got.Edits)
+		return hide.restore(state, result, now, got.Edits), storeYears(s.a.dir, result.Old)
 	})
 	if err == nil {
 		s.sent = nil

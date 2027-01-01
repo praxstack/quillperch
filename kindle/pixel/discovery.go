@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -59,8 +60,28 @@ func neighbors(host string) map[string]string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	if runtime.GOOS == "linux" {
+		data, _ := os.ReadFile("/proc/net/arp")
+		return joinARP(linuxARP(string(data)), devices)
+	}
 	data, _ := exec.CommandContext(ctx, "/usr/sbin/arp", "-an").Output()
 	return joinARP(string(data), devices)
+}
+
+// linuxARP rewrites the kernel's table in the words of the Mac's arp command.
+// Flag 0x2 marks an entry that was answered.
+func linuxARP(table string) string {
+	var out strings.Builder
+	for _, row := range strings.Split(table, "\n") {
+		f := strings.Fields(row)
+		if len(f) != 6 {
+			continue
+		}
+		if flags, err := strconv.ParseUint(strings.TrimPrefix(f[2], "0x"), 16, 16); err == nil && flags&2 != 0 {
+			out.WriteString("? (" + f[0] + ") at " + f[3] + " on " + f[5] + " ifscope [ethernet]\n")
+		}
+	}
+	return out.String()
 }
 
 // sharing names every link on the target's network. Wi-Fi and a cable can share
@@ -146,7 +167,7 @@ func (x *tool) addressFile() string {
 func (x *tool) syncAddress() string {
 	path := x.addressFile()
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() > 15 {
+	if err != nil || !info.Mode().IsRegular() || !private(info) || info.Size() > 15 {
 		return ""
 	}
 	data, err := os.ReadFile(path)

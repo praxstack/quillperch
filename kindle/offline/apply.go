@@ -82,12 +82,29 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 	if !validDesk(next) {
 		return 0, errEdit
 	}
-	if string(canonicalState(next)) == string(canonicalState(r.State)) {
+	next, filed, err := a.fileOld(r.State, next)
+	if err != nil {
+		return 0, errSave
+	}
+	if filed {
+		defer a.announce() // the desk itself may stay the same
+		a.yearsEdited = true
+	}
+	if string(canonicalState(next)) == string(canonicalState(r.State)) && !a.yearsEdited {
 		return r.Revision, nil
 	}
+	rev, err := a.commitLocked(v, r, next, note)
+	if err == nil {
+		a.announce()
+	}
+	return rev, err
+}
+
+func (a *app) commitLocked(v store.Snapshot, r record, next json.RawMessage, note func(uint64, string) error) (uint64, error) {
+	before := r.State
 	seq := r.Sequence + 1
 	id := secret()[:32] + ":" + decimal(seq)
-	result, data, err := r.advance(next, id, seq, fingerprint(next), v.Generation)
+	result, data, err := r.advance(next, id, seq, fingerprint(next), v.Generation, a.yearsEdited)
 	if err != nil {
 		return 0, errEdit
 	}
@@ -108,13 +125,15 @@ func (a *app) updateLocked(change func(json.RawMessage) (json.RawMessage, error)
 			return 0, errSave
 		}
 	}
-	a.announce()
+	a.yearsEdited = false
+	a.replaced.note(before, next)
 	return result.Revision, nil
 }
 
-// advance builds the next stored record and its receipt.
-func (r *record) advance(state json.RawMessage, id string, seq uint64, digest string, generation uint64) (receipt, []byte, error) {
-	if string(canonicalState(r.State)) != string(canonicalState(state)) {
+// advance builds the next stored record and its receipt. An edit of an archived
+// day counts as one too, or a second writer would not notice it.
+func (r *record) advance(state json.RawMessage, id string, seq uint64, digest string, generation uint64, edited bool) (receipt, []byte, error) {
+	if edited || string(canonicalState(r.State)) != string(canonicalState(state)) {
 		r.Revision++
 		r.CapturedMs = time.Now().UnixMilli()
 	}
@@ -227,6 +246,22 @@ func (a *app) onScreen() bool {
 	return at != nil && time.Since(*at) < 40*time.Second
 }
 
+var errEarlierPage = errors.New("an earlier page")
+
+// pageBody fails at its end when another page took over while it was on its way.
+type pageBody struct {
+	io.ReadCloser
+	current func() bool
+}
+
+func (b pageBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF && !b.current() {
+		err = errEarlierPage
+	}
+	return n, err
+}
+
 // Requests that wait or carry pictures. They authenticate themselves and never
 // hold a.mu while waiting, so saving is never blocked by a listener.
 func (a *app) live(w http.ResponseWriter, r *http.Request, path string) bool {
@@ -236,8 +271,7 @@ func (a *app) live(w http.ResponseWriter, r *http.Request, path string) bool {
 		return false
 	}
 	a.mu.Lock()
-	c, err := r.Cookie("pixel_session")
-	ok := err == nil && c.Value == a.cookie && a.grant == "" && a.recovery == nil
+	ok := a.hasCookie(r) && (a.grant == "" || a.headless) && a.recovery == nil
 	if post {
 		ok = ok && r.Header.Get("Origin") == "http://"+a.listenHost && r.Header.Get("X-Pixel") == a.write
 	}
@@ -245,6 +279,13 @@ func (a *app) live(w http.ResponseWriter, r *http.Request, path string) bool {
 	if !ok {
 		w.WriteHeader(403)
 		return true
+	}
+	if post {
+		r.Body = pageBody{r.Body, func() bool {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			return a.hasCookie(r) && r.Header.Get("X-Pixel") == a.write
+		}}
 	}
 	controller := http.NewResponseController(w)
 	switch {

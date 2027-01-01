@@ -54,7 +54,7 @@ func TestBackupCarriesPictures(t *testing.T) {
 	var all [][]byte
 	var ids []string
 	for i := range maxWallpapers {
-		data := noise(t, uint64(i), 720, 720)
+		data := noise(t, uint64(i), 1500, 1500)
 		if len(data) < maxAsset*9/10 || !validAsset(data) {
 			t.Fatal("unsuitable picture", len(data))
 		}
@@ -135,7 +135,7 @@ func TestBackupPictureChecks(t *testing.T) {
 
 	// A valid checksum does not excuse a wrong, unlisted or unreadable picture.
 	forge := func(format string, pictures map[string][]byte) []byte {
-		record := transferRecord{format, at.UnixMilli(), state, pictures}
+		record := transferRecord{format, at.UnixMilli(), state, pictures, nil, nil}
 		body, _ := json.Marshal(record)
 		data, _ := json.Marshal(portable{record, fingerprint(body)})
 		return data

@@ -200,6 +200,22 @@ test("9. both quoted clocks repaint within a minute on replacement and removal",
     assert.equal(c.painted,"");
   }
 });
+test("a managed pause keeps the pair and hides sync actions at once", () => {
+  const c = desk();
+  run(c,web+"peer.js");
+  c.deskPair = () => ({leave(){}});
+  const peer = c.deskPeer((body,done)=>{ c.reply = done; },()=>null,()=>false,undefined,()=>{});
+  c.el("peerSync").onclick();
+  c.reply(200,{peer:"connected",pair:true});
+  peer.show("managed");
+  assert.match(c.el("peerWords").textContent,/Turned off by your organisation/);
+  for (const id of ["peerPair","peerUnpair","peerNow","peerPicture"]) {
+    assert.equal(c.el(id).style.display,"none",id);
+  }
+  c.reply(200,{peer:"connected",pair:true});
+  assert.equal(c.el("peerNow").style.display,"");
+  assert.equal(c.el("peerUnpair").style.display,"");
+});
 test("the second tap to unpair counts only while its warning is shown", () => {
   for (const leave of [c=>c.peer.show("away"), c=>c.requests.at(-1).done(200,{peer:"away",pair:true})]) {
     const c = desk();
@@ -229,6 +245,48 @@ test("10. manual sync supersedes panel status", () => {
   c.requests[0].done(200,{peer:"away"});
   assert.equal(c.el("peerSync").textContent,"Mac connected");
   assert.match(c.el("peerTold").textContent,/^Synced/);
+});
+
+function refusedCopy() {
+  const c = desk();
+  c.readerDesk = {};
+  c.clearSources = () => {};
+  run(c, web+"delivery.js");
+  c.version = "2";
+  c.savedRevision = c.deskDelivery((route,token,action,done) => c.reply = done, "token", () => c.version);
+  c.summary = c.el("delivery").children[2];
+  c.refusal = {mode:"manual",backup:true,pending:"2",confirmed:"",refused:true};
+  c.reply(200,c.refusal);
+  assert.match(c.summary.textContent,/Saved here .*could not read this backup.*choose an older look here/);
+  return c;
+}
+
+test("a saved older look replaces the cached refusal with pending guidance", () => {
+  const c = refusedCopy();
+  c.version = "3";
+  c.savedRevision("3");
+  assert.match(c.summary.textContent,/Backup pending .*Revision 3.*Tap Sync now/);
+  c.el("connect").onclick();
+  c.reply(200,{mode:"manual",backup:true,pending:"",confirmed:"3"});
+  assert.equal(c.summary.textContent,"Mac copy verified · Revision 3");
+});
+
+test("a late status for an older backup cannot label the current edit", () => {
+  const c = refusedCopy();
+  c.el("connect").onclick();
+  c.version = "3";
+  c.savedRevision("3");
+  c.reply(200,c.refusal);
+  assert.match(c.summary.textContent,/Backup pending .*Revision 3/);
+});
+
+test("a rebase that needs no further save retires the refusal", () => {
+  const c = refusedCopy();
+  Object.assign(c,{sending:{before:"{}",ops:[]},queue:[],token:"token",say(){},pump(){},
+    rebaseEdits:()=>[],send:(route,token,body,done)=>done(200,{state:c.state,revision:"3",sequence:"2"})});
+  run(c,web+"offline.js","function rebase()", "function transmit()");
+  c.rebase();
+  assert.match(c.summary.textContent,/Backup pending .*Revision 3/);
 });
 
 function openPlan(c, requests) {

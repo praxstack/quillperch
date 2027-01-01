@@ -368,7 +368,8 @@ var artworks = (function () {
   };
 }());
 function drawArt(name, width, height) {
+  // The drawing uses 600 design units. Its output uses the full view.
   var scale = 600 / Math.min(width, height), w = Math.round(width * scale), h = Math.round(height * scale);
   return '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' + w + " " + h +
-    '" aria-hidden="true">' + artworks[name][1](w, h) + "</svg>";
+    '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + artworks[name][1](w, h) + "</svg>";
 }
