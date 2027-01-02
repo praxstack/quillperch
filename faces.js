@@ -413,7 +413,11 @@ var illustratedTap = (function () {
     if (el("edit").offsetHeight || !home.offsetHeight || document.body.getAttribute("data-layout") === "wide") return;
     var end = space(), scene = [state.theme, state.rotation, innerWidth, innerHeight, end,
       el("rows").textContent, el("message").textContent, el("agenda").textContent].join("\n");
-    function foot() { return home.offsetTop + home.offsetHeight; }
+    // A warning about saving stands under the last button.
+    function foot() {
+      var last = el("storage").offsetHeight ? el("storage") : home;
+      return last.offsetTop + last.offsetHeight;
+    }
     function seen() { return [document.body.getAttribute("data-room"), foot(), scene].join("\n"); }
     if (settled === seen()) return;
     set("yes");
@@ -460,7 +464,7 @@ var illustratedTap = (function () {
       wanted = room ? "yes" : "no";
       apply();
     },
-    // The desk was closed, so no tap can be waiting for one of its buttons.
+    // For a desk that just came into view. No tap can be waiting for its buttons.
     opened: fit,
     // Only measure a line when its words actually change during a press.
     keepHeight: function (item) {

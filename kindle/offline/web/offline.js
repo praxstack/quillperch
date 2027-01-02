@@ -767,6 +767,7 @@
       display.textContent = helper ? "Close desk" : "Exit desk";
       display.onclick = exit;
       frame.hidden = window.readerDesk.hasPrompt();
+      window.illustratedTap.opened();
       say("");
       if (!sending && !failed) status("Saved here");
       ready = true;

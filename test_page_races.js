@@ -19,7 +19,7 @@ function desk() {
       set innerHTML(v) { this.children = []; }};
   }
   const el = id => nodes[id] || (nodes[id] = element());
-  const c = vm.createContext({deskLeaves:()=>false,paintPicks(){},screenText:x=>x,state: {day: today, tasks: ["A","B","C","D"], done: [],
+  const c = vm.createContext({illustratedTap:{opened(){}},deskLeaves:()=>false,paintPicks(){},screenText:x=>x,state: {day: today, tasks: ["A","B","C","D"], done: [],
     journal: {[today]: "old"}, events: [], extra: []}, el, day: () => today, offset: () => tomorrow,
     document: {body: element(), head: element(), createElement: element, getElementById: el,
       querySelector: () => null, querySelectorAll: () => [], addEventListener() {}},

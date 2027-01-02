@@ -6,7 +6,7 @@ function guard(state, now = "2026-12-24T09:00:00Z") {
   const asked = [], noop = () => {};
   const element = tag => ({tag, children: [], setAttribute: noop, appendChild(n) { this.children.push(n); n.parentNode = this; },
     removeChild: noop, addEventListener: noop, focus: noop, querySelector() { return this; }});
-  const c = vm.createContext({
+  const c = vm.createContext({illustratedTap: {opened() {}}, 
     document: {getElementById: () => c.frame, addEventListener: noop, createElement: element, body: {appendChild(n) { n.parentNode = this; asked.push(n); }, removeChild: noop}},
     frame: element("div"), performance: {now: () => 0}, utcShift: 0, clockDelta: 0, screenText: x => x, timeText: x => x,
     Date: class extends Date { constructor(...a) { super(...(a.length ? a : [Date.parse(now)])); } static now() { return Date.parse(now); } },

@@ -1119,6 +1119,19 @@ def illustrated_changes(browser, url):
     )
     assert foot <= 600, foot
 
+    # So does a warning under the last button, as when the browser can't save.
+    foot = page.evaluate(
+        """([quote,title])=>{
+          fill('blueprint','portrait',quote,title,'W'.repeat(56));rows();
+          put('storage','Storage unavailable. Changes last only for this session.');tick();
+          const end=Math.round(el('storage').getBoundingClientRect().bottom);
+          put('storage','');tick();
+          return end;
+        }""",
+        [wide_words("W", 24, 25, 24), "W" * 60],
+    )
+    assert foot <= 800, foot
+
     # A notice that stays covers the foot of the page.
     foot = page.evaluate("""()=>{
       const notice=document.createElement('div');

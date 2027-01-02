@@ -135,7 +135,7 @@ function illustrated(t) {
     return c.closed ? 0 : (c.base || 654) + (words > 110 ? 50 : 0) + el("edit").offsetHeight +
       (attrs["data-room"] === "yes" && !c.short ? 60 : 0);
   }});
-  el("edit").offsetHeight = el("deskNotice").offsetHeight = 0;
+  el("edit").offsetHeight = el("storage").offsetHeight = el("deskNotice").offsetHeight = 0;
   vm.runInContext(source.slice(source.indexOf("function put("), source.indexOf("function show(")), c);
   vm.runInContext(fs.readFileSync("faces.js","utf8"), c);
   c.arrangeTheme = ()=>{};

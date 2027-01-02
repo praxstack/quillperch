@@ -335,6 +335,7 @@ function hostedDraft(index, draft) {
     node("button", dialog.id, title).onclick = function () {
       document.body.removeChild(dialog);
       frame.hidden = false;
+      illustratedTap.opened();
       if (choice === 1 && day() === target && state.day === target) {
         openPriority(index, draft.value);
         return;

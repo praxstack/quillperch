@@ -7,7 +7,7 @@ const nowPage = fs.readFileSync("now.js","utf8");
 const newDay = nowPage.slice(nowPage.indexOf("function turnDay("),nowPage.indexOf("function unfinished("));
 function page() {
   let time = 10000;
-  const events = {}, battery = {style:{}}, c = vm.createContext({whenGiven:"",deskLeaves:()=>false,paintPicks(){},screenText:x=>x,
+  const events = {}, battery = {style:{}}, c = vm.createContext({illustratedTap:{opened(){}},whenGiven:"",deskLeaves:()=>false,paintPicks(){},screenText:x=>x,
     Date:{now:()=>time}, state:{tasks:[],done:[],extra:[],events:[]}, clockDelta:0,
     document:{addEventListener:(name,fn)=>events[name]=fn,createElement:()=>battery,body:{appendChild(){}}},
     setTime:v=>time=v, events, battery
@@ -86,7 +86,7 @@ function offline(watch=false, initial, start="2026-12-23T22:00:00Z",pendingDraft
     insertBefore:noop,appendChild(x){this.children.push(x)},focus:noop,
     querySelector:()=>({focus:noop}),querySelectorAll:()=>[],hasAttribute:()=>false,getAttribute:()=>null});
   const el=id=>nodes[id]||(nodes[id]=element());
-  const c=vm.createContext({whenGiven:"",deskLeaves:()=>false,paintPicks(){},screenText:x=>x,
+  const c=vm.createContext({illustratedTap:{opened(){}},whenGiven:"",deskLeaves:()=>false,paintPicks(){},screenText:x=>x,
     Date:class extends Date{static now(){return wall}},performance:{now:()=>active},
     location:{hash:"#launch"},history:{replaceState:noop},addEventListener:noop,
     document:{head:element(),body:{...element(),insertBefore(x){this.banner=x}},getElementById:el,createElement:element,

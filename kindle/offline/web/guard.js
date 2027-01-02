@@ -13,6 +13,7 @@ function deskGuard(bridge, exit) {
     prompt.parentNode.removeChild(prompt);
     prompt = null;
     frame.hidden = false;
+    illustratedTap.opened();
   }
   function ask(title, detail, options) {
     interruptWelcome();
