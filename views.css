@@ -651,6 +651,9 @@ body:not(.drawn):not([data-layout="wide"]) #frame #panel input, body:not(.drawn)
 .pick.art .digitArt { display: block; width: 96px; height: 38px; line-height: 38px; margin: 0 auto 6px; font-size: 32px; font-weight: bold; color: inherit }
 .pick.art .selected .dialArt { background: white; border-radius: 50% }
 .pick.art .selected .digitArt { background: white; color: black; border-radius: 6px }
+/* Faces says which choices a drawn look leaves out. */
+.drawnNote { display: none; margin: 6px 0; font-size: 16px; line-height: 1.3 }
+.drawn .drawnNote { display: block }
 #soon { display: none }
 [data-slot="calendar"] #soon { display: block }
 body[data-slot="calendar"] #frame #home #focus #counter, body[data-slot="calendar"] #frame #home #focus #controls { display: none }

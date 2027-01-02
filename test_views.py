@@ -1072,6 +1072,34 @@ def illustrated_space(browser, url):
     page.close()
 
 
+def drawn_notes(browser, url):
+    """Faces says which choices a drawn look leaves out, and keeps them."""
+    page = browser.new_page(viewport={"width": 600, "height": 800})
+    page.goto(url, wait_until="networkidle")
+    for theme, rotation in itertools.product(
+        ("pixel", "quiet", "shelf", "type", "blueprint", "botanical", "month"),
+        ("portrait", "left"),
+    ):
+        drawn = theme not in ("pixel", "quiet")
+        page.evaluate(
+            """([theme,rotation])=>{save=()=>{};
+            Object.assign(state,{theme,rotation,slot:'auto',face:'both',end:0,left:1500});
+            page('home');rows();tick()}""",
+            [theme, rotation],
+        )
+        where = (theme, rotation)
+        assert page.locator("#soon").is_visible() != drawn, where
+        assert page.locator("#dial").is_visible() != drawn, where
+        page.click("#faces")
+        notes = page.locator(".drawnNote")
+        assert notes.count() == 2, where
+        for note in notes.all():
+            assert note.is_visible() == drawn, where
+        assert page.evaluate("el('frame').scrollWidth<=el('frame').clientWidth"), where
+        assert page.evaluate("state.slot+state.face") == "autoboth", where
+    page.close()
+
+
 def illustrated_changes(browser, url):
     """The rows follow what happens to the desk, not only its words."""
     page = browser.new_page(viewport={"width": 600, "height": 800})
@@ -1592,6 +1620,7 @@ def hosted(engine, handler):
                 illustrated_taps(browser, page.url)
             illustrated_space(browser, page.url)
             illustrated_changes(browser, page.url)
+            drawn_notes(browser, page.url)
             illustrated_desks(page)
         narrow_desks(page)
         for check in (library, pickers, views, quiet_screen, short_layout, writing):
