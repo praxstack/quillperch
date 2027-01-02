@@ -413,6 +413,7 @@
         say(document.getElementById("recovery") ?
           "Exit unconfirmed. Reopen from the launcher if retry fails. " :
           "Exit was not confirmed. ", exit, "Retry exit");
+        if (window.illustratedTap) window.illustratedTap.opened();
       }
     });
   }
@@ -767,9 +768,10 @@
       display.textContent = helper ? "Close desk" : "Exit desk";
       display.onclick = exit;
       frame.hidden = window.readerDesk.hasPrompt();
-      window.illustratedTap.opened();
       say("");
       if (!sending && !failed) status("Saved here");
+      // Only now is the opening notice gone, which covered the foot of the desk.
+      window.illustratedTap.opened();
       ready = true;
       listen();
       askKept();

@@ -82,6 +82,7 @@ function deskGuard(bridge, exit) {
     init();
     update();
     tick();
+    illustratedTap.opened();
   }
   // A weekend away is no fault of the clock, so nothing is paused or held.
   function greet() {

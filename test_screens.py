@@ -81,23 +81,27 @@ def steady_rows(browser, url, errors):
       const every=window.setInterval;
       window.setInterval=(f,ms,...rest)=>ms===5000?0:every.call(window,f,ms,...rest);"""
     page = opened(browser, url, still, errors, old=True)
+    # The calendar's answer would paint the desk again too.
+    page.route("**/v2/agenda", lambda route: None)
     room = "document.body.getAttribute('data-room')"
-    for view in ("desk", "clock"):
+    # The banner that opens the desk is as tall as what this quote leaves free.
+    quote = "The best way to understand a new idea is to explain it in your own words to a friend."
+    for theme, view in (("shelf", "desk"), ("type", "desk"), ("shelf", "clock")):
         page.evaluate(
-            """view=>{Object.assign(state,{theme:'shelf',rotation:'portrait',quote:'start',view,
-              events:[],tasks:['Read','Solve','Draw','Plan']});save();tick()}""",
-            view,
+            """([theme,view,id,text])=>{Object.assign(state,{theme,rotation:'portrait',view,quote:'mine',
+              myQuotes:[{id:id.repeat(32),text,by:''}],events:[],tasks:['Read','Solve','Draw','Plan']});save();tick()}""",
+            [theme, view, *(("2", quote) if theme == "type" else ("1", "One step."))],
         )
         expect(page.locator("#connect")).to_have_text("Saved here")
         page.wait_for_function("window.readerDesk.readyForBackup()")
         page.reload()
         expect(page.locator("#connect")).to_have_text("Saved here")
-        assert page.evaluate("[state.theme,state.view]") == ["shelf", view]
+        assert page.evaluate("[state.theme,state.view]") == [theme, view]
         if view == "clock":
             expect(page.locator("#view")).to_be_visible()
             page.evaluate("leaveView()")
         expect(page.locator("#home")).to_be_visible()
-        assert page.evaluate(room) == "yes", view
+        assert page.evaluate(room) == "yes", (theme, view)
     page.close()
 
 
