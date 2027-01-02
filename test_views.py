@@ -1078,7 +1078,7 @@ def drawn_notes(browser, url):
     page.goto(url, wait_until="networkidle")
     for theme, rotation in itertools.product(
         ("pixel", "quiet", "shelf", "type", "blueprint", "botanical", "month"),
-        ("portrait", "left"),
+        ("portrait", "left", "right"),
     ):
         drawn = theme not in ("pixel", "quiet")
         page.evaluate(

@@ -267,6 +267,7 @@ def test_desktop():
                         expect(page.locator("#faceOptions .mini")).to_have_count(3)
                         expect(page.locator("#rotationOptions .mini")).to_have_count(3)
                         drawn = page.evaluate("illustrated(state.theme)")
+                        expect(page.locator(".drawnNote")).to_have_count(2)
                         for note in page.locator(".drawnNote").all():
                             assert note.is_visible() == drawn, theme
                         page.get_by_role("button", name="Combined", exact=True).click()
