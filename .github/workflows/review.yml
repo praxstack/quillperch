@@ -3,6 +3,11 @@ name: Release checks
 # Manual only. Run on a reviewed commit .
 on:
   workflow_dispatch:
+    inputs:
+      keep:
+        description: Keep the built Mac and Kindle files for 14 days. Anyone signed in to GitHub can download them.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,3 +59,11 @@ jobs:
           gitleaks git . --redact --no-banner
           python distribution/review.py --package "$RUNNER_TEMP/candidate"
           git diff --exit-code
+      - name: Keep the review set
+        if: inputs.keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-set-${{ github.sha }}
+          path: ${{ runner.temp }}/candidate/review/
+          if-no-files-found: error
+          retention-days: 14
