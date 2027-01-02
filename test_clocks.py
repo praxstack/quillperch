@@ -157,10 +157,10 @@ def test_clocks():
             # Auto comes back once the timer has finished, but not over KiteString.
             page.evaluate(SHOW, {"slot": "auto", "left": 0})
             expect(page.locator("#soonStart")).to_have_text("Focus 25 min")
-            page.evaluate(
-                "()=>{document.body.setAttribute('data-remote','');paintSlot()}"
-            )
-            assert page.get_attribute("body", "data-slot") == "timer"
+            # Read it at once: the page's own tick clears a mark that has no timer.
+            slot = page.evaluate("""()=>{document.body.setAttribute('data-remote','');
+              paintSlot();return document.body.getAttribute('data-slot')}""")
+            assert slot == "timer"
             page.evaluate(
                 "()=>{document.body.removeAttribute('data-remote');reset(25);tick()}"
             )

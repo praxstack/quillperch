@@ -101,6 +101,7 @@ function closeView() {
   document.body.removeAttribute("data-look");
   el("view").hidden = true;
   el("viewPark").hidden = true;
+  illustratedTap.opened();
 }
 function leaveView() {
   closeView();

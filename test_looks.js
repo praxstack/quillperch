@@ -117,21 +117,122 @@ test("screens that repeat someone's words use the reader's rule", () => {
   }
 });
 
+// Too many words for roomy rows.
+const busy = {title:"W".repeat(110)};
+
 function illustrated(t) {
   t.mock.timers.enable({apis:["setTimeout"]});
   const events = {}, attrs = {}, writes = [];
   const nodes = {}, el = id=>nodes[id] ||= {textContent:"", style:{}, offsetHeight:56, getAttribute(){}, setAttribute(){}};
   const body = {hasAttribute:k=>k in attrs,getAttribute:k=>attrs[k],setAttribute(k,v){attrs[k]=v;writes.push(k);}};
   const c = vm.createContext({document:{body,addEventListener(k,f){events[k]=f;}},
-    el, window:{}, state:{theme:"shelf"}, setTimeout, clearTimeout});
+    el, window:{}, state:{theme:"shelf"}, innerWidth:600, innerHeight:800, setTimeout, clearTimeout});
+  // Roomy rows add 60px, and too many words push them past the screen.
+  const home = el("home");
+  home.offsetTop = 46;
+  Object.defineProperty(home, "offsetHeight", {get() {
+    const words = el("message").textContent.length + el("agenda").textContent.length;
+    return c.closed ? 0 : (c.base || 654) + (words > 110 ? 50 : 0) + el("edit").offsetHeight +
+      (attrs["data-room"] === "yes" && !c.short ? 60 : 0);
+  }});
+  el("edit").offsetHeight = el("storage").offsetHeight = el("deskNotice").offsetHeight = 0;
   vm.runInContext(source.slice(source.indexOf("function put("), source.indexOf("function show(")), c);
   vm.runInContext(fs.readFileSync("faces.js","utf8"), c);
   c.arrangeTheme = ()=>{};
   c.paintArt = ()=>{};
   c.quoteToday = ()=>c.quote;
-  const paint = (event, time="12:00")=>c.paintFace(null,time,"",false,event);
+  const paint = (event, time="12:00")=>{
+    el("agenda").textContent = event ? event.title : "";
+    c.paintFace(null,time,"",false);
+  };
   return {c, events, attrs, writes, paint, advance: ms=>t.mock.timers.tick(ms)};
 }
+
+test("roomy rows stay until the page is taller than the screen", t => {
+  const {c, attrs, writes, paint} = illustrated(t);
+  c.quote = "Read a page.";
+  for (const [title, room] of [["Study group","yes"], ["W".repeat(90),"yes"], ["W".repeat(110),"no"], ["Study group","yes"]]) {
+    paint({title});
+    assert.equal(attrs["data-room"], room, title);
+  }
+  // The same words keep their answer, so the rows do not change on every tick.
+  paint(busy);
+  writes.length = 0;
+  paint(busy, "12:01");
+  assert.deepEqual(writes, []);
+  // Wider words of the same length, or a turn, are measured again.
+  c.base = 594;
+  paint({title:"M".repeat(110)});
+  assert.equal(attrs["data-room"], "yes");
+  c.base = 654;
+  paint(busy);
+  assert.equal(attrs["data-room"], "no");
+  c.state.rotation = "left";
+  c.innerWidth = 900;
+  paint(busy);
+  assert.equal(attrs["data-room"], "yes");
+});
+
+test("the Mac's Kindle layout keeps its rows while the window turns", t => {
+  const {c, attrs, paint} = illustrated(t);
+  c.quote = "Read a page.";
+  attrs["data-layout"] = "kindle";
+  c.innerWidth = 800;
+  c.innerHeight = 600;
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
+});
+
+test("a short window, the editor or a closed desk does not cost the roomy rows", t => {
+  const {c, attrs, paint} = illustrated(t);
+  c.quote = "Read a page.";
+  c.short = true;
+  c.innerHeight = 500;
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
+  c.short = false;
+  c.innerHeight = 800;
+  // Five seconds in the editor, then Cancel.
+  c.el("edit").offsetHeight = 106;
+  paint(null);
+  c.el("edit").offsetHeight = 0;
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
+  // A closed desk is measured as it opens.
+  c.closed = true;
+  paint(busy);
+  assert.equal(attrs["data-room"], "yes");
+  c.closed = false;
+  vm.runInContext("illustratedTap.opened()", c);
+  assert.equal(attrs["data-room"], "no");
+});
+
+test("a short window decides again when it grows", t => {
+  const {c, attrs, paint} = illustrated(t);
+  c.quote = "Read a page.";
+  c.short = true;
+  c.state.rotation = "left";
+  c.innerHeight = 360;
+  paint(busy);
+  assert.equal(attrs["data-room"], "yes");
+  c.short = false;
+  c.innerHeight = 800;
+  paint(busy);
+  assert.equal(attrs["data-room"], "no");
+});
+
+test("a notice at the foot takes its height from the rows until it closes", t => {
+  const {c, attrs, paint} = illustrated(t);
+  c.quote = "Read a page.";
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
+  c.el("deskNotice").offsetHeight = 66;
+  paint(null);
+  assert.equal(attrs["data-room"], "no");
+  c.el("deskNotice").offsetHeight = 0;
+  paint(null);
+  assert.equal(attrs["data-room"], "yes");
+});
 
 test("illustrated spacing waits for the last finger and the delayed click", t => {
   const {c, events, attrs, writes, paint, advance} = illustrated(t);
@@ -144,7 +245,7 @@ test("illustrated spacing waits for the last finger and the delayed click", t =>
     paint(null,"12:01");
     assert.deepEqual(writes,[]);
     events.touchstart({touches:[{},{}]});
-    paint({title:"Meeting"});
+    paint(busy);
     events.touchend({touches:[{}]});
     advance(500);
     assert.equal(attrs["data-room"],"yes");
@@ -166,7 +267,7 @@ test("illustrated spacing waits for the last finger and the delayed click", t =>
     events.touchcancel({type:"touchcancel",touches:[]});
     assert.equal(attrs["data-room"],"yes");
     events.mousedown();
-    paint({title:"Meeting"});
+    paint(busy);
     assert.equal(attrs["data-room"],"yes");
     events.mouseup();
     advance(0);
@@ -177,7 +278,7 @@ test("illustrated spacing waits for the last finger and the delayed click", t =>
 test("quick taps replace earlier deadlines and a lost touchend recovers", t => {
   const {c, events, attrs, paint, advance} = illustrated(t);
   c.quote="Read";
-  paint({title:"Meeting"});
+  paint(busy);
   for (let i=0; i<3; i++) {
     events.touchstart({touches:[{}]});
     paint(null);
@@ -195,7 +296,7 @@ test("quick taps replace earlier deadlines and a lost touchend recovers", t => {
 test("changing notes and agenda keep their height through a tap", t => {
   const {c, events, paint, advance} = illustrated(t);
   c.quote="Read";
-  paint({title:"Meeting"});
+  paint(busy);
   c.put("agenda","Meeting");
   events.touchstart({touches:[{}]});
   c.quote="W".repeat(80);

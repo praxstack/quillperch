@@ -8,6 +8,7 @@
   // The desk helper on a computer without the Mac app serves this page.
   var helper = document.body.hasAttribute("data-helper");
   var banner = document.createElement("div");
+  banner.id = "deskNotice";
   banner.setAttribute("role", "status");
   banner.style.cssText = "position:fixed;z-index:10;bottom:0;left:0;right:0;border-top:2px solid;background:white;color:black;padding:10px;font-size:18px";
   document.body.insertBefore(banner, frame);
@@ -412,6 +413,7 @@
         say(document.getElementById("recovery") ?
           "Exit unconfirmed. Reopen from the launcher if retry fails. " :
           "Exit was not confirmed. ", exit, "Retry exit");
+        if (window.illustratedTap) window.illustratedTap.opened();
       }
     });
   }
@@ -768,6 +770,8 @@
       frame.hidden = window.readerDesk.hasPrompt();
       say("");
       if (!sending && !failed) status("Saved here");
+      // Only now is the opening notice gone, which covered the foot of the desk.
+      window.illustratedTap.opened();
       ready = true;
       listen();
       askKept();

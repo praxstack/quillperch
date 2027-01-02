@@ -13,6 +13,7 @@ function deskGuard(bridge, exit) {
     prompt.parentNode.removeChild(prompt);
     prompt = null;
     frame.hidden = false;
+    illustratedTap.opened();
   }
   function ask(title, detail, options) {
     interruptWelcome();
@@ -81,6 +82,7 @@ function deskGuard(bridge, exit) {
     init();
     update();
     tick();
+    illustratedTap.opened();
   }
   // A weekend away is no fault of the clock, so nothing is paused or held.
   function greet() {
