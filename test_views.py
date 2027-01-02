@@ -977,7 +977,8 @@ def illustrated_taps(browser, url):
             """theme=>{
               window.hit=window.atClick=null;
               Object.assign(state,{theme,rotation:'portrait',tasks:['One','Two','Three','Four'],
-                done:[false,false,false,false],end:0,left:1500,quote:'off',
+                done:[false,false,false,false],end:0,left:1500,quote:'mine',
+                myQuotes:[{id:'one',text:'W'.repeat(100),by:''}],
                 events:[{time:offset(1)+'T12:00',title:'W'.repeat(60)}]});
               page('home');rows();tick();
               return positions();
@@ -1012,7 +1013,165 @@ def illustrated_taps(browser, url):
         ], (theme, target)
         if target == "#due":
             expect(page.locator("#review")).to_be_visible()
+            page.wait_for_timeout(500)
+            page.evaluate("page('home')")
         expect(page.locator("body")).to_have_attribute("data-room", "yes")
+    page.close()
+
+
+def wide_words(letter, *lengths):
+    return " ".join(letter * n for n in lengths)
+
+
+def illustrated_space(browser, url):
+    """The rows use the free space, and never push the page past the screen."""
+    page = browser.new_page(viewport={"width": 600, "height": 800})
+    page.goto(url, wait_until="networkidle")
+    short, long = ["Read", "Solve", "Draw", "Plan"], ["W" * 56] * 4
+    days = {
+        "usual": (
+            short,
+            "You only need the next step.",
+            "Quarterly research planning and review of open study questions",
+        ),
+        "busy": (long, "W" * 50, "W" * 60),
+        # Words that wrap badly need more lines than their length suggests.
+        "upright": (long, wide_words("W", 6, 34, 6, 34, 6), "W" * 20),
+        "turned": (long, wide_words("Œ", 24, 25), wide_words("Œ", 23, 17, 18)),
+        "full": (long, "W" * 90, "W" * 60),
+    }
+    for theme, rotation, day in itertools.product(
+        ("shelf", "type", "blueprint", "botanical", "month"),
+        ("portrait", "left", "right"),
+        days,
+    ):
+        left, above, over, aside = page.evaluate(
+            """([theme,rotation,tasks,quote,title])=>{
+          save=()=>{};
+          Object.assign(state,{theme,rotation,format:'12',done:[true,false,false,false],end:0,left:1500,
+            quote:'mine',tasks,myQuotes:[{id:'one',text:quote,by:''}],
+            events:[{time:offset(1)+'T12:00',title}]});
+          page('home');rows();tick();
+          // Page units, whichever way the sheet is turned.
+          const across=rotation==='portrait'?['top','bottom']:rotation==='left'?['left','right']:['right','left'];
+          const sign=rotation==='right'?-1:1, end=e=>sign*e.getBoundingClientRect()[across[1]];
+          const words=document.createRange();words.selectNodeContents(el('message'));
+          const bottom=rotation==='portrait'?innerHeight:rotation==='left'?innerWidth:0;
+          const root=document.documentElement, sheet=el('frame');
+          return [bottom-Math.max(...[...document.querySelectorAll('#home button')].filter(e=>e.offsetWidth).map(end)),
+            sign*el('controls').getBoundingClientRect()[across[0]]-end(words),
+            Math.max(root.scrollHeight-innerHeight,sheet.scrollHeight-sheet.clientHeight),
+            Math.max(root.scrollWidth-innerWidth,sheet.scrollWidth-sheet.clientWidth)];
+        }""",
+            [theme, rotation, *days[day]],
+        )
+        where = (theme, rotation, day, left, above, over, aside)
+        assert left >= 0 and over <= 0 and aside <= 0, where
+        assert above >= 8 or day not in ("usual", "busy"), where
+        assert day != "usual" or left <= 80, where
+    page.close()
+
+
+def drawn_notes(browser, url):
+    """Faces says which choices a drawn look leaves out, and keeps them."""
+    page = browser.new_page(viewport={"width": 600, "height": 800})
+    page.goto(url, wait_until="networkidle")
+    for theme, rotation in itertools.product(
+        ("pixel", "quiet", "shelf", "type", "blueprint", "botanical", "month"),
+        ("portrait", "left", "right"),
+    ):
+        drawn = theme not in ("pixel", "quiet")
+        page.evaluate(
+            """([theme,rotation])=>{save=()=>{};
+            Object.assign(state,{theme,rotation,slot:'auto',face:'both',end:0,left:1500});
+            page('home');rows();tick()}""",
+            [theme, rotation],
+        )
+        where = (theme, rotation)
+        assert page.locator("#soon").is_visible() != drawn, where
+        assert page.locator("#dial").is_visible() != drawn, where
+        page.click("#faces")
+        notes = page.locator(".drawnNote")
+        assert notes.count() == 2, where
+        for note in notes.all():
+            assert note.is_visible() == drawn, where
+        assert page.evaluate("el('frame').scrollWidth<=el('frame').clientWidth"), where
+        assert page.evaluate("state.slot+state.face") == "autoboth", where
+    page.close()
+
+
+def illustrated_changes(browser, url):
+    """The rows follow what happens to the desk, not only its words."""
+    page = browser.new_page(viewport={"width": 600, "height": 800})
+    page.goto(url, wait_until="networkidle")
+    page.evaluate("""()=>{
+      save=()=>{};
+      window.fill=(theme,rotation,quote,title,task)=>Object.assign(state,{theme,rotation,format:'12',
+        done:[false,false,false,false],end:0,left:1500,quote:'mine',tasks:Array(4).fill(task||'Read'),
+        myQuotes:[{id:'one',text:quote,by:''}],events:title?[{time:offset(1)+'T12:00',title}]:[]});
+      window.foot=()=>{const b=el('agenda').getBoundingClientRect();
+        return Math.round(state.rotation==='left'?b.right:b.bottom)};
+    }""")
+    body = page.locator("body")
+
+    # An editor left open for a while, then cancelled.
+    page.evaluate(
+        "()=>{fill('shelf','portrait','You only need the next step.');rows();tick();openPriority(0,'Read');tick()}"
+    )
+    page.evaluate("()=>{show('edit',false);tick()}")
+    expect(body).to_have_attribute("data-room", "yes")
+
+    # Another look is chosen on its own page. It opens at its final height.
+    foot = page.evaluate(
+        """([quote,title])=>{page('themes');fill('botanical','portrait',quote,title,'W'.repeat(56));
+          rows();tick();page('home');return foot()}""",
+        [wide_words("W", 6, 34, 6, 34, 6), "W" * 20],
+    )
+    assert foot <= 800, foot
+
+    # A short window grows back.
+    page.set_viewport_size({"width": 600, "height": 360})
+    page.evaluate(
+        "([quote,title])=>{fill('month','left',quote,title,'W'.repeat(56));rows();tick()}",
+        [wide_words("Œ", 24, 25), wide_words("Œ", 23, 17, 18)],
+    )
+    page.set_viewport_size({"width": 600, "height": 800})
+    page.wait_for_function("innerHeight===800 && el('frame').offsetWidth===800")
+    foot = page.evaluate("()=>{tick();return foot()}")
+    assert foot <= 600, foot
+
+    # A quote too long for roomy rows keeps the height it always had.
+    foot = page.evaluate(
+        "([quote,title])=>{fill('blueprint','left',quote,title,'W'.repeat(56));rows();tick();return foot()}",
+        [wide_words("W", 38, 38, 38, 38), wide_words("Œ", 23, 17, 18)],
+    )
+    assert foot <= 600, foot
+
+    # So does a warning under the last button, as when the browser can't save.
+    foot = page.evaluate(
+        """([quote,title])=>{
+          fill('blueprint','portrait',quote,title,'W'.repeat(56));rows();
+          put('storage','Storage unavailable. Changes last only for this session.');tick();
+          const end=Math.round(el('storage').getBoundingClientRect().bottom);
+          put('storage','');tick();
+          return end;
+        }""",
+        [wide_words("W", 24, 25, 24), "W" * 60],
+    )
+    assert foot <= 800, foot
+
+    # A notice that stays covers the foot of the page.
+    foot = page.evaluate("""()=>{
+      const notice=document.createElement('div');
+      notice.id='deskNotice';
+      notice.style.cssText='position:fixed;bottom:0;left:0;right:0;height:66px';
+      document.body.append(notice);
+      fill('botanical','portrait','W'.repeat(50),'Study group');rows();tick();
+      return foot();
+    }""")
+    assert foot <= 734, foot
+    page.evaluate("()=>{el('deskNotice').remove();tick()}")
+    expect(body).to_have_attribute("data-room", "yes")
     page.close()
 
 
@@ -1329,7 +1488,7 @@ def illustrated_desks(page, wide=False):
                             if(!mark.offsetHeight||!title.offsetHeight||!title.textContent.includes(state.tasks[i]))out.push('priority '+i);
                             if(type?!art.content.includes(state.done[i]?'[x]':'[ ]'):art.backgroundImage==='none')out.push('mark '+i);
                             if(!wide){
-                              const free=sample==='free';
+                              const free=['free','events','running'].includes(sample);
                               const month=state.theme==='month';
                               const expected=height===800?(turned?(free?62:56):month?(free?66:56):(free?78:64)):
                                 type?(turned?48:52):56;
@@ -1459,6 +1618,9 @@ def hosted(engine, handler):
             assert page.evaluate("getComputedStyle(el('watch')).display") != "flex"
             if engine.name == "chromium":
                 illustrated_taps(browser, page.url)
+            illustrated_space(browser, page.url)
+            illustrated_changes(browser, page.url)
+            drawn_notes(browser, page.url)
             illustrated_desks(page)
         narrow_desks(page)
         for check in (library, pickers, views, quiet_screen, short_layout, writing):

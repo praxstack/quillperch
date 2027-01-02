@@ -238,8 +238,10 @@ function page(k) {
   if (window.desktopDesk && k !== "home") panelTrigger = window.desktopDesk.opener(k) || panelTrigger;
   leaveKeyboard();
   closeView();
+  var opening = k === "home" && el("home").hidden;
   el("home").hidden = k !== "home";
   show("panel", k !== "home");
+  if (opening) illustratedTap.opened();
   if (el("connectorPanel")) {
     if (k !== "connectorPanel" && el("connectorPanel").style.display === "block" && el("connectorPanel").leave) el("connectorPanel").leave();
     show("connectorPanel", k === "connectorPanel");
@@ -333,6 +335,7 @@ function hostedDraft(index, draft) {
     node("button", dialog.id, title).onclick = function () {
       document.body.removeChild(dialog);
       frame.hidden = false;
+      illustratedTap.opened();
       if (choice === 1 && day() === target && state.day === target) {
         openPriority(index, draft.value);
         return;
@@ -699,7 +702,7 @@ function tick() {
   if (!state.end && !mirror && count < 4 && !nextTask && !state.tomorrow)
     msg = "Tap a row to add a priority.";
   paintFace(d, hh, msg, state.end || mirror ||
-    (state.tomorrow && h >= 18 && msg === "Tomorrow’s plan is saved."), event);
+    (state.tomorrow && h >= 18 && msg === "Tomorrow’s plan is saved."));
   if (el("watches").style.display === "block") quotePreview();
   var horizon = document.body.hasAttribute("data-native-mac") ? "" : period;
   if (illustrated(state.theme) && !typed) {

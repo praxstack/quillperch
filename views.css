@@ -323,6 +323,10 @@ body.type #frame #home #priorities #message { position: relative; top: auto; lef
   background: white; font: bold 16px/18px Arial, sans-serif;
 }
 .type #home nav #start { border-width: 3px; background: #eee }
+/* Six keys on a reader that opens the Mac's page. */
+.type #home.illustrated nav button:first-child:nth-last-child(6),
+.type #home.illustrated nav button:first-child:nth-last-child(6) ~ button,
+.type #home.illustrated nav button:first-child:nth-last-child(6) ~ #planning { width: 15.4%; margin: 0 .3% }
 /* Seven keys on the offline desk, where Capture joins the row. */
 .type #home.illustrated nav button:first-child:nth-last-child(7),
 .type #home.illustrated nav button:first-child:nth-last-child(7) ~ button,
@@ -491,11 +495,16 @@ body.type:not([data-layout="wide"]):not([data-rotation="portrait"]) #home nav bu
   }
   .type #home #message:before { text-indent: 0 }
 }
-@media (min-width: 600px) and (min-height: 800px) {
+/* 1264 by 1680 is a little shorter in proportion than the other readers. */
+@media (min-width: 600px) and (min-height: 796px) {
   body[data-room="yes"]:not([data-layout="wide"]) #frame #home.illustrated .row button { min-height: 78px }
   body[data-room="yes"]:not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated .row button { min-height: 62px }
   body.month[data-room="yes"]:not([data-layout="wide"]) #frame #home.illustrated .row button { min-height: 66px }
   body.month[data-room="yes"]:not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated .row button { min-height: 62px }
+  /* Turned, the quote needs clear space above the buttons, most of all in italics. */
+  body:not(.type):not(.shelf):not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 0 0 4px }
+  body[data-room="yes"]:not(.type):not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 7px 0 10px }
+  body.shelf[data-room="yes"]:not([data-layout="wide"]):not([data-rotation="portrait"]) #frame #home.illustrated #message { padding: 2px 0 10px }
 }
 /* Blueprint, Botanical and Month poster when turned, then on short screens:
    every part stands on one line and the month becomes this week. */
@@ -642,6 +651,9 @@ body:not(.drawn):not([data-layout="wide"]) #frame #panel input, body:not(.drawn)
 .pick.art .digitArt { display: block; width: 96px; height: 38px; line-height: 38px; margin: 0 auto 6px; font-size: 32px; font-weight: bold; color: inherit }
 .pick.art .selected .dialArt { background: white; border-radius: 50% }
 .pick.art .selected .digitArt { background: white; color: black; border-radius: 6px }
+/* Faces says which choices a drawn look leaves out. */
+.drawnNote { display: none; margin: 6px 0; font-size: 16px; line-height: 1.3 }
+.drawn .drawnNote { display: block }
 #soon { display: none }
 [data-slot="calendar"] #soon { display: block }
 body[data-slot="calendar"] #frame #home #focus #counter, body[data-slot="calendar"] #frame #home #focus #controls { display: none }

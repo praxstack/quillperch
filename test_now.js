@@ -24,7 +24,7 @@ function desk(extra = {}) {
     offset:n=>new Date(c.stamp+n*86400000).toISOString().slice(0,10), utcShift:0,clockDelta:0,
     pad:String,setTimeout:()=>1,clearTimeout(){},save(){},rows(){},leaveKeyboard(){},scrollTo(){},newEventID:()=>"a".repeat(32),
     put:(id,t)=>el(id).textContent=t,putTime:(id,t)=>el(id).textContent=t,node:(tag,id,t)=>el(id).appendChild({...element(tag),textContent:t}),
-    planDay:null,showFeeds(){},timeText:String,readMirror:()=>null,due:()=>[],paintFace(){},quoteToday:()=>"",drawPet:()=>"",agenda:null,drawn:"",themes:[],whenGiven:""});
+    planDay:null,showFeeds(){},timeText:String,readMirror:()=>null,due:()=>[],paintFace(){},illustratedTap:{opened(){}},quoteToday:()=>"",drawPet:()=>"",agenda:null,drawn:"",themes:[],whenGiven:""});
   c.window=c;
   function run(file, start, end) {
     let s=fs.readFileSync(file,"utf8");

@@ -390,16 +390,52 @@ function paintArt(date) {
 // Old WebKit can send a mouse sequence and click 300 ms after touchend.
 // Keep the two deadlines separate so a mouseup cannot release a later touch.
 var illustratedTap = (function () {
-  var touch, mouse, wanted, pinned = [];
+  var touch, mouse, wanted, pinned = [], settled;
+  function set(room) {
+    if (document.body.getAttribute("data-room") !== room) document.body.setAttribute("data-room", room);
+  }
+  // The free height of the page. A notice that stays at the foot covers part of it.
+  function space() {
+    var turned = state.rotation === "left" || state.rotation === "right";
+    // The Mac's Kindle layout is always one 600 by 800 sheet. Its window turns later.
+    var sheet = document.body.getAttribute("data-layout") === "kindle";
+    var notice = turned && !sheet ? null : el("deskNotice");
+    return (sheet ? (turned ? 600 : 800) : turned ? innerWidth : innerHeight) -
+      (notice ? notice.offsetHeight : 0);
+  }
+  // Roomy rows stay while the page fits the screen. Words differ in width, so
+  // measure them, and decide again only when something here has changed.
+  function fit() {
+    var home = el("home");
+    if (!wanted || !illustrated(state.theme)) return;
+    if (wanted === "no") return set(wanted);
+    // The editor takes space for a moment. A closed desk has no height.
+    if (el("edit").offsetHeight || !home.offsetHeight || document.body.getAttribute("data-layout") === "wide") return;
+    var end = space(), scene = [state.theme, state.rotation, innerWidth, innerHeight, end,
+      el("rows").textContent, el("message").textContent, el("agenda").textContent].join("\n");
+    // A warning about saving stands under the last button.
+    function foot() {
+      var last = el("storage").offsetHeight ? el("storage") : home;
+      return last.offsetTop + last.offsetHeight;
+    }
+    function seen() { return [document.body.getAttribute("data-room"), foot(), scene].join("\n"); }
+    if (settled === seen()) return;
+    set("yes");
+    var tall = foot();
+    if (tall > end) {
+      set("no");
+      // A short window has no roomy rows to give up.
+      if (foot() >= tall) set("yes");
+    }
+    settled = seen();
+  }
   function apply() {
     if (touch || mouse) return;
     while (pinned.length) {
       var item = pinned.pop();
       item.style.height = item.style.overflow = "";
     }
-    var body = document.body;
-    if (wanted && body.getAttribute("data-room") !== wanted)
-      body.setAttribute("data-room", wanted);
+    fit();
   }
   function endTouch() { touch = null; apply(); }
   function endMouse() { mouse = null; apply(); }
@@ -428,6 +464,8 @@ var illustratedTap = (function () {
       wanted = room ? "yes" : "no";
       apply();
     },
+    // For a desk that just came into view. No tap can be waiting for its buttons.
+    opened: fit,
     // Only measure a line when its words actually change during a press.
     keepHeight: function (item) {
       if ((!touch && !mouse) || !illustrated(state.theme) || item.style.height) return;
@@ -440,7 +478,7 @@ var illustratedTap = (function () {
   };
 }());
 
-function paintFace(date, hm, msg, important, event) {
+function paintFace(date, hm, msg, important) {
   arrangeTheme(state.theme);
   paintSlot();
   var face = state.face || "digital", quote = important ? "" : quoteToday(), body = document.body;
@@ -457,7 +495,7 @@ function paintFace(date, hm, msg, important, event) {
   attr("data-length", size);
   paintArt(date);
   if (illustrated(state.theme)) {
-    illustratedTap.room(!event && size !== "small");
+    illustratedTap.room(size !== "small");
     return;
   }
   if (face === "digital") return;
